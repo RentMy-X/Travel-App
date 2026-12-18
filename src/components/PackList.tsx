@@ -58,13 +58,11 @@ export default function PackList({ tripId, kind, support, bike, items, categorie
                     {i.hint && <span className="text-sun"> {support ? "· " : ""}{i.hint}, maybe leave it?</span>}
                   </p>
                 </div>
-                {(i.source === "clothing" || Number(i.qty) > 1) && (
-                  <span className="flex items-center gap-1">
-                    <button type="button" className="size-7 rounded-lg border border-line" onClick={() => update(i.id, { qty: Math.max(0, Number(i.qty) - 1) })}>−</button>
+                <span className="flex items-center gap-1">
+                    <button type="button" className="size-7 rounded-lg border border-line" onClick={() => update(i.id, { qty: Math.max(1, Number(i.qty) - 1) })}>−</button>
                     <span className="w-6 text-center font-medium">{Number(i.qty)}</span>
                     <button type="button" className="size-7 rounded-lg border border-line" onClick={() => update(i.id, { qty: Number(i.qty) + 1 })}>＋</button>
-                  </span>
-                )}
+                </span>
                 {support && (
                   <button type="button" className="rounded-lg border border-line px-2 py-1 text-xs"
                     onClick={() => update(i.id, { location: i.location === "bike" ? "vehicle" : "bike" })}>
