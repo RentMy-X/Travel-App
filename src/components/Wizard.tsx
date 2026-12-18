@@ -58,8 +58,13 @@ export default function Wizard(props: {
 
   const submit = () =>
     start(async () => {
-      const r = await createTrip({ ...d, name: d.name || suggestName() });
-      if (r?.error) setError(r.error);
+      try {
+        const r = await createTrip({ ...d, name: d.name || suggestName() });
+        if (r?.error) setError(r.error);
+      } catch (e) {
+        if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
+        setError("The trip couldn't be saved. If the app was just updated, reload the page and try again.");
+      }
     });
 
   return (

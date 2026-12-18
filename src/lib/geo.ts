@@ -12,9 +12,10 @@ export function haversineKm(a: [number, number], b: [number, number]): number {
 
 type NominatimHit = { display_name: string; lat: string; lon: string; name?: string; address?: Record<string, string> };
 
-/** Place search via OpenStreetMap Nominatim. Biased to South Africa but worldwide. */
+/** Place search via OpenStreetMap Nominatim. Biased to southern Africa but worldwide. */
 export async function geocode(q: string): Promise<Place[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;
+  // viewbox (not bounded) ranks places in southern Africa first but still finds the rest of the world.
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&viewbox=10,-36,41,-15&bounded=0&q=${encodeURIComponent(q)}`;
   const hits = await fetchJson<NominatimHit[]>(url, { headers: { "Accept-Language": "en" } });
   return hits.map((h) => {
     const a = Object.fromEntries(

@@ -17,9 +17,14 @@ export default function PlacePicker({
 
   const search = () =>
     start(async () => {
-      const r = await searchPlaces(q);
-      setHits(r.places);
-      setErr(r.error ?? (r.places.length ? null : "Nothing found. Try adding the town or country."));
+      try {
+        const r = await searchPlaces(q);
+        setHits(r.places);
+        setErr(r.error ? `Search failed (${r.error}). Try again.` : r.places.length ? null : "Nothing found. Try adding the town or country.");
+      } catch {
+        // Usually the app was updated while this page was open: a reload fixes it.
+        setErr("Search didn't go through. Reload the page and try again.");
+      }
     });
 
   if (value) {

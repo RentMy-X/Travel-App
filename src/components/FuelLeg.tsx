@@ -18,7 +18,16 @@ export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle
   const short = (n: string) => n.split(",")[0];
   const f = leg.fuel;
 
-  const plan = () => start(async () => { setError(null); const r = await planLegFuel(leg.id); if (r.error) setError(r.error); });
+  const plan = () =>
+    start(async () => {
+      setError(null);
+      try {
+        const r = await planLegFuel(leg.id);
+        if (r.error) setError(r.error);
+      } catch {
+        setError("Fuel planning didn't go through. Reload the page and try again.");
+      }
+    });
 
   return (
     <section className="card space-y-3">
