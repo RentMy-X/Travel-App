@@ -5,17 +5,16 @@ declare global {
 }
 
 /**
- * Postgres client. All tables live in the "travel" schema and are referenced with that prefix.
- * Supabase's transaction pooler (port 6543) can stall on postgres.js's pipelined queries, which left
- * connections hanging, so we always use the pooler's session mode (port 5432) instead.
+ * Postgres client (Supabase transaction pooler, port 6543). All tables live in the "travel" schema.
+ * Avoid running several queries at once with Promise.all: postgres.js would pipeline them on one
+ * connection, which can leave Supabase's pooler waiting forever. The role's statement_timeout (30 s)
+ * and the short idle timeout below stop a stuck connection from blocking the app.
  */
-const url = (process.env.DATABASE_URL ?? "").replace(/(pooler\.supabase\.com):6543\//, "$1:5432/");
-
 export const sql =
   globalThis.__sql ??
-  postgres(url, {
+  postgres(process.env.DATABASE_URL!, {
     prepare: false,
-    max: 2,
+    max: 5,
     idle_timeout: 10,
     max_lifetime: 60 * 5,
     connect_timeout: 10,

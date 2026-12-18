@@ -4,7 +4,10 @@ import { deleteOption, saveVehicle } from "@/app/actions";
 import { options, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
-  const [vs, kinds, acts, accs] = await Promise.all([vehicles(), options("kind"), options("activity"), options("accommodation")]);
+  const vs = await vehicles();
+  const kinds = await options("kind");
+  const acts = await options("activity");
+  const accs = await options("accommodation");
   return (
     <>
       <section className="space-y-2">
