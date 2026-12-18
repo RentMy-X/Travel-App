@@ -1,0 +1,292 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { sql } from "@/lib/db";
+import { PASS_COOKIE, passToken } from "@/lib/auth";
+import { geocode } from "@/lib/geo";
+import { planFuel } from "@/lib/fuel";
+import { getWeather } from "@/lib/weather";
+import { buildItinerary, type Draft } from "@/lib/itinerary";
+import { clothingFor, hasSupport, loadTrip, locationFor, matchItems, syncClothing, tripModes } from "@/lib/trips";
+import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
+
+// ---------- Passcode ----------
+export async function unlock(_: string | null, form: FormData): Promise<string | null> {
+  const code = process.env.APP_PASSCODE;
+  if (!code || String(form.get("code") ?? "").trim() !== code) return "That passcode is not right.";
+  (await cookies()).set(PASS_COOKIE, await passToken(code), {
+    httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365,
+  });
+  redirect("/");
+}
+
+// ---------- Places ----------
+export async function searchPlaces(q: string): Promise<{ places: Place[]; error?: string }> {
+  if (q.trim().length < 2) return { places: [] };
+  try {
+    return { places: await geocode(q.trim()) };
+  } catch (e) {
+    return { places: [], error: (e as Error).message };
+  }
+}
+
+// ---------- Trips ----------
+export async function createTrip(d: Draft): Promise<{ error: string } | void> {
+  const it = buildItinerary(d);
+  if (!it || !d.kind || !d.mode || !d.direction) return { error: "Some trip details are missing." };
+  const kind = d.kind.trim();
+  const activities = [...new Set(d.activities.map((a) => a.trim()).filter(Boolean))];
+
+  const tripId = await sql.begin(async (tx) => {
+    // Remember new choices for next time.
+    await tx`insert into travel.options (type, value) values ('kind', ${kind}) on conflict do nothing`;
+    for (const a of activities) await tx`insert into travel.options (type, value) values ('activity', ${a}) on conflict do nothing`;
+    for (const a of d.accommodation.filter(Boolean)) await tx`insert into travel.options (type, value) values ('accommodation', ${a.trim()}) on conflict do nothing`;
+
+    const [t] = await tx<{ id: number }[]>`
+      insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities)
+      values (${d.name.trim() || kind}, ${kind}, ${d.direction}, ${d.mode}, ${d.startDate}, ${it.endDate}, ${activities})
+      returning id`;
+    for (const l of it.legs) {
+      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+        values (${t.id}, ${l.seq}, ${l.day}, ${l.mode}, ${l.vehicle_id}, ${l.support_vehicle_id},
+                ${tx.json(l.from_place)}, ${tx.json(l.to_place)}, ${tx.json(l.via)})`;
+    }
+    for (const s of it.stays) {
+      await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation)
+        values (${t.id}, ${s.seq}, ${tx.json(s.place)}, ${s.check_in}, ${s.check_out}, ${d.accommodation[s.seq]?.trim() || null})`;
+    }
+    return t.id;
+  });
+
+  // Packing list and checklist from the master lists.
+  const loaded = (await loadTrip(tripId))!;
+  const { trip, legs, stays } = loaded;
+  const support = hasSupport(trip, legs);
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  for (const i of matchItems(master, trip, legs, stays)) {
+    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source)
+      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support)}, 'list')`;
+  }
+  const modes = tripModes(trip, legs);
+  await sql`insert into travel.trip_checks (trip_id, text, sort)
+    select ${tripId}, text, sort from travel.check_templates
+    where active and (cardinality(modes) = 0 or modes && ${modes}::text[])`;
+
+  // Weather and clothing (best effort: the trip page retries).
+  try {
+    const wx = await getWeather(trip, legs, stays);
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    await syncClothing(tripId, clothingFor(rules, trip, legs, wx.days).lines, support);
+  } catch {
+    /* shown on the trip page */
+  }
+  redirect(`/trips/${tripId}/pack?new=1`);
+}
+
+export async function deleteTrip(id: number) {
+  await sql`delete from travel.trips where id = ${id}`;
+  redirect("/");
+}
+
+export async function renameTrip(id: number, name: string) {
+  await sql`update travel.trips set name = ${name.trim()} where id = ${id}`;
+  revalidatePath(`/trips/${id}`);
+}
+
+export async function refreshWeather(id: number) {
+  const t = await loadTrip(id);
+  if (!t) return;
+  const wx = await getWeather(t.trip, t.legs, t.stays, true);
+  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+  await syncClothing(id, clothingFor(rules, t.trip, t.legs, wx.days).lines, hasSupport(t.trip, t.legs));
+  revalidatePath(`/trips/${id}`, "layout");
+}
+
+// ---------- Packing ----------
+type Remember = "all" | "like" | "kind" | "none";
+
+/** Add an item to a trip, optionally remembering it in the master list. */
+export async function addTripItem(tripId: number, name: string, category: string, remember: Remember, source: "added" | "forgot" = "added") {
+  name = name.trim();
+  if (!name) return;
+  category = category.trim() || "General";
+  const t = await loadTrip(tripId);
+  if (!t) return;
+  const support = hasSupport(t.trip, t.legs);
+  let itemId: number | null = null;
+  if (remember !== "none") {
+    const modes = remember === "like" ? tripModes(t.trip, t.legs) : [];
+    const kinds = remember === "like" || remember === "kind" ? [t.trip.kind] : [];
+    const [row] = await sql<{ id: number }[]>`
+      insert into travel.packing_items (name, category, modes, kinds) values (${name}, ${category}, ${modes}, ${kinds}) returning id`;
+    itemId = row.id;
+  }
+  await sql`insert into travel.trip_items (trip_id, item_id, name, category, location, source)
+    values (${tripId}, ${itemId}, ${name}, ${category}, ${support ? "vehicle" : "bag"}, ${source})`;
+  revalidatePath(`/trips/${tripId}`, "layout");
+}
+
+export async function setItem(id: number, patch: { packed?: boolean; unused?: boolean; qty?: number; location?: string }) {
+  const [row] = await sql<{ trip_id: number }[]>`
+    update travel.trip_items set
+      packed = coalesce(${patch.packed ?? null}::boolean, packed),
+      unused = coalesce(${patch.unused ?? null}::boolean, unused),
+      qty = coalesce(${patch.qty ?? null}::numeric, qty),
+      location = coalesce(${patch.location ?? null}::text, location)
+    where id = ${id} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+export async function removeTripItem(id: number) {
+  const [row] = await sql<{ trip_id: number }[]>`delete from travel.trip_items where id = ${id} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+// ---------- Checklist ----------
+export async function setCheck(id: number, done: boolean) {
+  const [row] = await sql<{ trip_id: number }[]>`update travel.trip_checks set done = ${done} where id = ${id} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+export async function addCheck(tripId: number, text: string, remember: boolean) {
+  text = text.trim();
+  if (!text) return;
+  await sql`insert into travel.trip_checks (trip_id, text, sort) values (${tripId}, ${text}, 200)`;
+  if (remember) {
+    const t = await loadTrip(tripId);
+    const modes = t ? tripModes(t.trip, t.legs) : [];
+    await sql`insert into travel.check_templates (text, modes, sort) values (${text}, ${modes}, 200)`;
+  }
+  revalidatePath(`/trips/${tripId}`, "layout");
+}
+
+// ---------- Fuel ----------
+export async function planLegFuel(legId: number): Promise<{ error?: string }> {
+  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[] }[]>`
+    select trip_id, vehicle_id, from_place, to_place, via from travel.legs where id = ${legId}`;
+  if (!leg?.vehicle_id) return { error: "Pick a vehicle for this leg first." };
+  const [v] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
+  try {
+    const plan = await planFuel([leg.from_place, ...leg.via, leg.to_place], v);
+    await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now() where id = ${legId}`;
+  } catch (e) {
+    return { error: `Could not plan fuel stops: ${(e as Error).message}. Try again in a minute.` };
+  }
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  return {};
+}
+
+export async function setLegVehicle(legId: number, vehicleId: number) {
+  const [row] = await sql<{ trip_id: number }[]>`update travel.legs set vehicle_id = ${vehicleId}, fuel = null where id = ${legId} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+export async function setLegVia(legId: number, via: Place[]) {
+  const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+// ---------- Review ----------
+export async function neverPack(itemId: number, tripId: number) {
+  await sql`update travel.packing_items set active = false where id = ${itemId}`;
+  revalidatePath(`/trips/${tripId}`, "layout");
+}
+
+export async function finishReview(tripId: number, notes: string) {
+  await sql.begin(async (tx) => {
+    const [t] = await tx<{ status: string }[]>`select status from travel.trips where id = ${tripId} for update`;
+    if (t?.status !== "reviewed") {
+      // Learn: count how often each master item is packed and left unused.
+      await tx`update travel.packing_items pi set
+          times_packed = times_packed + 1,
+          times_unused = times_unused + (case when ti.unused then 1 else 0 end)
+        from travel.trip_items ti where ti.trip_id = ${tripId} and ti.item_id = pi.id and ti.source <> 'forgot'
+          and (ti.packed or not exists (select 1 from travel.trip_items x where x.trip_id = ${tripId} and x.packed))`;
+    }
+    await tx`update travel.trips set status = 'reviewed', review_notes = ${notes.trim() || null} where id = ${tripId}`;
+  });
+  revalidatePath("/");
+  redirect(`/trips/${tripId}`);
+}
+
+// ---------- Settings ----------
+const csv = (v: FormDataEntryValue | null) =>
+  String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const num = (v: FormDataEntryValue | null, d = 0) => (String(v ?? "").trim() === "" ? d : Number(v));
+
+export async function saveVehicle(form: FormData) {
+  const id = num(form.get("id"));
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return;
+  const kind = form.get("kind") === "motorcycle" ? "motorcycle" : "car";
+  const refuel = num(form.get("refuel_km"), 300);
+  const max = Math.max(num(form.get("max_km"), refuel), refuel);
+  const active = form.get("active") !== "off";
+  if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active} where id=${id}`;
+  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km) values (${name}, ${kind}, ${refuel}, ${max})`;
+  revalidatePath("/settings");
+}
+
+export async function saveRule(form: FormData) {
+  const id = num(form.get("id"));
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return;
+  const cond = String(form.get("cond") ?? "always");
+  const vals = {
+    name,
+    per_day: num(form.get("per_day")),
+    fixed: num(form.get("fixed")),
+    min_qty: num(form.get("min_qty")),
+    max_qty: String(form.get("max_qty") ?? "").trim() === "" ? null : num(form.get("max_qty")),
+    cond,
+    cond_value: cond === "always" ? null : String(form.get("cond_value") ?? "").trim() || null,
+    active: form.get("active") !== "off",
+  };
+  if (id) await sql`update travel.clothing_rules set ${sql(vals)} where id = ${id}`;
+  else await sql`insert into travel.clothing_rules ${sql({ ...vals, sort: 100 })}`;
+  revalidatePath("/settings/clothing");
+}
+
+export async function deleteRule(id: number) {
+  await sql`delete from travel.clothing_rules where id = ${id}`;
+  revalidatePath("/settings/clothing");
+}
+
+export async function saveMasterItem(form: FormData) {
+  const id = num(form.get("id"));
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return;
+  const vals = {
+    name,
+    category: String(form.get("category") ?? "").trim() || "General",
+    modes: csv(form.get("modes")),
+    kinds: csv(form.get("kinds")),
+    activities: csv(form.get("activities")),
+    accommodations: csv(form.get("accommodations")),
+    qty: Math.max(1, num(form.get("qty"), 1)),
+    default_location: ["bike", "vehicle"].includes(String(form.get("default_location"))) ? String(form.get("default_location")) : "bag",
+    active: form.get("active") !== "off",
+  };
+  if (id) await sql`update travel.packing_items set ${sql(vals)} where id = ${id}`;
+  else await sql`insert into travel.packing_items ${sql(vals)}`;
+  revalidatePath("/settings/packing");
+}
+
+export async function saveCheckTemplate(form: FormData) {
+  const id = num(form.get("id"));
+  const text = String(form.get("text") ?? "").trim();
+  if (!text) return;
+  const modes = csv(form.get("modes"));
+  const active = form.get("active") !== "off";
+  if (id) await sql`update travel.check_templates set text=${text}, modes=${modes}, active=${active} where id=${id}`;
+  else await sql`insert into travel.check_templates (text, modes, sort) values (${text}, ${modes}, 200)`;
+  revalidatePath("/settings/checklist");
+}
+
+export async function deleteOption(type: string, value: string) {
+  await sql`delete from travel.options where type = ${type} and value = ${value}`;
+  revalidatePath("/settings");
+}

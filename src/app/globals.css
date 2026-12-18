@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f6f7f5;
+  --color-ink: #17201d;
+  --color-muted: #5f6b66;
+  --color-line: #dde3e0;
+  --color-sea: #0f766e;
+  --color-sea-dark: #0b5650;
+  --color-sand: #e7f3f1;
+  --color-sun: #b45309;
+  --color-sun-light: #fef3c7;
+  --color-alert: #b42318;
+}
+
+html, body { background: var(--color-paper); color: var(--color-ink); }
+body { -webkit-tap-highlight-color: transparent; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sea px-4 py-3 font-medium text-white active:bg-sea-dark disabled:opacity-50; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-3 font-medium text-ink active:bg-sand disabled:opacity-50; }
+  .btn-small { @apply rounded-lg px-3 py-2 text-sm; }
+  .input { @apply w-full rounded-xl border border-line bg-white px-3 py-3 text-base outline-none focus:border-sea; }
+  .input-sm { @apply rounded-lg border border-line bg-white px-2 py-1.5 text-sm outline-none focus:border-sea; }
+  .label { @apply mb-1 block text-sm font-medium text-muted; }
+  .card { @apply rounded-2xl border border-line bg-white p-4; }
+  .h1 { @apply text-2xl font-bold tracking-tight; }
+  .h2 { @apply text-lg font-semibold; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-2 text-sm; }
+  .chip-on { @apply border-sea bg-sea text-white; }
+  .choice { @apply flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left active:bg-sand; }
+  .choice-on { @apply border-sea ring-2 ring-sea; }
+  .muted { @apply text-sm text-muted; }
+}

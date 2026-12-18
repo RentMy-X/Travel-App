@@ -1,0 +1,31 @@
+/** Date helpers working on YYYY-MM-DD strings (no time zones involved). */
+export function addDays(d: string, n: number): string {
+  const t = new Date(d + "T00:00:00Z");
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+}
+export function eachDay(a: string, b: string): string[] {
+  const out: string[] = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+/** Today in South Africa (UTC+2), good enough for "how far ahead" checks. */
+export function today(): string {
+  return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+}
+export function fmtDay(d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }): string {
+  return new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { ...opts, timeZone: "UTC" });
+}
+export function fmtRange(a: string, b: string): string {
+  if (a === b) return fmtDay(a, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return `${fmtDay(a, { day: "numeric", month: "short" })} – ${fmtDay(b, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+/** Dates come back from postgres as Date objects; normalise to YYYY-MM-DD. */
+export function iso(d: string | Date): string {
+  if (typeof d === "string") return d.slice(0, 10);
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}

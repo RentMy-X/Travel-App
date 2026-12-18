@@ -1,0 +1,29 @@
+import { notFound } from "next/navigation";
+import Header from "@/components/Header";
+import Tabs from "@/components/Tabs";
+import { loadTrip } from "@/lib/trips";
+import { today } from "@/lib/dates";
+
+export const dynamic = "force-dynamic";
+
+export default async function TripLayout({ params, children }: { params: Promise<{ id: string }>; children: React.ReactNode }) {
+  const { id } = await params;
+  const t = await loadTrip(+id);
+  if (!t) notFound();
+  const drives = t.legs.some((l) => l.mode !== "air");
+  const ended = t.trip.end_date <= today();
+  const tabs = [
+    { href: "", label: "Overview" },
+    { href: "/pack", label: "Pack" },
+    ...(drives ? [{ href: "/fuel", label: "Fuel" }] : []),
+    { href: "/check", label: "Before you go" },
+    { href: "/review", label: ended || t.trip.status === "reviewed" ? "Review ●" : "Review" },
+  ];
+  return (
+    <>
+      <Header back="/" title={t.trip.name} />
+      <Tabs base={`/trips/${id}`} tabs={tabs} />
+      <main className="mx-auto max-w-xl space-y-4 px-4 py-4 pb-16">{children}</main>
+    </>
+  );
+}

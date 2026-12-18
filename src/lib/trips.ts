@@ -1,0 +1,130 @@
+import { sql } from "./db";
+import { daysBetween, iso } from "./dates";
+import type { ClothingRule, Leg, Mode, PackingItem, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
+
+export async function loadTrip(id: number) {
+  const [trip] = await sql<Trip[]>`select * from travel.trips where id = ${id}`;
+  if (!trip) return null;
+  trip.start_date = iso(trip.start_date);
+  trip.end_date = iso(trip.end_date);
+  const legs = (await sql<Leg[]>`select * from travel.legs where trip_id = ${id} order by seq`).map((l) => ({ ...l, day: iso(l.day) }));
+  const stays = (await sql<Stay[]>`select * from travel.stays where trip_id = ${id} order by seq`).map((s) => ({
+    ...s,
+    check_in: iso(s.check_in),
+    check_out: iso(s.check_out),
+  }));
+  return { trip, legs, stays };
+}
+
+export async function vehicles(): Promise<Vehicle[]> {
+  return sql<Vehicle[]>`select * from travel.vehicles order by active desc, kind, name`;
+}
+
+export async function options(type: "kind" | "activity" | "accommodation"): Promise<string[]> {
+  const rows = await sql<{ value: string }[]>`select value from travel.options where type = ${type} order by sort, value`;
+  return rows.map((r) => r.value);
+}
+
+export function tripModes(trip: Trip, legs: Leg[]): Mode[] {
+  if (trip.mode !== "mixed") return [trip.mode];
+  return [...new Set(legs.map((l) => l.mode))];
+}
+
+export function daysAway(trip: Trip): number {
+  return daysBetween(trip.start_date, trip.end_date) + 1;
+}
+
+export function hasSupport(trip: Trip, legs: Leg[]): boolean {
+  return tripModes(trip, legs).includes("moto_support");
+}
+
+const overlaps = (cond: string[], values: string[]) => cond.length === 0 || cond.some((c) => values.includes(c));
+
+/** Master-list items that fit this trip. */
+export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[]): PackingItem[] {
+  const modes = tripModes(trip, legs);
+  const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
+  return items.filter(
+    (i) =>
+      i.active &&
+      overlaps(i.modes, modes) &&
+      overlaps(i.kinds, [trip.kind]) &&
+      overlaps(i.activities, trip.activities) &&
+      overlaps(i.accommodations, acc),
+  );
+}
+
+export function locationFor(defaultLocation: string, support: boolean): "bag" | "bike" | "vehicle" {
+  if (!support) return "bag";
+  return defaultLocation === "bike" ? "bike" : "vehicle";
+}
+
+export type ClothingLine = { rule: ClothingRule; qty: number; why: string };
+
+/** Turn clothing rules + weather + trip details into quantities. */
+export function clothingFor(rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[]): { lines: ClothingLine[]; unknownWeather: boolean } {
+  const days = daysAway(trip);
+  const modes = tripModes(trip, legs);
+  const unknownWeather = weather.length === 0;
+  const lines: ClothingLine[] = [];
+  for (const r of rules.filter((x) => x.active).sort((a, b) => a.sort - b.sort)) {
+    let count = days;
+    let why = `${days} day${days === 1 ? "" : "s"} away`;
+    const v = Number(r.cond_value);
+    if (r.cond === "cold" || r.cond === "hot" || r.cond === "rain") {
+      const hits = weather.filter((w) =>
+        r.cond === "cold" ? (w.tmin ?? 99) < v : r.cond === "hot" ? (w.tmax ?? -99) > v : (w.rain_chance ?? 0) >= v || (w.precip_mm ?? 0) >= 2,
+      );
+      if (!hits.length) continue;
+      count = hits.length;
+      why =
+        r.cond === "cold" ? `${hits.length} day${hits.length > 1 ? "s" : ""} below ${v}°C` :
+        r.cond === "hot" ? `${hits.length} day${hits.length > 1 ? "s" : ""} above ${v}°C` :
+        `rain likely on ${hits.length} day${hits.length > 1 ? "s" : ""}`;
+    } else if (r.cond === "activity") {
+      if (!trip.activities.includes(r.cond_value ?? "")) continue;
+      why = r.cond_value!;
+    } else if (r.cond === "kind") {
+      if (trip.kind !== r.cond_value) continue;
+      why = `${r.cond_value} trip`;
+    } else if (r.cond === "mode") {
+      if (!modes.includes(r.cond_value as Mode)) continue;
+      why = r.cond_value!;
+    }
+    let qty = Math.ceil(Number(r.per_day) * count - 0.001) + r.fixed;
+    qty = Math.max(qty, r.min_qty);
+    if (r.max_qty != null) qty = Math.min(qty, r.max_qty);
+    if (qty <= 0) continue;
+    lines.push({ rule: r, qty, why });
+  }
+  return { lines, unknownWeather };
+}
+
+/** Write clothing lines into the trip's packing list, keeping packed ticks. */
+export async function syncClothing(tripId: number, lines: ClothingLine[], support: boolean) {
+  const keep = lines.map((l) => l.rule.id);
+  for (const l of lines) {
+    await sql`
+      insert into travel.trip_items (trip_id, rule_id, name, category, qty, location, source, sort)
+      values (${tripId}, ${l.rule.id}, ${l.rule.name}, 'Clothing', ${l.qty}, ${support ? "vehicle" : "bag"}, 'clothing', ${l.rule.sort})
+      on conflict (trip_id, rule_id) do update set qty = excluded.qty, name = excluded.name`;
+  }
+  await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false
+    and rule_id is not null and not (rule_id = any(${keep}::bigint[]))`;
+}
+
+export async function tripItems(tripId: number): Promise<TripItem[]> {
+  return sql<TripItem[]>`
+    select ti.*, pi.times_packed, pi.times_unused
+    from travel.trip_items ti left join travel.packing_items pi on pi.id = ti.item_id
+    where ti.trip_id = ${tripId}
+    order by case ti.category when 'Documents' then 0 when 'Clothing' then 2 else 1 end, ti.category, ti.sort, ti.name`;
+}
+
+/** "Rarely used" hint once an item has been packed at least 3 times. */
+export function rarelyUsed(i: TripItem): string | null {
+  const p = i.times_packed ?? 0;
+  const u = i.times_unused ?? 0;
+  if (p >= 3 && u / p >= 0.6) return `unused on ${u} of ${p} trips`;
+  return null;
+}

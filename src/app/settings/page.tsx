@@ -1,0 +1,55 @@
+import ActionButton from "@/components/ActionButton";
+import SaveButton from "@/components/SaveButton";
+import { deleteOption, saveVehicle } from "@/app/actions";
+import { options, vehicles } from "@/lib/trips";
+
+export default async function Settings() {
+  const [vs, kinds, acts, accs] = await Promise.all([vehicles(), options("kind"), options("activity"), options("accommodation")]);
+  return (
+    <>
+      <section className="space-y-2">
+        <h2 className="h2">Vehicles</h2>
+        <p className="muted">Fuel stops are planned around the refuel distance and never past the maximum.</p>
+        {[...vs, null].map((v) => (
+          <form key={v?.id ?? "new"} action={saveVehicle} className="card space-y-2">
+            <input type="hidden" name="id" value={v?.id ?? ""} />
+            <div className="flex gap-2">
+              <input name="name" className="input" defaultValue={v?.name} placeholder="New vehicle name" />
+              <select name="kind" className="input w-36" defaultValue={v?.kind ?? "car"}>
+                <option value="car">Car / 4x4</option>
+                <option value="motorcycle">Motorcycle</option>
+              </select>
+            </div>
+            <div className="flex items-end gap-2">
+              <label className="flex-1"><span className="label">Refuel every (km)</span><input name="refuel_km" type="number" className="input" defaultValue={v?.refuel_km ?? 300} /></label>
+              <label className="flex-1"><span className="label">Max range (km)</span><input name="max_km" type="number" className="input" defaultValue={v?.max_km ?? 400} /></label>
+            </div>
+            <div className="flex items-center justify-between">
+              {v ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <select name="active" className="input-sm" defaultValue={v.active ? "on" : "off"}><option value="on">In use</option><option value="off">Hidden</option></select>
+                </label>
+              ) : <span />}
+              <SaveButton label={v ? "Save" : "Add vehicle"} />
+            </div>
+          </form>
+        ))}
+      </section>
+
+      {([["kind", "Trip kinds", kinds], ["activity", "Activities", acts], ["accommodation", "Accommodation types", accs]] as const).map(([type, title, list]) => (
+        <section key={type} className="card space-y-2">
+          <h2 className="h2">{title}</h2>
+          <p className="muted">New ones are added automatically when you type them in a trip.</p>
+          <div className="flex flex-wrap gap-2">
+            {list.map((o) => (
+              <span key={o} className="chip">
+                {o}
+                <ActionButton action={deleteOption.bind(null, type, o)} confirmText={`Remove "${o}" from the choices?`} className="text-muted">✕</ActionButton>
+              </span>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}

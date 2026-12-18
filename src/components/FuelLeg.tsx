@@ -1,0 +1,88 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import PlacePicker from "./PlacePicker";
+import { planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
+import { fmtDay } from "@/lib/dates";
+import { mapsLink } from "@/lib/geo";
+import type { Leg, Place, Vehicle } from "@/lib/types";
+
+const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
+
+export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle[] }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [editVia, setEditVia] = useState(false);
+  const [via, setVia] = useState<(Place | null)[]>(leg.via);
+  const short = (n: string) => n.split(",")[0];
+  const f = leg.fuel;
+
+  const plan = () => start(async () => { setError(null); const r = await planLegFuel(leg.id); if (r.error) setError(r.error); });
+
+  return (
+    <section className="card space-y-3">
+      <div>
+        <p className="font-semibold">{fmtDay(leg.day)}: {short(leg.from_place.name)} → {short(leg.to_place.name)}</p>
+        {leg.via.length > 0 && <p className="muted">via {leg.via.map((v) => short(v.name)).join(", ")}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1">
+          <span className="label">{leg.mode === "moto_support" ? "Bike (sets the range)" : "Vehicle"}</span>
+          <select className="input" value={leg.vehicle_id ?? ""} onChange={(e) => start(() => setLegVehicle(leg.id, +e.target.value))}>
+            <option value="" disabled>Choose…</option>
+            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name} (~{v.refuel_km} / max {v.max_km} km)</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
+          {pending ? "Planning…" : f ? "Re-plan" : "Find fuel stops"}
+        </button>
+      </div>
+      <button type="button" className="text-sm text-sea underline" onClick={() => setEditVia(!editVia)}>{editVia ? "Close via points" : "Edit via points"}</button>
+      {editVia && (
+        <div className="space-y-2 rounded-xl bg-sand p-3">
+          {via.map((v, i) => (
+            <PlacePicker key={i} label={`Via ${i + 1}`} value={v} onChange={(p) => setVia(via.map((x, j) => (j === i ? p : x)))}
+              onRemove={() => setVia(via.filter((_, j) => j !== i))} />
+          ))}
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost btn-small" onClick={() => setVia([...via, null])}>＋ Via point</button>
+            <button type="button" className="btn btn-small" disabled={pending}
+              onClick={() => start(async () => { await setLegVia(leg.id, via.filter((x): x is Place => !!x)); setEditVia(false); })}>Save</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-alert">{error}</p>}
+
+      {f && (
+        <>
+          <p className="text-sm">
+            <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
+          </p>
+          {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
+          {f.stops.length === 0 ? (
+            <p className="text-sm">No stop needed: start with a full tank. {f.route_km > f.refuel_km ? "Fill up at the destination." : ""}</p>
+          ) : (
+            <ol className="divide-y divide-line text-sm">
+              <li className="py-2"><span className="font-medium">0 km</span> · Start full at {short(leg.from_place.name)}</li>
+              {f.stops.map((s, i) => (
+                <li key={i} className="flex items-center gap-2 py-2">
+                  <span className="flex-1">
+                    <span className="font-medium">{s.km} km</span> · ⛽ {s.name}
+                    <span className="muted block">{s.gap_km} km since last fill-up{s.offset_m > 300 ? ` · ${(s.offset_m / 1000).toFixed(1)} km off the route` : ""}</span>
+                    {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
+                  </span>
+                  <a href={mapsLink(s)} className="btn-ghost btn-small" target="_blank">Map</a>
+                </li>
+              ))}
+              <li className="py-2"><span className="font-medium">{f.route_km} km</span> · Arrive at {short(leg.to_place.name)} ({f.final_gap_km} km on the last tank)</li>
+            </ol>
+          )}
+          <RouteMap line={f.line} stops={f.stops} />
+          <p className="muted text-xs">Routing: OSRM. Stations and map: © OpenStreetMap contributors.</p>
+        </>
+      )}
+    </section>
+  );
+}

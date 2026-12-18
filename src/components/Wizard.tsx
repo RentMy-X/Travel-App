@@ -1,0 +1,322 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import PlacePicker from "./PlacePicker";
+import { createTrip } from "@/app/actions";
+import { buildItinerary, type Draft } from "@/lib/itinerary";
+import { addDays, fmtDay, fmtRange, today } from "@/lib/dates";
+import { DIRECTION_LABEL, MODE_LABEL, type Direction, type Mode, type Place, type TripMode, type Vehicle } from "@/lib/types";
+
+const DIRECTION_HINT: Record<Direction, string> = {
+  return: "Two legs on different dates",
+  sameday: "Out and back on one day",
+  circular: "A loop through several stops, back home",
+  oneway: "Not coming back as part of this trip",
+};
+const MODE_ICON: Record<TripMode, string> = { air: "✈️", car: "🚙", motorcycle: "🏍️", moto_support: "🏍️🚙", mixed: "🔀" };
+const LEG_MODES: Mode[] = ["car", "motorcycle", "moto_support", "air"];
+
+type Step = "kind" | "direction" | "mode" | "places" | "dates" | "legs" | "stay" | "activities" | "confirm";
+
+export default function Wizard(props: {
+  kinds: string[]; activities: string[]; accommodation: string[]; vehicles: Vehicle[]; recent: Place[]; home: Place | null;
+}) {
+  const cars = props.vehicles.filter((v) => v.kind === "car");
+  const bikes = props.vehicles.filter((v) => v.kind === "motorcycle");
+  const [d, setD] = useState<Draft>({
+    kind: "", direction: "return", mode: "car", carId: cars[0]?.id ?? null, bikeId: bikes[0]?.id ?? null,
+    start: props.home, destination: null, via: [], stops: [{ place: null, nights: 1 }],
+    startDate: addDays(today(), 7), endDate: addDays(today(), 9), legModes: [], legVehicles: [],
+    accommodation: [], activities: [], name: "",
+  });
+  const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const [step, setStep] = useState<Step>("kind");
+  const [otherKind, setOtherKind] = useState("");
+  const [otherActivity, setOtherActivity] = useState("");
+  const [activityList, setActivityList] = useState(props.activities);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const it = useMemo(() => buildItinerary(d), [d]);
+  const usesVehicle = (m: TripMode) => m === "car" || m === "moto_support" || m === "mixed";
+  const usesBike = (m: TripMode) => m === "motorcycle" || m === "moto_support";
+
+  const steps: Step[] = ["kind", "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
+    ...(it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
+  const idx = steps.indexOf(step);
+  const go = (s: Step) => { setError(null); setStep(s); window.scrollTo(0, 0); };
+  const next = () => go(steps[Math.min(idx + 1, steps.length - 1)]);
+  const back = () => go(steps[Math.max(idx - 1, 0)]);
+
+  const placesOk = d.start && (d.direction === "circular" ? d.stops.some((s) => s.place) && d.stops.every((s) => s.place) : !!d.destination);
+  const datesOk = !!it;
+
+  const suggestName = () => {
+    const where = d.direction === "circular" ? d.stops.map((s) => s.place?.name.split(",")[0]).filter(Boolean).join(" – ") : d.destination?.name.split(",")[0];
+    return `${where ?? "Trip"} (${d.kind})`;
+  };
+
+  const submit = () =>
+    start(async () => {
+      const r = await createTrip({ ...d, name: d.name || suggestName() });
+      if (r?.error) setError(r.error);
+    });
+
+  return (
+    <main className="mx-auto max-w-xl px-4 pb-28 pt-4">
+      <div className="mb-4 flex gap-1" aria-hidden>
+        {steps.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= idx ? "bg-sea" : "bg-line"}`} />)}
+      </div>
+
+      {step === "kind" && (
+        <section className="space-y-3">
+          <h2 className="h1">What kind of trip?</h2>
+          {props.kinds.map((k) => (
+            <button key={k} type="button" className={`choice ${d.kind === k ? "choice-on" : ""}`} onClick={() => { set({ kind: k }); go("direction"); }}>
+              <span className="text-lg font-medium">{k}</span>
+            </button>
+          ))}
+          <div className="card space-y-2">
+            <label className="label" htmlFor="ok">Other</label>
+            <div className="flex gap-2">
+              <input id="ok" className="input" value={otherKind} placeholder="e.g. Family visit, Rally" onChange={(e) => setOtherKind(e.target.value)} />
+              <button type="button" className="btn" disabled={!otherKind.trim()} onClick={() => { set({ kind: otherKind.trim() }); go("direction"); }}>Next</button>
+            </div>
+            <p className="muted">It will be offered as an option next time.</p>
+          </div>
+        </section>
+      )}
+
+      {step === "direction" && (
+        <section className="space-y-3">
+          <h2 className="h1">Which way?</h2>
+          {(Object.keys(DIRECTION_LABEL) as Direction[]).map((k) => (
+            <button key={k} type="button" className={`choice ${d.direction === k ? "choice-on" : ""}`} onClick={() => { set({ direction: k }); go("mode"); }}>
+              <span>
+                <span className="block text-lg font-medium">{DIRECTION_LABEL[k]}</span>
+                <span className="muted">{DIRECTION_HINT[k]}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
+
+      {step === "mode" && (
+        <section className="space-y-3">
+          <h2 className="h1">How are you travelling?</h2>
+          {(Object.keys(MODE_LABEL) as TripMode[]).map((k) => (
+            <button key={k} type="button" className={`choice ${d.mode === k ? "choice-on" : ""}`} onClick={() => set({ mode: k })}>
+              <span className="w-12 text-2xl">{MODE_ICON[k]}</span>
+              <span className="text-lg font-medium">{MODE_LABEL[k]}</span>
+            </button>
+          ))}
+          {usesBike(d.mode) && bikes.length > 0 && (
+            <VehicleSelect label="Motorcycle" list={bikes} value={d.bikeId} onChange={(id) => set({ bikeId: id })} />
+          )}
+          {usesVehicle(d.mode) && cars.length > 0 && (
+            <VehicleSelect label={d.mode === "moto_support" ? "Support vehicle" : "Vehicle"} list={cars} value={d.carId} onChange={(id) => set({ carId: id })} />
+          )}
+        </section>
+      )}
+
+      {step === "places" && (
+        <section className="space-y-4">
+          <h2 className="h1">Where?</h2>
+          <PlacePicker label="Start" value={d.start} onChange={(p) => set({ start: p })} recent={props.recent} />
+          {d.direction === "circular" ? (
+            <>
+              {d.stops.map((s, i) => (
+                <div key={i} className="card space-y-3">
+                  <PlacePicker
+                    label={`Stop ${i + 1}`}
+                    value={s.place}
+                    recent={props.recent}
+                    onChange={(p) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, place: p } : x)) })}
+                    onRemove={d.stops.length > 1 ? () => set({ stops: d.stops.filter((_, j) => j !== i) }) : undefined}
+                  />
+                  <label className="flex items-center gap-3">
+                    <span className="label m-0 flex-1">Nights here (0 = just passing through)</span>
+                    <input type="number" min={0} max={60} className="input w-20" value={s.nights}
+                      onChange={(e) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, nights: Math.max(0, +e.target.value || 0) } : x)) })} />
+                  </label>
+                </div>
+              ))}
+              <button type="button" className="btn-ghost w-full" onClick={() => set({ stops: [...d.stops, { place: null, nights: 1 }] })}>＋ Add stop</button>
+              <p className="muted">The last leg goes back to the start.</p>
+            </>
+          ) : (
+            <>
+              <PlacePicker label="Destination" value={d.destination} onChange={(p) => set({ destination: p })} recent={props.recent} />
+              {d.via.map((v, i) => (
+                <PlacePicker key={i} label={`Via ${i + 1}`} value={v.name ? v : null}
+                  onChange={(p) => set({ via: p ? d.via.map((x, j) => (j === i ? p : x)) : d.via })}
+                  onRemove={() => set({ via: d.via.filter((_, j) => j !== i) })} />
+              ))}
+              {d.mode !== "air" && (
+                <button type="button" className="btn-ghost w-full" onClick={() => set({ via: [...d.via, { name: "", lat: 0, lon: 0 }] })}>＋ Add a via point</button>
+              )}
+              {d.mode !== "air" && <p className="muted">Via points steer the route for fuel stops. Match them to the route in your GPS app.</p>}
+            </>
+          )}
+        </section>
+      )}
+
+      {step === "dates" && (
+        <section className="space-y-4">
+          <h2 className="h1">When?</h2>
+          <label className="block">
+            <span className="label">{d.direction === "sameday" ? "Date" : "Leaving on"}</span>
+            <input type="date" className="input" value={d.startDate}
+              onChange={(e) => set({ startDate: e.target.value, endDate: d.endDate < e.target.value ? e.target.value : d.endDate })} />
+          </label>
+          {d.direction === "return" && (
+            <label className="block">
+              <span className="label">Coming back on</span>
+              <input type="date" className="input" min={d.startDate} value={d.endDate} onChange={(e) => set({ endDate: e.target.value })} />
+            </label>
+          )}
+          {d.direction === "oneway" && (
+            <label className="block">
+              <span className="label">Staying at the destination until (optional)</span>
+              <input type="date" className="input" min={d.startDate} value={d.endDate} onChange={(e) => set({ endDate: e.target.value })} />
+            </label>
+          )}
+          {it && <Summary it={it} />}
+          {!it && <p className="text-sm text-alert">Check the dates: the return can&apos;t be before you leave.</p>}
+        </section>
+      )}
+
+      {step === "legs" && it && (
+        <section className="space-y-3">
+          <h2 className="h1">How is each leg travelled?</h2>
+          {it.legs.map((l, i) => {
+            const m = d.legModes[i] ?? "car";
+            const list = m === "air" ? [] : m === "car" ? cars : bikes;
+            return (
+              <div key={i} className="card space-y-2">
+                <p className="font-medium">{fmtDay(l.day)}: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}</p>
+                <div className="flex flex-wrap gap-2">
+                  {LEG_MODES.map((k) => (
+                    <button key={k} type="button" className={`chip ${m === k ? "chip-on" : ""}`}
+                      onClick={() => {
+                        const lm = [...d.legModes]; const lv = [...d.legVehicles];
+                        lm[i] = k; lv[i] = k === "air" ? null : (k === "car" ? cars : bikes)[0]?.id ?? null;
+                        set({ legModes: lm, legVehicles: lv });
+                      }}>
+                      {MODE_ICON[k]} {MODE_LABEL[k]}
+                    </button>
+                  ))}
+                </div>
+                {list.length > 0 && (
+                  <VehicleSelect label="Vehicle" list={list} value={d.legVehicles[i] ?? list[0].id}
+                    onChange={(id) => { const lv = [...d.legVehicles]; lv[i] = id; set({ legVehicles: lv }); }} />
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {step === "stay" && it && (
+        <section className="space-y-3">
+          <h2 className="h1">Where are you staying?</h2>
+          {it.stays.map((s, i) => (
+            <div key={i} className="card space-y-2">
+              <p className="font-medium">{s.place.name.split(",")[0]} <span className="muted">· {fmtRange(s.check_in, s.check_out)}</span></p>
+              <div className="flex flex-wrap gap-2">
+                {props.accommodation.map((a) => (
+                  <button key={a} type="button" className={`chip ${d.accommodation[i] === a ? "chip-on" : ""}`}
+                    onClick={() => { const acc = [...d.accommodation]; acc[i] = a; set({ accommodation: acc }); }}>{a}</button>
+                ))}
+              </div>
+              <input className="input" placeholder="Or type another…" value={props.accommodation.includes(d.accommodation[i] ?? "") ? "" : d.accommodation[i] ?? ""}
+                onChange={(e) => { const acc = [...d.accommodation]; acc[i] = e.target.value; set({ accommodation: acc }); }} />
+            </div>
+          ))}
+        </section>
+      )}
+
+      {step === "activities" && (
+        <section className="space-y-3">
+          <h2 className="h1">Anything planned?</h2>
+          <p className="muted">Pick all that apply. Clothing and packing adjust to these.</p>
+          <div className="flex flex-wrap gap-2">
+            {activityList.map((a) => {
+              const on = d.activities.includes(a);
+              return (
+                <button key={a} type="button" className={`chip ${on ? "chip-on" : ""}`}
+                  onClick={() => set({ activities: on ? d.activities.filter((x) => x !== a) : [...d.activities, a] })}>{a}</button>
+              );
+            })}
+          </div>
+          <div className="flex gap-2">
+            <input className="input" placeholder="Add another activity" value={otherActivity} onChange={(e) => setOtherActivity(e.target.value)} />
+            <button type="button" className="btn-ghost" disabled={!otherActivity.trim()} onClick={() => {
+              const a = otherActivity.trim();
+              if (!activityList.includes(a)) setActivityList([...activityList, a]);
+              set({ activities: [...d.activities, a] }); setOtherActivity("");
+            }}>Add</button>
+          </div>
+        </section>
+      )}
+
+      {step === "confirm" && it && (
+        <section className="space-y-4">
+          <h2 className="h1">Check and create</h2>
+          <label className="block">
+            <span className="label">Trip name</span>
+            <input className="input" placeholder={suggestName()} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <div className="card space-y-1 text-sm">
+            <p><b>{d.kind}</b> · {DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
+            {d.activities.length > 0 && <p>Activities: {d.activities.join(", ")}</p>}
+          </div>
+          <Summary it={it} accommodation={d.accommodation} />
+          {error && <p className="text-sm text-alert">{error}</p>}
+          <p className="muted">Next you&apos;ll see the packing list and can add anything missing.</p>
+        </section>
+      )}
+
+      <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 backdrop-blur">
+        <div className="mx-auto flex max-w-xl gap-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}
+          {step === "confirm" ? (
+            <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? "Creating… (fetching weather)" : "Create trip"}</button>
+          ) : step !== "kind" && step !== "direction" ? (
+            <button type="button" className="btn flex-[2]" onClick={next}
+              disabled={(step === "places" && !placesOk) || (step === "dates" && !datesOk)}>Next</button>
+          ) : null}
+        </div>
+      </nav>
+    </main>
+  );
+}
+
+function VehicleSelect({ label, list, value, onChange }: { label: string; list: Vehicle[]; value: number | null; onChange: (id: number) => void }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      <select className="input" value={value ?? ""} onChange={(e) => onChange(+e.target.value)}>
+        {list.map((v) => <option key={v.id} value={v.id}>{v.name} (refuel ~{v.refuel_km} km, max {v.max_km} km)</option>)}
+      </select>
+    </label>
+  );
+}
+
+function Summary({ it, accommodation }: { it: NonNullable<ReturnType<typeof buildItinerary>>; accommodation?: string[] }) {
+  return (
+    <ol className="card space-y-2 text-sm">
+      {it.legs.map((l, i) => (
+        <li key={i}>
+          <span className="font-medium">{fmtDay(l.day)}</span>: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}
+          {l.via.length > 0 && <span className="muted"> via {l.via.map((v) => v.name.split(",")[0]).join(", ")}</span>}
+          {it.stays.filter((s) => s.check_in === l.day && s.place.name === l.to_place.name).map((s) => (
+            <span key={s.seq} className="muted block pl-4">
+              🛏️ {Math.round((Date.parse(s.check_out) - Date.parse(s.check_in)) / 86400000)} night(s){accommodation?.[s.seq] ? `, ${accommodation[s.seq]}` : ""}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ol>
+  );
+}

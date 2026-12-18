@@ -1,0 +1,66 @@
+export type Place = { name: string; lat: number; lon: number };
+export type Mode = "air" | "car" | "motorcycle" | "moto_support";
+export type TripMode = Mode | "mixed";
+export type Direction = "return" | "sameday" | "circular" | "oneway";
+
+export const MODE_LABEL: Record<TripMode, string> = {
+  air: "Air",
+  car: "Vehicle / car",
+  motorcycle: "Motorcycle",
+  moto_support: "Motorcycle + support vehicle",
+  mixed: "Mixed (per leg)",
+};
+
+export const DIRECTION_LABEL: Record<Direction, string> = {
+  return: "There & back, different days",
+  sameday: "There & back, same day",
+  circular: "Circular / multiple stops",
+  oneway: "One-way",
+};
+
+export const LOCATION_LABEL = { bag: "Bag", bike: "On the bike", vehicle: "Support vehicle" } as const;
+export type Location = keyof typeof LOCATION_LABEL;
+
+export type Vehicle = { id: number; name: string; kind: "car" | "motorcycle"; refuel_km: number; max_km: number; active: boolean };
+
+export type Trip = {
+  id: number; name: string; kind: string; direction: Direction; mode: TripMode;
+  start_date: string; end_date: string; activities: string[]; status: "planning" | "reviewed";
+  review_notes: string | null; created_at: string;
+};
+
+export type Leg = {
+  id: number; trip_id: number; seq: number; day: string; mode: Mode;
+  vehicle_id: number | null; support_vehicle_id: number | null;
+  from_place: Place; to_place: Place; via: Place[];
+  fuel: FuelPlan | null; fuel_at: string | null;
+};
+
+export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null };
+
+export type WeatherDay = {
+  day: string; place: string; tmin: number | null; tmax: number | null; precip_mm: number | null;
+  rain_chance: number | null; wind_ms: number | null; symbol: string | null; source: "forecast" | "seasonal"; fetched_at: string;
+};
+
+export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string };
+export type FuelPlan = {
+  route_km: number; vehicle: string; refuel_km: number; max_km: number;
+  stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
+};
+
+export type TripItem = {
+  id: number; trip_id: number; item_id: number | null; rule_id: number | null; name: string; category: string;
+  qty: number; location: Location; source: "list" | "clothing" | "added" | "forgot"; packed: boolean; unused: boolean;
+  times_packed?: number | null; times_unused?: number | null;
+};
+
+export type ClothingRule = {
+  id: number; name: string; per_day: number; fixed: number; min_qty: number; max_qty: number | null;
+  cond: "always" | "cold" | "hot" | "rain" | "activity" | "kind" | "mode"; cond_value: string | null; sort: number; active: boolean;
+};
+
+export type PackingItem = {
+  id: number; name: string; category: string; modes: string[]; kinds: string[]; activities: string[]; accommodations: string[];
+  qty: number; default_location: Location; times_packed: number; times_unused: number; active: boolean;
+};
