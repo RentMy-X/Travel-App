@@ -19,5 +19,5 @@ export default function RouteMap({ line, stops }: { line: [number, number][]; st
     map.fitBounds(route.getBounds(), { padding: [20, 20] });
     return () => { map.remove(); };
   }, [line, stops]);
-  return <div ref={ref} className="h-72 overflow-hidden rounded-xl border border-line" />;
+  return <div ref={ref} className="relative isolate z-0 h-72 overflow-hidden rounded-xl border border-line" />;
 }

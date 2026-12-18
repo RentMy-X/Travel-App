@@ -26,7 +26,7 @@ export default function Review({ tripId, kind, early, reviewed, notes, items, fo
         <ul className="divide-y divide-line">
           {list.map((i) => (
             <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
-              <input type="checkbox" className="size-6 accent-sun" checked={i.unused}
+              <input type="checkbox" className="size-6 accent-sun" checked={i.unused} aria-label={`Didn't use ${i.name}`}
                 onChange={(e) => start(async () => { patch({ id: i.id, unused: e.target.checked }); await setItem(i.id, { unused: e.target.checked }); })} />
               <span className="flex-1">{i.name}{Number(i.qty) > 1 ? ` ×${Number(i.qty)}` : ""}</span>
               {i.unused && i.item_id && !dropped.includes(i.item_id) && (

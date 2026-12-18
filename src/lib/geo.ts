@@ -17,7 +17,9 @@ export async function geocode(q: string): Promise<Place[]> {
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;
   const hits = await fetchJson<NominatimHit[]>(url, { headers: { "Accept-Language": "en" } });
   return hits.map((h) => {
-    const a = h.address ?? {};
+    const a = Object.fromEntries(
+      Object.entries(h.address ?? {}).map(([k, v]) => [k, v.replace(/ (Local|Metropolitan|District) Municipality$/, "")]),
+    );
     const town = a.city || a.town || a.village || a.hamlet || a.suburb || "";
     const region = a.state || a.country || "";
     const base = h.name || town || h.display_name.split(",")[0];
