@@ -122,9 +122,10 @@ export async function syncClothing(tripId: number, lines: ClothingLine[], suppor
     await sql`
       insert into travel.trip_items (trip_id, rule_id, name, category, qty, location, source, sort)
       values (${tripId}, ${l.rule.id}, ${l.rule.name}, 'Clothing', ${l.qty}, ${support ? "vehicle" : "bag"}, 'clothing', ${l.rule.sort})
-      on conflict (trip_id, rule_id) do update set qty = excluded.qty, name = excluded.name`;
+      on conflict (trip_id, rule_id) do update set name = excluded.name,
+        qty = case when travel.trip_items.qty_manual then travel.trip_items.qty else excluded.qty end`;
   }
-  await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false
+  await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false and not qty_manual
     and rule_id is not null and not (rule_id = any(${keep}::bigint[]))`;
 }
 

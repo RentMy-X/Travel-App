@@ -76,7 +76,7 @@ export default function PackList({ tripId, kind, support, items, categories }: {
       ))}
 
       <AddItem tripId={tripId} kind={kind} categories={categories} />
-      <p className="muted text-xs">Clothing amounts follow the weather and your rules. If you change one by hand, it may reset when the weather updates.</p>
+      <p className="muted text-xs">Clothing amounts follow the weather and your rules. An amount you change by hand stays as you set it.</p>
     </>
   );
 }

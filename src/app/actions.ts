@@ -135,6 +135,7 @@ export async function setItem(id: number, patch: { packed?: boolean; unused?: bo
       packed = coalesce(${patch.packed ?? null}::boolean, packed),
       unused = coalesce(${patch.unused ?? null}::boolean, unused),
       qty = coalesce(${patch.qty ?? null}::numeric, qty),
+      qty_manual = qty_manual or ${patch.qty != null},
       location = coalesce(${patch.location ?? null}::text, location)
     where id = ${id} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
