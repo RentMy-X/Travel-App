@@ -15,7 +15,6 @@ export const sql =
   globalThis.__sql ??
   postgres(url, {
     prepare: false,
-    fetch_types: false,
     max: 2,
     idle_timeout: 10,
     max_lifetime: 60 * 5,
