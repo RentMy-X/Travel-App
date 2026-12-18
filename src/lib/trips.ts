@@ -40,6 +40,13 @@ export async function normaliseCategory(c: string): Promise<string> {
   return hit ?? c;
 }
 
+/** Clothing is packed for at most this many days; longer trips assume laundry. */
+export async function laundryDays(): Promise<number> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'laundry_days'`;
+  const n = Number(r?.value);
+  return Number.isFinite(n) && n > 0 ? n : 7;
+}
+
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {
   if (trip.mode !== "mixed") return [trip.mode];
   return [...new Set(legs.map((l) => l.mode))];
@@ -77,34 +84,38 @@ export function locationFor(defaultLocation: string, support: boolean): "bag" | 
 export type ClothingLine = { rule: ClothingRule; qty: number; why: string };
 
 /** Turn clothing rules + weather + trip details into quantities. */
-export function clothingFor(rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[]): { lines: ClothingLine[]; unknownWeather: boolean } {
+export function clothingFor(
+  rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[], laundry = 7,
+): { lines: ClothingLine[]; unknownWeather: boolean } {
   const days = daysAway(trip);
+  const washNote = (n: number) => (n > laundry ? `, washing every ${laundry} days` : "");
   const modes = tripModes(trip, legs);
   const unknownWeather = weather.length === 0;
   const lines: ClothingLine[] = [];
   for (const r of rules.filter((x) => x.active).sort((a, b) => a.sort - b.sort)) {
-    let count = days;
-    let why = `${days} day${days === 1 ? "" : "s"} away`;
+    let count = Math.min(days, laundry);
+    let why = `${days} day${days === 1 ? "" : "s"} away${washNote(days)}`;
     const v = Number(r.cond_value);
     if (r.cond === "cold" || r.cond === "hot" || r.cond === "rain") {
       const hits = weather.filter((w) =>
         r.cond === "cold" ? (w.tmin ?? 99) < v : r.cond === "hot" ? (w.tmax ?? -99) > v : (w.rain_chance ?? 0) >= v || (w.precip_mm ?? 0) >= 2,
       );
       if (!hits.length) continue;
-      count = hits.length;
+      count = Math.min(hits.length, laundry);
       why =
         r.cond === "cold" ? `${hits.length} day${hits.length > 1 ? "s" : ""} below ${v}°C` :
         r.cond === "hot" ? `${hits.length} day${hits.length > 1 ? "s" : ""} above ${v}°C` :
         `rain likely on ${hits.length} day${hits.length > 1 ? "s" : ""}`;
+      why += washNote(hits.length);
     } else if (r.cond === "activity") {
       if (!trip.activities.includes(r.cond_value ?? "")) continue;
-      why = r.cond_value!;
+      why = r.cond_value! + washNote(days);
     } else if (r.cond === "kind") {
       if (trip.kind !== r.cond_value) continue;
-      why = `${r.cond_value} trip`;
+      why = `${r.cond_value} trip${washNote(days)}`;
     } else if (r.cond === "mode") {
       if (!modes.includes(r.cond_value as Mode)) continue;
-      why = r.cond_value!;
+      why = r.cond_value! + washNote(days);
     }
     let qty = Math.ceil(Number(r.per_day) * count - 0.001) + r.fixed;
     qty = Math.max(qty, r.min_qty);

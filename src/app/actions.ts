@@ -9,7 +9,7 @@ import { geocode } from "@/lib/geo";
 import { planFuel } from "@/lib/fuel";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { clothingFor, hasSupport, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -79,7 +79,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   try {
     const wx = await getWeather(trip, legs, stays);
     const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
-    await syncClothing(tripId, clothingFor(rules, trip, legs, wx.days).lines, support);
+    await syncClothing(tripId, clothingFor(rules, trip, legs, wx.days, await laundryDays()).lines, support);
   } catch {
     /* shown on the trip page */
   }
@@ -101,7 +101,7 @@ export async function refreshWeather(id: number) {
   if (!t) return;
   const wx = await getWeather(t.trip, t.legs, t.stays, true);
   const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
-  await syncClothing(id, clothingFor(rules, t.trip, t.legs, wx.days).lines, hasSupport(t.trip, t.legs));
+  await syncClothing(id, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, hasSupport(t.trip, t.legs));
   revalidatePath(`/trips/${id}`, "layout");
 }
 
@@ -249,6 +249,15 @@ export async function saveRule(form: FormData) {
   if (id) await sql`update travel.clothing_rules set ${sql(vals)} where id = ${id}`;
   else await sql`insert into travel.clothing_rules ${sql({ ...vals, sort: 100 })}`;
   revalidatePath("/settings/clothing");
+}
+
+export async function saveLaundryDays(form: FormData) {
+  const n = Math.round(num(form.get("laundry_days"), 7));
+  if (n < 1) return;
+  await sql`insert into travel.settings (key, value) values ('laundry_days', ${String(n)})
+    on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/settings/clothing");
+  revalidatePath("/trips", "layout");
 }
 
 export async function deleteRule(id: number) {

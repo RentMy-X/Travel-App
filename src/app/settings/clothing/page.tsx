@@ -1,6 +1,7 @@
 import ActionButton from "@/components/ActionButton";
 import SaveButton from "@/components/SaveButton";
-import { deleteRule, saveRule } from "@/app/actions";
+import { deleteRule, saveLaundryDays, saveRule } from "@/app/actions";
+import { laundryDays } from "@/lib/trips";
 import { sql } from "@/lib/db";
 import type { ClothingRule } from "@/lib/types";
 
@@ -16,8 +17,17 @@ const CONDS: [string, string, string][] = [
 
 export default async function ClothingRules() {
   const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules order by sort, id`;
+  const laundry = await laundryDays();
   return (
     <>
+      <form action={saveLaundryDays} className="card flex items-end gap-2">
+        <label className="flex-1">
+          <span className="label">Pack clothes for at most (days)</span>
+          <input name="laundry_days" type="number" min={1} className="input" defaultValue={laundry} />
+          <span className="muted mt-1 block text-xs">Longer trips assume you wash clothes along the way.</span>
+        </label>
+        <SaveButton />
+      </form>
       <p className="muted">
         Quantity = per day × days + fixed, then kept between min and max. For cold, hot and rain rules, &quot;days&quot; means only the
         days that match. Example: 1.5 shirts per day for 4 days = 6 shirts.
