@@ -1,16 +1,19 @@
 import SaveButton from "@/components/SaveButton";
 import { saveMasterItem } from "@/app/actions";
 import { sql } from "@/lib/db";
+import { categories } from "@/lib/trips";
 import type { PackingItem } from "@/lib/types";
 
 export default async function MasterList() {
   const items = await sql<PackingItem[]>`select * from travel.packing_items order by active desc, category, name`;
+  const cats = await categories();
   return (
     <>
       <p className="muted">
-        Your master packing list. Leave a condition empty to mean &quot;any&quot;. Separate several values with commas. Modes: air, car,
+        Your master packing list, grouped by category. Pick a category or type a new one. Leave a condition empty to mean &quot;any&quot;. Separate several values with commas. Modes: air, car,
         motorcycle, moto_support. Items you add on a trip land here too.
       </p>
+      <datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
       {[null, ...items].map((i) => (
         <details key={i?.id ?? "new"} className={`card ${i && !i.active ? "opacity-60" : ""}`} open={!i}>
           <summary className="cursor-pointer">
@@ -26,7 +29,7 @@ export default async function MasterList() {
             <input type="hidden" name="id" value={i?.id ?? ""} />
             <div className="flex gap-2">
               <input name="name" className="input flex-[2]" defaultValue={i?.name} placeholder="Item" />
-              <input name="category" className="input flex-1" defaultValue={i?.category} placeholder="Category" />
+              <input name="category" list="cats" className="input flex-1" defaultValue={i?.category} placeholder="Category" />
             </div>
             <label className="block"><span className="label">Modes</span><input name="modes" className="input" defaultValue={i?.modes.join(", ")} /></label>
             <label className="block"><span className="label">Trip kinds</span><input name="kinds" className="input" defaultValue={i?.kinds.join(", ")} /></label>

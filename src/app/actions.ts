@@ -9,7 +9,7 @@ import { geocode } from "@/lib/geo";
 import { planFuel } from "@/lib/fuel";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { clothingFor, hasSupport, loadTrip, locationFor, matchItems, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -112,7 +112,7 @@ type Remember = "all" | "like" | "kind" | "none";
 export async function addTripItem(tripId: number, name: string, category: string, remember: Remember, source: "added" | "forgot" = "added") {
   name = name.trim();
   if (!name) return;
-  category = category.trim() || "General";
+  category = await normaliseCategory(category);
   const t = await loadTrip(tripId);
   if (!t) return;
   const support = hasSupport(t.trip, t.legs);
@@ -261,7 +261,7 @@ export async function saveMasterItem(form: FormData) {
   if (!name) return;
   const vals = {
     name,
-    category: String(form.get("category") ?? "").trim() || "General",
+    category: await normaliseCategory(String(form.get("category") ?? "")),
     modes: csv(form.get("modes")),
     kinds: csv(form.get("kinds")),
     activities: csv(form.get("activities")),

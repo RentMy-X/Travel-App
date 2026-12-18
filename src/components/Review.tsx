@@ -5,8 +5,8 @@ import { finishReview, neverPack, setItem } from "@/app/actions";
 import { AddItem } from "./PackList";
 import type { TripItem } from "@/lib/types";
 
-export default function Review({ tripId, kind, early, reviewed, notes, items, forgot }: {
-  tripId: number; kind: string; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[];
+export default function Review({ tripId, kind, early, reviewed, notes, items, forgot, categories }: {
+  tripId: number; kind: string; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[]; categories: string[];
 }) {
   const [list, patch] = useOptimistic(items, (s, p: { id: number; unused: boolean }) => s.map((i) => (i.id === p.id ? { ...i, unused: p.unused } : i)));
   const [dropped, setDropped] = useState<number[]>([]);
@@ -48,7 +48,7 @@ export default function Review({ tripId, kind, early, reviewed, notes, items, fo
             <ul className="mt-1 list-disc pl-5 text-sm">{forgot.map((f) => <li key={f.id}>{f.name}</li>)}</ul>
           </div>
         )}
-        <AddItem tripId={tripId} kind={kind} source="forgot" title="What did you forget?" />
+        <AddItem tripId={tripId} kind={kind} categories={categories} source="forgot" title="What did you forget?" />
       </section>
 
       <section className="card space-y-2">

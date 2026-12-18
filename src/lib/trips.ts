@@ -25,6 +25,21 @@ export async function options(type: "kind" | "activity" | "accommodation"): Prom
   return rows.map((r) => r.value);
 }
 
+/** All packing categories in use, master list and trips combined. */
+export async function categories(): Promise<string[]> {
+  const rows = await sql<{ c: string }[]>`
+    select distinct category as c from travel.packing_items
+    union select distinct category from travel.trip_items order by 1`;
+  return rows.map((r) => r.c);
+}
+
+/** Reuse an existing category's spelling when only the case differs. */
+export async function normaliseCategory(c: string): Promise<string> {
+  c = c.trim() || "General";
+  const hit = (await categories()).find((x) => x.toLowerCase() === c.toLowerCase());
+  return hit ?? c;
+}
+
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {
   if (trip.mode !== "mixed") return [trip.mode];
   return [...new Set(legs.map((l) => l.mode))];

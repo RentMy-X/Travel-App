@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import PackList from "@/components/PackList";
 import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
-import { hasSupport, rarelyUsed, tripItems, tripModes } from "@/lib/trips";
+import { categories, hasSupport, rarelyUsed, tripItems, tripModes } from "@/lib/trips";
 import { fmtRange, iso } from "@/lib/dates";
 
 export default async function Pack({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
@@ -47,6 +47,7 @@ export default async function Pack({ params, searchParams }: { params: Promise<{
         kind={t.trip.kind}
         support={hasSupport(t.trip, t.legs)}
         items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}
+        categories={await categories()}
       />
     </>
   );

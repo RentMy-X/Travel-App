@@ -6,7 +6,7 @@ import { LOCATION_LABEL, type Location, type TripItem } from "@/lib/types";
 
 type Item = TripItem & { hint: string | null };
 
-export default function PackList({ tripId, kind, support, items }: { tripId: number; kind: string; support: boolean; items: Item[] }) {
+export default function PackList({ tripId, kind, support, items, categories }: { tripId: number; kind: string; support: boolean; items: Item[]; categories: string[] }) {
   const [list, patch] = useOptimistic(items, (state: Item[], p: { id: number; packed?: boolean; qty?: number; location?: Location; remove?: boolean }) =>
     p.remove ? state.filter((i) => i.id !== p.id) : state.map((i) => (i.id === p.id ? { ...i, ...p } : i)),
   );
@@ -75,13 +75,15 @@ export default function PackList({ tripId, kind, support, items }: { tripId: num
         </section>
       ))}
 
-      <AddItem tripId={tripId} kind={kind} />
+      <AddItem tripId={tripId} kind={kind} categories={categories} />
       <p className="muted text-xs">Clothing amounts follow the weather and your rules. If you change one by hand, it may reset when the weather updates.</p>
     </>
   );
 }
 
-export function AddItem({ tripId, kind, source = "added", title = "Add something" }: { tripId: number; kind: string; source?: "added" | "forgot"; title?: string }) {
+export function AddItem({ tripId, kind, categories, source = "added", title = "Add something" }: {
+  tripId: number; kind: string; categories: string[]; source?: "added" | "forgot"; title?: string;
+}) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [remember, setRemember] = useState<"like" | "kind" | "all" | "none">("like");
@@ -95,7 +97,8 @@ export function AddItem({ tripId, kind, source = "added", title = "Add something
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (name.trim()) add(); } }} />
         <button type="button" className="btn" disabled={!name.trim() || pending} onClick={add}>Add</button>
       </div>
-      <input className="input" placeholder="Category (optional, e.g. Tools, Documents)" value={category} onChange={(e) => setCategory(e.target.value)} />
+      <input className="input" list={`cats-${source}`} placeholder="Category: pick one or type a new one" value={category} onChange={(e) => setCategory(e.target.value)} />
+      <datalist id={`cats-${source}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
       <div className="space-y-1 text-sm">
         <p className="label">Remember it for</p>
         {([

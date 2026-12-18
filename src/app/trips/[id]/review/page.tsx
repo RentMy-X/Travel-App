@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Review from "@/components/Review";
-import { loadTrip, tripItems } from "@/lib/trips";
+import { categories, loadTrip, tripItems } from "@/lib/trips";
 import { today } from "@/lib/dates";
 
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +20,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       notes={t.trip.review_notes ?? ""}
       items={shown}
       forgot={items.filter((i) => i.source === "forgot")}
+      categories={await categories()}
     />
   );
 }
