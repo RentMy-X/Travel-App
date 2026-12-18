@@ -2,6 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { addTripItem, removeTripItem, setItem } from "@/app/actions";
+import CategoryPicker from "./CategoryPicker";
 import { LOCATION_LABEL, type Location, type TripItem } from "@/lib/types";
 
 type Item = TripItem & { hint: string | null };
@@ -88,7 +89,7 @@ export function AddItem({ tripId, kind, categories, source = "added", title = "A
   const [category, setCategory] = useState("");
   const [remember, setRemember] = useState<"like" | "kind" | "all" | "none">("like");
   const [pending, start] = useTransition();
-  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source); setName(""); });
+  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source); setName(""); setCategory(""); });
   return (
     <section className="card space-y-3">
       <h3 className="h2">{title}</h3>
@@ -97,8 +98,7 @@ export function AddItem({ tripId, kind, categories, source = "added", title = "A
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (name.trim()) add(); } }} />
         <button type="button" className="btn" disabled={!name.trim() || pending} onClick={add}>Add</button>
       </div>
-      <input className="input" list={`cats-${source}`} placeholder="Category: pick one or type a new one" value={category} onChange={(e) => setCategory(e.target.value)} />
-      <datalist id={`cats-${source}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
+      <CategoryPicker categories={categories} value={category} onChange={setCategory} />
       <div className="space-y-1 text-sm">
         <p className="label">Remember it for</p>
         {([
