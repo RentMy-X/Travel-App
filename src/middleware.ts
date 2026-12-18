@@ -5,7 +5,7 @@ export async function middleware(request: NextRequest) {
   const code = process.env.APP_PASSCODE;
   if (!code) return NextResponse.next();
   const path = request.nextUrl.pathname;
-  if (path === "/unlock" || path.startsWith("/api/keepalive")) return NextResponse.next();
+  if (path === "/unlock" || path === "/api/health") return NextResponse.next();
   if (request.cookies.get(PASS_COOKIE)?.value === (await passToken(code))) return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = "/unlock";
