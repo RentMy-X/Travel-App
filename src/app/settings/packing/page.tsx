@@ -21,6 +21,7 @@ export default async function MasterList() {
               <>
                 <span className="font-medium">{i.name}</span> <span className="muted">· {i.category}</span>
                 {i.times_packed > 0 && <span className="muted"> · unused {i.times_unused}/{i.times_packed}</span>}
+                {!i.bike_ok && <span className="muted"> · 🚙 only</span>}
                 {!i.active && <span className="muted"> · off</span>}
               </>
             ) : <span className="font-medium text-sea">＋ Add an item</span>}
@@ -33,8 +34,14 @@ export default async function MasterList() {
             <label className="block"><span className="label">Trip kinds</span><input name="kinds" className="input" defaultValue={i?.kinds.join(", ")} /></label>
             <label className="block"><span className="label">Activities</span><input name="activities" className="input" defaultValue={i?.activities.join(", ")} /></label>
             <label className="block"><span className="label">Accommodation</span><input name="accommodations" className="input" defaultValue={i?.accommodations.join(", ")} /></label>
-            <div className="flex items-end gap-2">
+            <div className="flex flex-wrap items-end gap-2">
               <label className="w-20"><span className="label">Qty</span><input name="qty" type="number" className="input" defaultValue={i?.qty ?? 1} /></label>
+              <label className="flex-1"><span className="label">Fits on the bike?</span>
+                <select name="bike_ok" className="input" defaultValue={i && !i.bike_ok ? "no" : "yes"}>
+                  <option value="yes">Yes</option>
+                  <option value="no">No, too big</option>
+                </select>
+              </label>
               <label className="flex-1"><span className="label">With a support vehicle</span>
                 <select name="default_location" className="input" defaultValue={i?.default_location ?? "bag"}>
                   <option value="bag">In the support vehicle</option>

@@ -83,6 +83,7 @@ create table if not exists packing_items (
   accommodations text[] not null default '{}',
   qty int not null default 1,
   default_location text not null default 'bag' check (default_location in ('bag','bike','vehicle')),
+  bike_ok boolean not null default true, -- false: too big or heavy for a motorcycle
   times_packed int not null default 0,
   times_unused int not null default 0,
   active boolean not null default true

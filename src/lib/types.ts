@@ -62,5 +62,5 @@ export type ClothingRule = {
 
 export type PackingItem = {
   id: number; name: string; category: string; modes: string[]; kinds: string[]; activities: string[]; accommodations: string[];
-  qty: number; default_location: Location; times_packed: number; times_unused: number; active: boolean;
+  qty: number; default_location: Location; bike_ok: boolean; times_packed: number; times_unused: number; active: boolean;
 };

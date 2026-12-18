@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Review from "@/components/Review";
-import { categories, loadTrip, tripItems } from "@/lib/trips";
+import { categories, involvesBike, loadTrip, tripItems } from "@/lib/trips";
 import { today } from "@/lib/dates";
 
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +15,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
     <Review
       tripId={+id}
       kind={t.trip.kind}
+      bike={involvesBike(t.trip, t.legs)}
       early={t.trip.end_date > today()}
       reviewed={t.trip.status === "reviewed"}
       notes={t.trip.review_notes ?? ""}

@@ -9,7 +9,7 @@ import { geocode } from "@/lib/geo";
 import { planFuel } from "@/lib/fuel";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -68,7 +68,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
   for (const i of matchItems(master, trip, legs, stays)) {
     await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source)
-      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support)}, 'list')`;
+      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list')`;
   }
   const modes = tripModes(trip, legs);
   await sql`insert into travel.trip_checks (trip_id, text, sort)
@@ -109,7 +109,9 @@ export async function refreshWeather(id: number) {
 type Remember = "all" | "like" | "kind" | "none";
 
 /** Add an item to a trip, optionally remembering it in the master list. */
-export async function addTripItem(tripId: number, name: string, category: string, remember: Remember, source: "added" | "forgot" = "added") {
+export async function addTripItem(
+  tripId: number, name: string, category: string, remember: Remember, source: "added" | "forgot" = "added", bikeOk = true,
+) {
   name = name.trim();
   if (!name) return;
   category = await normaliseCategory(category);
@@ -118,10 +120,14 @@ export async function addTripItem(tripId: number, name: string, category: string
   const support = hasSupport(t.trip, t.legs);
   let itemId: number | null = null;
   if (remember !== "none") {
-    const modes = remember === "like" ? tripModes(t.trip, t.legs) : [];
+    // Camping gear is remembered for camping trips of any travel mode; "fits on the bike" decides moto camping.
+    const camping = isCampingCategory(category);
+    const modes = remember === "like" && !camping ? tripModes(t.trip, t.legs) : [];
     const kinds = remember === "like" || remember === "kind" ? [t.trip.kind] : [];
+    const accommodations = camping ? ["Camping"] : [];
     const [row] = await sql<{ id: number }[]>`
-      insert into travel.packing_items (name, category, modes, kinds) values (${name}, ${category}, ${modes}, ${kinds}) returning id`;
+      insert into travel.packing_items (name, category, modes, kinds, accommodations, bike_ok)
+      values (${name}, ${category}, ${modes}, ${kinds}, ${accommodations}, ${bikeOk}) returning id`;
     itemId = row.id;
   }
   await sql`insert into travel.trip_items (trip_id, item_id, name, category, location, source)
@@ -277,6 +283,7 @@ export async function saveMasterItem(form: FormData) {
     activities: csv(form.get("activities")),
     accommodations: csv(form.get("accommodations")),
     qty: Math.max(1, num(form.get("qty"), 1)),
+    bike_ok: form.get("bike_ok") !== "no",
     default_location: ["bike", "vehicle"].includes(String(form.get("default_location"))) ? String(form.get("default_location")) : "bag",
     active: form.get("active") !== "off",
   };

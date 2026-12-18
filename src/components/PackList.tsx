@@ -7,7 +7,9 @@ import { LOCATION_LABEL, type Location, type TripItem } from "@/lib/types";
 
 type Item = TripItem & { hint: string | null };
 
-export default function PackList({ tripId, kind, support, items, categories }: { tripId: number; kind: string; support: boolean; items: Item[]; categories: string[] }) {
+export default function PackList({ tripId, kind, support, bike, items, categories }: {
+  tripId: number; kind: string; support: boolean; bike: boolean; items: Item[]; categories: string[];
+}) {
   const [list, patch] = useOptimistic(items, (state: Item[], p: { id: number; packed?: boolean; qty?: number; location?: Location; remove?: boolean }) =>
     p.remove ? state.filter((i) => i.id !== p.id) : state.map((i) => (i.id === p.id ? { ...i, ...p } : i)),
   );
@@ -76,20 +78,21 @@ export default function PackList({ tripId, kind, support, items, categories }: {
         </section>
       ))}
 
-      <AddItem tripId={tripId} kind={kind} categories={categories} />
+      <AddItem tripId={tripId} kind={kind} bike={bike} categories={categories} />
       <p className="muted text-xs">Clothing amounts follow the weather and your rules. An amount you change by hand stays as you set it.</p>
     </>
   );
 }
 
-export function AddItem({ tripId, kind, categories, source = "added", title = "Add something" }: {
-  tripId: number; kind: string; categories: string[]; source?: "added" | "forgot"; title?: string;
+export function AddItem({ tripId, kind, bike, categories, source = "added", title = "Add something" }: {
+  tripId: number; kind: string; bike: boolean; categories: string[]; source?: "added" | "forgot"; title?: string;
 }) {
+  const [bikeOk, setBikeOk] = useState(true);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [remember, setRemember] = useState<"like" | "kind" | "all" | "none">("like");
   const [pending, start] = useTransition();
-  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source); setName(""); setCategory(""); });
+  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source, bikeOk); setName(""); setCategory(""); setBikeOk(true); });
   return (
     <section className="card space-y-3">
       <h3 className="h2">{title}</h3>
@@ -99,6 +102,13 @@ export function AddItem({ tripId, kind, categories, source = "added", title = "A
         <button type="button" className="btn" disabled={!name.trim() || pending} onClick={add}>Add</button>
       </div>
       <CategoryPicker categories={categories} value={category} onChange={setCategory} />
+      {(bike || /camp/i.test(category)) && (
+        <div className="flex items-center gap-2 text-sm">
+          <span className="flex-1">Fits on the motorcycle?</span>
+          <button type="button" className={`chip ${bikeOk ? "chip-on" : ""}`} onClick={() => setBikeOk(true)}>Yes</button>
+          <button type="button" className={`chip ${!bikeOk ? "chip-on" : ""}`} onClick={() => setBikeOk(false)}>No, too big</button>
+        </div>
+      )}
       <div className="space-y-1 text-sm">
         <p className="label">Remember it for</p>
         {([

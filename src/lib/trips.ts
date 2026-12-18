@@ -63,12 +63,27 @@ export function hasSupport(trip: Trip, legs: Leg[]): boolean {
 const overlaps = (cond: string[], values: string[]) => cond.length === 0 || cond.some((c) => values.includes(c));
 
 /** Master-list items that fit this trip. */
+/** Everything must fit on the bike: motorcycle legs without a car or support vehicle anywhere. */
+export function bikeOnly(trip: Trip, legs: Leg[]): boolean {
+  const modes = tripModes(trip, legs);
+  return modes.includes("motorcycle") && !modes.includes("car") && !modes.includes("moto_support");
+}
+
+export function involvesBike(trip: Trip, legs: Leg[]): boolean {
+  const modes = tripModes(trip, legs);
+  return modes.includes("motorcycle") || modes.includes("moto_support");
+}
+
+export const isCampingCategory = (c: string) => /camp/i.test(c);
+
 export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[]): PackingItem[] {
   const modes = tripModes(trip, legs);
+  const bikeOnlyTrip = bikeOnly(trip, legs);
   const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
   return items.filter(
     (i) =>
       i.active &&
+      (i.bike_ok || !bikeOnlyTrip) &&
       overlaps(i.modes, modes) &&
       overlaps(i.kinds, [trip.kind]) &&
       overlaps(i.activities, trip.activities) &&
@@ -76,9 +91,9 @@ export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays:
   );
 }
 
-export function locationFor(defaultLocation: string, support: boolean): "bag" | "bike" | "vehicle" {
+export function locationFor(defaultLocation: string, support: boolean, bikeOk = true): "bag" | "bike" | "vehicle" {
   if (!support) return "bag";
-  return defaultLocation === "bike" ? "bike" : "vehicle";
+  return defaultLocation === "bike" && bikeOk ? "bike" : "vehicle";
 }
 
 export type ClothingLine = { rule: ClothingRule; qty: number; why: string };
