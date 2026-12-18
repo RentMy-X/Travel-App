@@ -148,7 +148,11 @@ export async function setItem(id: number, patch: { packed?: boolean; unused?: bo
 }
 
 export async function removeTripItem(id: number) {
-  const [row] = await sql<{ trip_id: number }[]>`delete from travel.trip_items where id = ${id} returning trip_id`;
+  // Clothing rows are hidden, not deleted, so the clothing rules don't add them back on the next refresh.
+  const [row] = await sql<{ trip_id: number }[]>`
+    with hidden as (update travel.trip_items set removed = true, packed = false where id = ${id} and source = 'clothing' returning trip_id),
+    gone as (delete from travel.trip_items where id = ${id} and source <> 'clothing' returning trip_id)
+    select trip_id from hidden union all select trip_id from gone`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
@@ -210,7 +214,7 @@ export async function finishReview(tripId: number, notes: string) {
       await tx`update travel.packing_items pi set
           times_packed = times_packed + 1,
           times_unused = times_unused + (case when ti.unused then 1 else 0 end)
-        from travel.trip_items ti where ti.trip_id = ${tripId} and ti.item_id = pi.id and ti.source <> 'forgot'
+        from travel.trip_items ti where ti.trip_id = ${tripId} and ti.item_id = pi.id and ti.source <> 'forgot' and not ti.removed
           and (ti.packed or not exists (select 1 from travel.trip_items x where x.trip_id = ${tripId} and x.packed))`;
     }
     await tx`update travel.trips set status = 'reviewed', review_notes = ${notes.trim() || null} where id = ${tripId}`;

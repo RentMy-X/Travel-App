@@ -151,7 +151,7 @@ export async function syncClothing(tripId: number, lines: ClothingLine[], suppor
       on conflict (trip_id, rule_id) do update set name = excluded.name,
         qty = case when travel.trip_items.qty_manual then travel.trip_items.qty else excluded.qty end`;
   }
-  await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false and not qty_manual
+  await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false and not qty_manual and not removed
     and rule_id is not null and not (rule_id = any(${keep}::bigint[]))`;
 }
 
@@ -159,7 +159,7 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
   return sql<TripItem[]>`
     select ti.*, pi.times_packed, pi.times_unused
     from travel.trip_items ti left join travel.packing_items pi on pi.id = ti.item_id
-    where ti.trip_id = ${tripId}
+    where ti.trip_id = ${tripId} and not ti.removed
     order by case ti.category when 'Documents' then 0 when 'Clothing' then 2 else 1 end, ti.category, ti.sort, ti.name`;
 }
 

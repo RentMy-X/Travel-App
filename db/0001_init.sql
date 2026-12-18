@@ -116,6 +116,7 @@ create table if not exists trip_items (
   packed boolean not null default false,
   unused boolean not null default false,
   qty_manual boolean not null default false, -- set when Jesse changes a clothing amount by hand
+  removed boolean not null default false,    -- clothing removed from this trip; kept so the rules don't add it back
   sort int not null default 100,
   unique (trip_id, rule_id)
 );

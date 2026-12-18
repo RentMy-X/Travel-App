@@ -10,8 +10,8 @@ const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcyc
 
 export default async function Home() {
   const trips = (await sql<(Trip & { packed: number; total: number })[]>`
-    select t.*, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed) as packed,
-           (select count(*)::int from travel.trip_items i where i.trip_id = t.id) as total
+    select t.*, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
+           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total
     from travel.trips t order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const t = today();
   const upcoming = trips.filter((x) => x.end_date >= t).reverse();
