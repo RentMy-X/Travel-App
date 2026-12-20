@@ -9,7 +9,7 @@ import type { FuelStop, Place } from "@/lib/types";
 function stopTown(s: FuelStop): Place | null {
   const last = s.name.split(" · ").pop() ?? "";
   const name = last.replace(/^near /, "").replace(/\s*\(\d+ km\)$/, "").trim();
-  return name && name !== s.name ? { name, lat: s.lat, lon: s.lon } : null;
+  return name && !name.startsWith("Fuel station") ? { name, lat: s.lat, lon: s.lon } : null;
 }
 
 export default function OvernightStop({

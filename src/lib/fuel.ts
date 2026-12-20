@@ -92,10 +92,11 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
       .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
     const townOf = (lat: number, lon: number, city?: string): string => {
       if (city) return city;
-      let best: { name: string; d: number } | null = null;
+      let best: { name: string; score: number; d: number } | null = null;
       for (const p of places) {
-        const d = haversineKm([lat, lon], [p.lat, p.lon]) * (p.big ? 0.6 : 1); // prefer a real town over a nearby hamlet
-        if (!best || d < best.d) best = { name: p.name, d };
+        const d = haversineKm([lat, lon], [p.lat, p.lon]);
+        const score = d * (p.big ? 0.6 : 1); // prefer a real town over a nearby hamlet
+        if (!best || score < best.score) best = { name: p.name, score, d };
       }
       if (!best) return "";
       const km = Math.round(best.d);
@@ -114,9 +115,8 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
       }
       if (best.d * 1000 > radiusM) continue;
       const t = el.tags ?? {};
-      const name = [t.brand || t.name || "Fuel station", t.brand && t.name && t.name !== t.brand ? t.name : "", townOf(lat, lon, t["addr:city"])]
-        .filter(Boolean)
-        .join(" · ");
+      // Only the town is shown: station names change and the Map button finds the exact spot.
+      const name = townOf(lat, lon, t["addr:city"]) || "Fuel station (town unknown)";
       out.push({ name, lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
     }
     return out.sort((a, b) => a.km - b.km);
