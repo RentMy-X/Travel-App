@@ -47,6 +47,13 @@ export async function laundryDays(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : 7;
 }
 
+/** Most km the rider wants to do in one day (motorcycle trips). */
+export async function maxDayKm(): Promise<number> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'max_day_km'`;
+  const n = Number(r?.value);
+  return Number.isFinite(n) && n > 0 ? n : 400;
+}
+
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {
   if (trip.mode !== "mixed") return [trip.mode];
   return [...new Set(legs.map((l) => l.mode))];

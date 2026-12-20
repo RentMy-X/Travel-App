@@ -1,15 +1,26 @@
 import ActionButton from "@/components/ActionButton";
 import SaveButton from "@/components/SaveButton";
-import { deleteOption, saveVehicle } from "@/app/actions";
-import { options, vehicles } from "@/lib/trips";
+import { deleteOption, saveMaxDayKm, saveVehicle } from "@/app/actions";
+import { maxDayKm, options, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
   const vs = await vehicles();
   const kinds = await options("kind");
   const acts = await options("activity");
   const accs = await options("accommodation");
+  const dayKm = await maxDayKm();
   return (
     <>
+      <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
+        <h2 className="h2">Daily riding limit</h2>
+        <p className="muted">The Fuel tab warns you when a day&apos;s ride is longer than this. Support vehicles follow the bike.</p>
+        <div className="flex items-end gap-2">
+          <label className="flex-1"><span className="label">Max km per day</span>
+            <input name="max_day_km" type="number" min={1} className="input" defaultValue={dayKm} /></label>
+          <SaveButton label="Save" />
+        </div>
+      </form>
+
       <section className="space-y-2">
         <h2 className="h2">Vehicles</h2>
         <p className="muted">Fuel stops are planned around the refuel distance and never past the maximum.</p>

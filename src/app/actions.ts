@@ -275,6 +275,15 @@ export async function saveLaundryDays(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
+export async function saveMaxDayKm(form: FormData) {
+  const n = Math.round(num(form.get("max_day_km"), 400));
+  if (n < 1) return;
+  await sql`insert into travel.settings (key, value) values ('max_day_km', ${String(n)})
+    on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/settings");
+  revalidatePath("/trips", "layout");
+}
+
 export async function deleteRule(id: number) {
   await sql`delete from travel.clothing_rules where id = ${id}`;
   revalidatePath("/settings/clothing");

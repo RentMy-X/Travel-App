@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import PlacePicker from "./PlacePicker";
 import { planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
 import { fmtDay } from "@/lib/dates";
@@ -10,7 +11,7 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle[] }) {
+export default function FuelLeg({ leg, vehicles, dayKm }: { leg: Leg; vehicles: Vehicle[]; dayKm: number }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editVia, setEditVia] = useState(false);
@@ -69,6 +70,14 @@ export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
+          {leg.mode !== "car" && f.route_km > dayKm && (
+            <div className="space-y-2 rounded-lg border border-alert p-3 text-alert">
+              <p className="font-bold">This day is {f.route_km} km, over your limit of {dayKm} km per day by {f.route_km - dayKm} km.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/settings#day-limit" className="btn-ghost btn-small">Change the limit</Link>
+              </div>
+            </div>
+          )}
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
           {f.stops.length === 0 ? (
             <p className="text-sm">No stop needed: the destination is within range. Start with a full tank and refuel when you arrive at {short(leg.to_place.name)}.</p>
