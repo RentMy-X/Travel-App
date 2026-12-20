@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { addDays, fmtDay, fmtRange, today } from "@/lib/dates";
+import { addDays, fmtRange, today, tripDay } from "@/lib/dates";
 import { DIRECTION_LABEL, MODE_LABEL, type Direction, type Mode, type Place, type TripMode, type Vehicle } from "@/lib/types";
 
 const DIRECTION_HINT: Record<Direction, string> = {
@@ -199,7 +199,7 @@ export default function Wizard(props: {
             const list = m === "air" ? [] : m === "car" ? cars : bikes;
             return (
               <div key={i} className="card space-y-2">
-                <p className="font-medium">{fmtDay(l.day)}: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}</p>
+                <p className="font-medium">{tripDay(it.legs[0].day, l.day)}: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}</p>
                 <div className="flex flex-wrap gap-2">
                   {LEG_MODES.map((k) => (
                     <button key={k} type="button" className={`chip ${m === k ? "chip-on" : ""}`}
@@ -313,7 +313,7 @@ function Summary({ it, accommodation }: { it: NonNullable<ReturnType<typeof buil
     <ol className="card space-y-2 text-sm">
       {it.legs.map((l, i) => (
         <li key={i}>
-          <span className="font-medium">{fmtDay(l.day)}</span>: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}
+          <span className="font-medium">{tripDay(it.legs[0].day, l.day)}</span>: {l.from_place.name.split(",")[0]} → {l.to_place.name.split(",")[0]}
           {l.via.length > 0 && <span className="muted"> via {l.via.map((v) => v.name.split(",")[0]).join(", ")}</span>}
           {it.stays.filter((s) => s.check_in === l.day && s.place.name === l.to_place.name).map((s) => (
             <span key={s.seq} className="muted block pl-4">

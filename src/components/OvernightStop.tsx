@@ -58,7 +58,7 @@ export default function OvernightStop({
           <p className="label">Accommodation (optional)</p>
           <div className="flex flex-wrap gap-2">
             {accommodations.map((a) => (
-              <button key={a} type="button" className={`chip ${acc === a ? "border-sea bg-sea text-white" : ""}`}
+              <button key={a} type="button" className={`chip ${acc === a ? "chip-on" : ""}`}
                 onClick={() => setAcc(acc === a ? null : a)}>{a}</button>
             ))}
           </div>

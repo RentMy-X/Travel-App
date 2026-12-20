@@ -4,7 +4,7 @@ import ActionButton from "@/components/ActionButton";
 import { deleteTrip, refreshWeather } from "@/app/actions";
 import { tripWithWeather } from "@/lib/tripview";
 import { daysAway } from "@/lib/trips";
-import { daysBetween, fmtDay, fmtRange, today } from "@/lib/dates";
+import { daysBetween, fmtRange, iso, today, tripDay } from "@/lib/dates";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
 import { mapsLink } from "@/lib/geo";
@@ -34,7 +34,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         <ol className="space-y-3 text-sm">
           {legs.map((l) => (
             <li key={l.id}>
-              <p><span className="font-medium">{fmtDay(l.day)}</span> · {MODE_LABEL[l.mode]}</p>
+              <p><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}</span> · {MODE_LABEL[l.mode]}</p>
               <p>
                 <a className="underline" href={mapsLink(l.from_place)}>{short(l.from_place.name)}</a> →{" "}
                 <a className="underline" href={mapsLink(l.to_place)}>{short(l.to_place.name)}</a>
@@ -61,7 +61,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             <li key={w.day} className="flex items-center gap-3 py-2 text-sm">
               <span className="w-8 text-xl">{weatherEmoji(w)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{fmtDay(w.day)}</span>
+                <span className="block font-medium">{tripDay(iso(trip.start_date), w.day)}</span>
                 <span className="muted block truncate">{short(w.place)}{w.source === "seasonal" ? " · typical" : ""}</span>
               </span>
               <span className="text-right">

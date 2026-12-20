@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import FuelLeg from "@/components/FuelLeg";
 import { loadTrip, maxDayKm, options, vehicles } from "@/lib/trips";
-import { daysBetween, fmtDay } from "@/lib/dates";
+import { daysBetween, iso, tripDay } from "@/lib/dates";
 
 // Route + fuel station lookups can take a while when the public servers are busy.
 export const maxDuration = 120;
@@ -12,6 +12,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
   if (!t) notFound();
   const vs = await vehicles();
   const dayKm = await maxDayKm();
+  const start = iso(t.trip.start_date);
   const accs = await options("accommodation");
   const spare = (day: string, place: string) => {
     const s = t.stays.find((x) => x.check_in === day && x.place.name === place);
@@ -26,7 +27,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
         <div className="rounded-xl border-2 border-alert bg-white p-3 text-alert">
           <p className="font-bold">
             {over.length === 1 ? "1 day is" : `${over.length} days are`} over your daily limit of {dayKm} km
-            ({over.map((l) => `${fmtDay(l.day)}: ${l.fuel!.route_km} km`).join(", ")}).
+            ({over.map((l) => `${tripDay(start, l.day)}: ${l.fuel!.route_km} km`).join(", ")}).
           </p>
           <a href={`#leg-${over[0].id}`} className="btn-ghost btn-small mt-2 inline-block">Take me there</a>
         </div>
@@ -39,7 +40,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
         two match. Stations come from OpenStreetMap and may be incomplete in remote areas, so check before relying on one.
       </p>
       {legs.map((l) => (
-        <FuelLeg key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
+        <FuelLeg startDate={start} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
           vehicles={vs.filter((v) => v.active && v.kind === (l.mode === "car" ? "car" : "motorcycle"))} />
       ))}
     </>

@@ -6,14 +6,14 @@ import Link from "next/link";
 import PlacePicker from "./PlacePicker";
 import OvernightStop from "./OvernightStop";
 import { planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
-import { fmtDay } from "@/lib/dates";
+import { tripDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
 import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations }: {
-  leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate }: {
+  startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
   return (
     <section id={`leg-${leg.id}`} className="card scroll-mt-28 space-y-3">
       <div>
-        <p className="font-semibold">{fmtDay(leg.day)}: {short(leg.from_place.name)} → {short(leg.to_place.name)}</p>
+        <p className="font-semibold">{tripDay(startDate, leg.day)}: {short(leg.from_place.name)} → {short(leg.to_place.name)}</p>
         {leg.via.length > 0 && <p className="muted">via {leg.via.map((v) => short(v.name)).join(", ")}</p>}
       </div>
 

@@ -19,6 +19,10 @@ export function today(): string {
 export function fmtDay(d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }): string {
   return new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { ...opts, timeZone: "UTC" });
 }
+/** "Day 3 · Tue, 29 Dec", counted from the trip's first day. */
+export function tripDay(start: string, d: string): string {
+  return `Day ${daysBetween(start, d) + 1} · ${fmtDay(d)}`;
+}
 export function fmtRange(a: string, b: string): string {
   if (a === b) return fmtDay(a, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   return `${fmtDay(a, { day: "numeric", month: "short" })} – ${fmtDay(b, { day: "numeric", month: "short", year: "numeric" })}`;
