@@ -36,15 +36,17 @@ export function buildItinerary(d: Draft): { legs: DraftLeg[]; stays: DraftStay[]
     if (!stops.length) return null;
     let day = d.startDate;
     let from = d.start;
-    stops.forEach((s, i) => {
-      legs.push({ seq: i, day, from_place: from, to_place: s.place, via: [] });
+    let pass: Place[] = []; // stops without a night: via points of that day's ride
+    for (const s of stops) {
       if (s.nights > 0) {
+        legs.push({ seq: legs.length, day, from_place: from, to_place: s.place, via: pass });
         stays.push({ seq: stays.length, place: s.place, check_in: day, check_out: addDays(day, s.nights) });
         day = addDays(day, s.nights);
-      }
-      from = s.place;
-    });
-    legs.push({ seq: stops.length, day, from_place: from, to_place: d.start, via: [] });
+        from = s.place;
+        pass = [];
+      } else pass.push(s.place);
+    }
+    legs.push({ seq: legs.length, day, from_place: from, to_place: d.start, via: pass });
     endDate = day;
   } else {
     if (!d.destination) return null;

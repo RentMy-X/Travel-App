@@ -132,6 +132,16 @@ export default function Wizard(props: {
           <PlacePicker label="Start" value={d.start} onChange={(p) => set({ start: p })} recent={props.recent} />
           {d.direction === "circular" ? (
             <>
+              {(() => {
+                const dayTrip = d.stops.every((x) => x.nights === 0);
+                return (
+                  <label className="flex items-center gap-3 rounded-xl border border-line bg-white p-3">
+                    <input type="checkbox" className="size-5" checked={dayTrip}
+                      onChange={(e) => set({ stops: d.stops.map((x) => ({ ...x, nights: e.target.checked ? 0 : 1 })) })} />
+                    <span className="text-sm"><b>Day trip</b>: back at the start the same day. The stops are turnaround or via points.</span>
+                  </label>
+                );
+              })()}
               {d.stops.map((s, i) => (
                 <div key={i} className="card space-y-3">
                   <PlacePicker
@@ -141,15 +151,17 @@ export default function Wizard(props: {
                     onChange={(p) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, place: p } : x)) })}
                     onRemove={d.stops.length > 1 ? () => set({ stops: d.stops.filter((_, j) => j !== i) }) : undefined}
                   />
-                  <label className="flex items-center gap-3">
-                    <span className="label m-0 flex-1">Nights here (0 = just passing through)</span>
-                    <input type="number" min={0} max={60} className="input w-20" value={s.nights}
-                      onChange={(e) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, nights: Math.max(0, +e.target.value || 0) } : x)) })} />
-                  </label>
+                  {!d.stops.every((x) => x.nights === 0) && (
+                    <label className="flex items-center gap-3">
+                      <span className="label m-0 flex-1">Nights here</span>
+                      <input type="number" min={1} max={60} className="input w-20" value={s.nights}
+                        onChange={(e) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, nights: Math.max(1, +e.target.value || 1) } : x)) })} />
+                    </label>
+                  )}
                 </div>
               ))}
-              <button type="button" className="btn-ghost w-full" onClick={() => set({ stops: [...d.stops, { place: null, nights: 1 }] })}>＋ Add stop</button>
-              <p className="muted">The last leg goes back to the start.</p>
+              <button type="button" className="btn-ghost w-full" onClick={() => set({ stops: [...d.stops, { place: null, nights: d.stops.every((x) => x.nights === 0) ? 0 : 1 }] })}>＋ Add stop</button>
+              <p className="muted">The last leg goes back to the start. To pass through a place on a longer trip, add it as a via point on the Fuel tab.</p>
             </>
           ) : (
             <>

@@ -510,11 +510,16 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
     const [stay] = await sql<{ id: number }[]>`
       select id from travel.stays where trip_id = ${tripId} and check_in = ${last.day} and place->>'name' = ${last.to_place.name}`;
     await sql.begin(async (tx) => {
+      if (before === 0) {
+        // Riding on the same day: the last ride carries on, with its old end as a via point.
+        const [l] = await tx<{ via: Place[] }[]>`select via from travel.legs where id = ${last.id}`;
+        await tx`update travel.legs set to_place = ${tx.json(a.place!)}, via = ${tx.json([...l.via, last.to_place])}, fuel = null, over_ok_km = null where id = ${last.id}`;
+      }
       if (before > 0) {
         if (stay) await tx`update travel.stays set check_out = ${day} where id = ${stay.id}`;
         else await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out) values (${tripId}, 0, ${tx.json(last.to_place)}, ${last.day}, ${day})`;
       }
-      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+      if (before > 0) await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
         values (${tripId}, ${last.seq + 1}, ${day}, ${last.mode}, ${last.vehicle_id}, ${last.support_vehicle_id}, ${tx.json(last.to_place)}, ${tx.json(a.place!)}, '[]')`;
       if (after > 0) await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation)
         values (${tripId}, 0, ${tx.json(a.place!)}, ${day}, ${addDays(day, after)}, ${a.accommodation})`;
