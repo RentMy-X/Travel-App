@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
-import { planFuel } from "@/lib/fuel";
+import { planFuel, townsNear, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
@@ -217,6 +217,45 @@ export async function acceptOverLimit(legId: number, accept: boolean) {
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
+/** Towns near `targetKm` along a planned day's route, for moving the night before it. */
+export async function balanceTowns(legId: number, targetKm: number): Promise<{ towns: TownOption[]; error?: string }> {
+  const [leg] = await sql<{ fuel: { line: [number, number][] } | null }[]>`select fuel from travel.legs where id = ${legId}`;
+  if (!leg?.fuel) return { towns: [], error: "Find fuel stops for that day first." };
+  try {
+    const towns = await townsNear(leg.fuel.line, targetKm);
+    return { towns, error: towns.length ? undefined : "No towns found near the halfway point." };
+  } catch (e) {
+    return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
+  }
+}
+
+/** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. */
+export async function moveOvernight(legAId: number, legBId: number, place: Place): Promise<{ error?: string }> {
+  const rows = await sql<{ id: number; trip_id: number; day: string; from_place: Place; to_place: Place; via: Place[] }[]>`
+    select id, trip_id, day::text as day, from_place, to_place, via from travel.legs where id in (${legAId}, ${legBId})`;
+  const a = rows.find((r) => r.id === legAId);
+  const b = rows.find((r) => r.id === legBId);
+  if (!a || !b || a.trip_id !== b.trip_id || a.to_place.name !== b.from_place.name) return { error: "These days changed. Reload the page." };
+  const old = a.to_place;
+  const ll = (p: Place): [number, number] => [p.lat, p.lon];
+  // Via points of the second day that come before the new stop now belong to the first day.
+  const split = haversineKm(ll(old), ll(place));
+  const moved = b.via.filter((v) => haversineKm(ll(old), ll(v)) < split);
+  const kept = b.via.filter((v) => haversineKm(ll(old), ll(v)) >= split);
+  await sql.begin(async (tx) => {
+    await tx`update travel.stays set place = ${tx.json(place)}
+      where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null where id = ${legAId}`;
+    await tx`update travel.legs set from_place = ${tx.json(place)}, via = ${tx.json(kept)}, fuel = null, over_ok_km = null where id = ${legBId}`;
+  });
+  revalidatePath(`/trips/${a.trip_id}`, "layout");
+  // Re-plan fuel for both days straight away (one after the other: the pooler can't take parallel queries).
+  const r1 = await planLegFuel(legAId);
+  const r2 = await planLegFuel(legBId);
+  const err = r1.error ?? r2.error;
+  return err ? { error: `The stop moved, but fuel planning failed: ${err} Tap Find fuel stops on both days.` } : {};
+}
+
 /**
  * Split a long day in two with an overnight stop at `place`.
  * push: every later leg and stay moves a day later and the trip ends a day later.
@@ -252,8 +291,8 @@ export async function addOvernightStop(legId: number, place: Place, how: "push" 
     await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, ${leg.seq + 1}, ${next}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
         ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
-    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation)
-      values (${leg.trip_id}, 0, ${tx.json(place)}, ${leg.day}, ${next}, ${accommodation})`;
+    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added)
+      values (${leg.trip_id}, 0, ${tx.json(place)}, ${leg.day}, ${next}, ${accommodation}, true)`;
     await tx`update travel.stays s set seq = o.n from (
       select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${leg.trip_id}) o
       where s.id = o.id`;

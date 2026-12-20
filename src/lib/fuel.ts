@@ -168,3 +168,48 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
     line,
   };
 }
+
+export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean };
+
+/**
+ * Towns close to the point `targetKm` along a planned route line ([lat, lon] about every km).
+ * Prefers real towns with a fuel station, a few km off the route at most.
+ */
+export async function townsNear(line: [number, number][], targetKm: number): Promise<TownOption[]> {
+  const samples = sample(line, 1);
+  const window = samples.filter((s) => Math.abs(s.km - targetKm) <= 70);
+  if (!window.length) return [];
+  const lats = window.map((s) => s.pt[0]);
+  const lons = window.map((s) => s.pt[1]);
+  const bb = [Math.min(...lats) - 0.1, Math.min(...lons) - 0.1, Math.max(...lats) + 0.1, Math.max(...lons) + 0.1].map((x) => x.toFixed(4)).join(",");
+  const q = `[out:json][timeout:25];(node[place~"^(city|town|village)$"](${bb});node[amenity=fuel](${bb});way[amenity=fuel](${bb}););out center tags;`;
+  const errors: string[] = [];
+  for (const endpoint of OVERPASS) {
+    let els: OverpassEl[];
+    try {
+      els = await overpass(endpoint, q);
+    } catch (e) {
+      errors.push((e as Error).message);
+      continue;
+    }
+    const fuel = els.filter((e) => e.tags?.amenity === "fuel").map((e) => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon] as [number, number]).filter(([a, b]) => a != null && b != null);
+    const out: (TownOption & { score: number })[] = [];
+    for (const el of els) {
+      if (!el.tags?.place || !el.tags.name || el.lat == null || el.lon == null) continue;
+      const pt: [number, number] = [el.lat, el.lon];
+      let best = { km: 0, d: Infinity };
+      for (const s of window) {
+        const d = haversineKm(pt, s.pt);
+        if (d < best.d) best = { km: s.km, d };
+      }
+      if (best.d > 8) continue;
+      const hasFuel = fuel.some((f) => haversineKm(pt, f) <= 3);
+      const score = Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (el.tags.place === "village" ? 15 : 0) + best.d;
+      out.push({ name: el.tags["name:en"] || el.tags.name, lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, score });
+    }
+    const seen = new Set<string>();
+    return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, 3)
+      .map(({ score: _score, ...t }) => t);
+  }
+  throw new Error(`all map servers are busy right now (${errors[0] ?? "no answer"})`);
+}

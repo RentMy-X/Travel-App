@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import PlacePicker from "./PlacePicker";
 import OvernightStop from "./OvernightStop";
+import BalanceDays, { type Balance } from "./BalanceDays";
 import { acceptOverLimit, planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
@@ -13,8 +14,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate }: {
-  startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance }: {
+  balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +76,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
+          {balance && <BalanceDays b={balance} />}
           {limitState(leg, dayKm) === "accepted" && (
             <p className="rounded-lg bg-sand p-2 text-sm">
               ✓ Accepted for this day: {f.route_km} km, {f.route_km - dayKm} km over your {dayKm} km limit.{" "}
