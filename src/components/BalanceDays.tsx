@@ -22,8 +22,8 @@ export default function BalanceDays({ b }: { b: Balance }) {
       setStep("finding");
       try {
         const r = await balanceTowns(b.legB, target);
-        setTowns(r.towns);
-        if (r.error) setError(r.error);
+        setTowns(r.towns.length ? r.towns : null);
+        if (r.error) setError(r.towns.length ? r.error : `${r.error} Try again in a minute by tapping "Suggest a town near halfway" above.`);
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }

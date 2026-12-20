@@ -191,7 +191,7 @@ export async function planLegFuel(legId: number): Promise<{ error?: string }> {
     const plan = await planFuel([leg.from_place, ...leg.via, leg.to_place], v);
     await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now() where id = ${legId}`;
   } catch (e) {
-    return { error: `Could not plan fuel stops: ${(e as Error).message}. Try again in a minute.` };
+    return { error: `Could not plan fuel stops: ${(e as Error).message}.` };
   }
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
   return {};
@@ -225,7 +225,7 @@ export async function balanceTowns(legId: number, targetKm: number): Promise<{ t
     const towns = await townsNear(leg.fuel.line, targetKm);
     return { towns, error: towns.length ? undefined : "No towns found near the halfway point." };
   } catch (e) {
-    return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
+    return { towns: [], error: `Could not look up towns: ${(e as Error).message}.` };
   }
 }
 

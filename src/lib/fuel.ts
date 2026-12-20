@@ -41,12 +41,12 @@ const OVERPASS = [
 type OverpassEl = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
 
 /** One Overpass call. Busy servers answer with an XML/HTML error page instead of JSON, so read text first. */
-async function overpass(endpoint: string, q: string): Promise<OverpassEl[]> {
+async function overpass(endpoint: string, q: string, signal: AbortSignal, timeoutMs = 45000): Promise<OverpassEl[]> {
   const res = await fetch(endpoint, {
     method: "POST",
     body: new URLSearchParams({ data: q }),
     headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     cache: "no-store",
   });
   const text = await res.text();
@@ -63,65 +63,76 @@ async function overpass(endpoint: string, q: string): Promise<OverpassEl[]> {
   }
 }
 
+/** Ask all Overpass servers at once and take the first good answer; the others are cancelled. */
+async function overpassAny(q: string, what: string, timeoutMs = 45000): Promise<OverpassEl[]> {
+  const stop = new AbortController();
+  try {
+    return await Promise.any(OVERPASS.map((e) => overpass(e, q, stop.signal, timeoutMs)));
+  } catch (e) {
+    const first = e instanceof AggregateError ? (e.errors[0] as Error)?.message : (e as Error).message;
+    throw new Error(`all ${what} servers are busy right now (${first ?? "no answer"})`);
+  } finally {
+    stop.abort();
+  }
+}
+
+/** Name of the town a point is in, or "near X (N km)". Prefers real towns over a nearby hamlet. */
+function townName(places: { name: string; lat: number; lon: number; big: boolean }[], lat: number, lon: number): string {
+  let best: { name: string; score: number; d: number } | null = null;
+  for (const p of places) {
+    const d = haversineKm([lat, lon], [p.lat, p.lon]);
+    const score = d * (p.big ? 0.6 : 1);
+    if (!best || score < best.score) best = { name: p.name, score, d };
+  }
+  if (!best) return "";
+  const km = Math.round(best.d);
+  return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
+}
+
+/** Town names for the chosen fuel stops: one small query around just those points. Never throws. */
+async function nameStops(stops: { lat: number; lon: number; city?: string }[]): Promise<string[]> {
+  const todo = stops.filter((s) => !s.city);
+  let places: { name: string; lat: number; lon: number; big: boolean }[] = [];
+  if (todo.length) {
+    const q = `[out:json][timeout:20];(${todo.map((s) => `node[place~"^(city|town|village)$"](around:25000,${s.lat.toFixed(4)},${s.lon.toFixed(4)});`).join("")});out tags;`;
+    try {
+      places = (await overpassAny(q, "map", 15000))
+        .filter((el) => el.tags?.name && el.lat != null)
+        .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
+    } catch {
+      /* names are nice to have */
+    }
+  }
+  return stops.map((s) => s.city || townName(places, s.lat, s.lon) || "Fuel station (town unknown)");
+}
+
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
 async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
   const boxes: string[] = [];
-  const towns: string[] = [];
   for (let i = 0; i < samples.length; i += 25) {
     const chunk = samples.slice(i, i + 26);
     const lats = chunk.map((c) => c.pt[0]);
     const lons = chunk.map((c) => c.pt[1]);
     const bb = [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad].map((x) => x.toFixed(4)).join(",");
     boxes.push(`node[amenity=fuel](${bb});way[amenity=fuel](${bb});`);
-    // Towns too, so each station can say which town it's in or near.
-    towns.push(`node[place~"^(city|town|village)$"](${(+bb.split(",")[0] - 0.1).toFixed(4)},${(+bb.split(",")[1] - 0.1).toFixed(4)},${(+bb.split(",")[2] + 0.1).toFixed(4)},${(+bb.split(",")[3] + 0.1).toFixed(4)});`);
   }
-  const q = `[out:json][timeout:25];(${boxes.join("")}${towns.join("")});out center tags;`;
-  const errors: string[] = [];
-  for (const endpoint of OVERPASS) {
-    let els: OverpassEl[];
-    try {
-      els = await overpass(endpoint, q);
-    } catch (e) {
-      errors.push((e as Error).message);
-      continue;
+  const els = await overpassAny(`[out:json][timeout:40];(${boxes.join("")});out center tags;`, "fuel station");
+  const out: Station[] = [];
+  for (const el of els) {
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (lat == null || lon == null) continue;
+    let best = { km: 0, d: Infinity };
+    for (const s of samples) {
+      const d = haversineKm([lat, lon], s.pt);
+      if (d < best.d) best = { km: s.km, d };
     }
-    const places = els
-      .filter((el) => el.tags?.place && el.tags.name && el.lat != null)
-      .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
-    const townOf = (lat: number, lon: number, city?: string): string => {
-      if (city) return city;
-      let best: { name: string; score: number; d: number } | null = null;
-      for (const p of places) {
-        const d = haversineKm([lat, lon], [p.lat, p.lon]);
-        const score = d * (p.big ? 0.6 : 1); // prefer a real town over a nearby hamlet
-        if (!best || score < best.score) best = { name: p.name, score, d };
-      }
-      if (!best) return "";
-      const km = Math.round(best.d);
-      return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
-    };
-    const out: Station[] = [];
-    for (const el of els) {
-      if (el.tags?.place) continue;
-      const lat = el.lat ?? el.center?.lat;
-      const lon = el.lon ?? el.center?.lon;
-      if (lat == null || lon == null) continue;
-      let best = { km: 0, d: Infinity };
-      for (const s of samples) {
-        const d = haversineKm([lat, lon], s.pt);
-        if (d < best.d) best = { km: s.km, d };
-      }
-      if (best.d * 1000 > radiusM) continue;
-      const t = el.tags ?? {};
-      // Only the town is shown: station names change and the Map button finds the exact spot.
-      const name = townOf(lat, lon, t["addr:city"]) || "Fuel station (town unknown)";
-      out.push({ name, lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
-    }
-    return out.sort((a, b) => a.km - b.km);
+    if (best.d * 1000 > radiusM) continue;
+    // Only the town is shown (filled in later for the chosen stops); the Map button finds the exact spot.
+    out.push({ name: el.tags?.["addr:city"] ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
   }
-  throw new Error(`all fuel station servers are busy right now (${errors[0] ?? "no answer"})`);
+  return out.sort((a, b) => a.km - b.km);
 }
 
 /**
@@ -155,6 +166,8 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
     stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(pick.km - pos), warn });
     pos = pick.km;
   }
+  const names = await nameStops(stops.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
+  stops.forEach((s, i) => (s.name = names[i]));
   // Thin the line for storage (about every 1 km).
   const line = sample(r.line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
   return {
@@ -183,15 +196,8 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
   const lons = window.map((s) => s.pt[1]);
   const bb = [Math.min(...lats) - 0.1, Math.min(...lons) - 0.1, Math.max(...lats) + 0.1, Math.max(...lons) + 0.1].map((x) => x.toFixed(4)).join(",");
   const q = `[out:json][timeout:25];(node[place~"^(city|town|village)$"](${bb});node[amenity=fuel](${bb});way[amenity=fuel](${bb}););out center tags;`;
-  const errors: string[] = [];
-  for (const endpoint of OVERPASS) {
-    let els: OverpassEl[];
-    try {
-      els = await overpass(endpoint, q);
-    } catch (e) {
-      errors.push((e as Error).message);
-      continue;
-    }
+  {
+    const els = await overpassAny(q, "map");
     const fuel = els.filter((e) => e.tags?.amenity === "fuel").map((e) => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon] as [number, number]).filter(([a, b]) => a != null && b != null);
     const out: (TownOption & { score: number })[] = [];
     for (const el of els) {
@@ -211,5 +217,4 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
     return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, 3)
       .map(({ score: _score, ...t }) => t);
   }
-  throw new Error(`all map servers are busy right now (${errors[0] ?? "no answer"})`);
 }
