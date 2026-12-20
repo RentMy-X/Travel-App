@@ -5,7 +5,8 @@ import { deleteTrip, refreshWeather } from "@/app/actions";
 import { tripWithWeather } from "@/lib/tripview";
 import { daysAway, maxDayKm } from "@/lib/trips";
 import { limitState } from "@/lib/limits";
-import { daysBetween, fmtRange, iso, today, tripDay } from "@/lib/dates";
+import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
+import { Fragment } from "react";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
 import { mapsLink } from "@/lib/geo";
@@ -49,8 +50,9 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           );
         })()}
         <ol className="space-y-3 text-sm">
-          {legs.map((l) => (
-            <li key={l.id}>
+          {legs.map((l, i) => (
+            <Fragment key={l.id}>
+            <li>
               <p className="flex flex-wrap items-center gap-x-2">
                 <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}{l.fuel ? ` · ${l.fuel.route_km} km` : ""}</span> · {MODE_LABEL[l.mode]}</span>
                 {l.mode !== "air" && (() => {
@@ -71,6 +73,13 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 <p key={s.id} className="muted pl-3">🛏️ {daysBetween(s.check_in, s.check_out)} night(s){s.accommodation ? ` · ${s.accommodation}` : ""}</p>
               ))}
             </li>
+            {restDays(l.day, legs[i + 1]?.day).map((d) => (
+              <li key={d}>
+                <p><span className="font-medium">{tripDay(iso(trip.start_date), d)}</span>: {short(l.to_place.name)}</p>
+                <p className="muted">No travel: rest day</p>
+              </li>
+            ))}
+            </Fragment>
           ))}
         </ol>
       </section>

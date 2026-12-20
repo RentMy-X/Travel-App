@@ -12,6 +12,11 @@ export function eachDay(a: string, b: string): string[] {
   for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
   return out;
 }
+/** Days with no travel between two travel days (exclusive). */
+export function restDays(day: string, nextDay: string | undefined): string[] {
+  if (!nextDay || daysBetween(day, nextDay) < 2) return [];
+  return eachDay(addDays(day, 1), addDays(nextDay, -1));
+}
 /** Today in South Africa (UTC+2), good enough for "how far ahead" checks. */
 export function today(): string {
   return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);

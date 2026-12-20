@@ -122,7 +122,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
                 <li key={i} className="flex items-center gap-2 py-2">
                   <span className="flex-1">
                     <span className="font-medium">{s.km} km</span> · ⛽ {s.name.split(" · ").pop()}
-                    <span className="muted block">{s.gap_km} km since last fill-up{s.offset_m > 300 ? ` · ${(s.offset_m / 1000).toFixed(1)} km off the route` : ""}</span>
+                    <span className="muted block">{s.gap_km} km since last fill-up</span>
                     {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
                   </span>
                   <a href={mapsLink(s)} className="btn-ghost btn-small" target="_blank">Map</a>

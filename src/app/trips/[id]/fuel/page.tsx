@@ -4,7 +4,8 @@ import { limitState } from "@/lib/limits";
 import type { Balance } from "@/components/BalanceDays";
 import type { LaterEnd } from "@/components/ChangeEnd";
 import { loadTrip, maxDayKm, options, vehicles } from "@/lib/trips";
-import { daysBetween, iso, tripDay } from "@/lib/dates";
+import { daysBetween, iso, restDays, tripDay } from "@/lib/dates";
+import { Fragment } from "react";
 
 // Route + fuel station lookups can take a while when the public servers are busy.
 export const maxDuration = 120;
@@ -69,8 +70,16 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
         two match. Stations come from OpenStreetMap and may be incomplete in remote areas, so check before relying on one.
       </p>
       {legs.map((l, i) => (
+        <Fragment key={l.id}>
         <FuelLeg startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
           vehicles={vs.filter((v) => v.active && v.kind === (l.mode === "car" ? "car" : "motorcycle"))} />
+        {restDays(l.day, legs[i + 1]?.day).map((d) => (
+          <section key={d} className="card">
+            <p className="font-semibold">{tripDay(start, d)}: {l.to_place.name.split(",")[0]}</p>
+            <p className="muted text-sm">No riding: rest day.</p>
+          </section>
+        ))}
+        </Fragment>
       ))}
     </>
   );
