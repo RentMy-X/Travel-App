@@ -377,6 +377,39 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
 }
 
 /**
+ * Turn a riding day into a rest day: you stay a night longer where you are and the ride moves to the next day.
+ * push: every later day moves a day later; keep: the stay at the ride's destination loses its first night.
+ */
+export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<{ error?: string }> {
+  const [a] = await sql<{ trip_id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
+    select trip_id, seq, day::text as day, from_place, to_place from travel.legs where id = ${legId}`;
+  if (!a) return { error: "That day no longer exists. Reload the page." };
+  const next = addDays(a.day, 1);
+  const [arrival] = await sql<{ id: number; nights: number }[]>`
+    select id, check_out - check_in as nights from travel.stays
+    where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${a.to_place.name}`;
+  if (how === "keep" && !(arrival && arrival.nights >= 2))
+    return { error: "There is no spare night at the destination to take off, so later days have to move back." };
+  const [first] = await sql<{ seq: number }[]>`select min(seq) as seq from travel.legs where trip_id = ${a.trip_id}`;
+  await sql.begin(async (tx) => {
+    // The night where you are now gets longer (none to extend on the first day, when you leave from home).
+    await tx`update travel.stays set check_out = ${next} where trip_id = ${a.trip_id} and check_out = ${a.day} and place->>'name' = ${a.from_place.name}`;
+    if (how === "push") {
+      await tx`update travel.legs set day = day + 1 where trip_id = ${a.trip_id} and seq >= ${a.seq}`;
+      await tx`update travel.stays set check_in = check_in + 1, check_out = check_out + 1 where trip_id = ${a.trip_id} and check_in >= ${a.day}`;
+      await tx`update travel.trips set end_date = end_date + 1 where id = ${a.trip_id}`;
+      if (first?.seq === a.seq) await tx`update travel.trips set start_date = start_date + 1 where id = ${a.trip_id}`;
+    } else {
+      await tx`update travel.legs set day = ${next} where id = ${legId}`;
+      await tx`update travel.stays set check_in = ${next} where id = ${arrival!.id}`;
+    }
+  });
+  revalidatePath(`/trips/${a.trip_id}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/**
  * Split a long day in two with an overnight stop at `place`.
  * push: every later leg and stay moves a day later and the trip ends a day later.
  * keep: the stay at the leg's destination loses its first night, so the end date stays.

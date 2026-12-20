@@ -7,6 +7,7 @@ import PlacePicker from "./PlacePicker";
 import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
+import MakeRest from "./MakeRest";
 import { acceptOverLimit, planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
@@ -15,14 +16,15 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance, later }: {
-  later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance, later, firstDay }: {
+  firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editVia, setEditVia] = useState(false);
   const [overnight, setOvernight] = useState(false);
   const [changeEnd, setChangeEnd] = useState(false);
+  const [rest, setRest] = useState(false);
   const [via, setVia] = useState<(Place | null)[]>(leg.via);
   const short = (n: string) => n.split(",")[0];
   const f = leg.fuel;
@@ -60,7 +62,9 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         <button type="button" className="text-sm text-sea underline" onClick={() => setEditVia(!editVia)}>{editVia ? "Close via points" : "Edit via points"}</button>
         <button type="button" className="text-sm text-sea underline" onClick={() => setChangeEnd(!changeEnd)}>{changeEnd ? "Close" : "Change where this day ends"}</button>
+        <button type="button" className="text-sm text-sea underline" onClick={() => setRest(!rest)}>{rest ? "Close" : "Turn this day into a rest day"}</button>
       </div>
+      {rest && <MakeRest legId={leg.id} here={short(leg.from_place.name)} destination={short(leg.to_place.name)} spareNights={spareNights} firstDay={firstDay} onClose={() => setRest(false)} />}
       {changeEnd && <ChangeEnd legId={leg.id} later={later} onDone={() => setChangeEnd(false)} />}
       {editVia && (
         <div className="space-y-2 rounded-xl bg-sand p-3">
