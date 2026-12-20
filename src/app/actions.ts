@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
-import { geocode } from "@/lib/geo";
+import { geocode, haversineKm } from "@/lib/geo";
 import { planFuel } from "@/lib/fuel";
+import { addDays } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
@@ -203,6 +204,53 @@ export async function setLegVehicle(legId: number, vehicleId: number) {
 export async function setLegVia(legId: number, via: Place[]) {
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+/**
+ * Split a long day in two with an overnight stop at `place`.
+ * push: every later leg and stay moves a day later and the trip ends a day later.
+ * keep: the stay at the leg's destination loses its first night, so the end date stays.
+ */
+export async function addOvernightStop(legId: number, place: Place, how: "push" | "keep", accommodation: string | null): Promise<{ error?: string }> {
+  const [leg] = await sql<{ trip_id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[] }[]>`
+    select trip_id, seq, day::text as day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via from travel.legs where id = ${legId}`;
+  if (!leg) return { error: "That day no longer exists. Reload the page." };
+  const next = addDays(leg.day, 1);
+  const [arrival] = await sql<{ id: number; nights: number }[]>`
+    select id, check_out - check_in as nights from travel.stays
+    where trip_id = ${leg.trip_id} and check_in = ${leg.day} and place->>'name' = ${leg.to_place.name}`;
+  if (how === "keep" && !(arrival && arrival.nights >= 2))
+    return { error: "There is no spare night at the destination to take off, so later days have to move back." };
+
+  const ll = (p: Place): [number, number] => [p.lat, p.lon];
+  const fromStart = (p: Place) => haversineKm(ll(leg.from_place), ll(p));
+  const split = fromStart(place);
+  const first = leg.via.filter((v) => fromStart(v) < split);
+  const second = leg.via.filter((v) => fromStart(v) >= split);
+
+  await sql.begin(async (tx) => {
+    if (how === "push") {
+      await tx`update travel.legs set day = day + 1 where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
+      await tx`update travel.stays set check_in = check_in + 1, check_out = check_out + 1 where trip_id = ${leg.trip_id} and check_in >= ${leg.day}`;
+      await tx`update travel.trips set end_date = end_date + 1 where id = ${leg.trip_id}`;
+    } else {
+      await tx`update travel.stays set check_in = check_in + 1 where id = ${arrival!.id}`;
+    }
+    await tx`update travel.legs set seq = seq + 1 where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null where id = ${legId}`;
+    await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+      values (${leg.trip_id}, ${leg.seq + 1}, ${next}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
+        ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
+    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation)
+      values (${leg.trip_id}, 0, ${tx.json(place)}, ${leg.day}, ${next}, ${accommodation})`;
+    await tx`update travel.stays s set seq = o.n from (
+      select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${leg.trip_id}) o
+      where s.id = o.id`;
+  });
+  if (accommodation) await sql`insert into travel.options (type, value) values ('accommodation', ${accommodation}) on conflict do nothing`;
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  revalidatePath("/");
+  return {};
 }
 
 // ---------- Review ----------

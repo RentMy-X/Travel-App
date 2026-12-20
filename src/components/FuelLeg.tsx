@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import PlacePicker from "./PlacePicker";
+import OvernightStop from "./OvernightStop";
 import { planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
 import { fmtDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
@@ -11,10 +12,13 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm }: { leg: Leg; vehicles: Vehicle[]; dayKm: number }) {
+export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations }: {
+  leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+}) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editVia, setEditVia] = useState(false);
+  const [overnight, setOvernight] = useState(false);
   const [via, setVia] = useState<(Place | null)[]>(leg.via);
   const short = (n: string) => n.split(",")[0];
   const f = leg.fuel;
@@ -75,7 +79,14 @@ export default function FuelLeg({ leg, vehicles, dayKm }: { leg: Leg; vehicles: 
               <p className="font-bold">This day is {f.route_km} km, over your limit of {dayKm} km per day by {f.route_km - dayKm} km.</p>
               <div className="flex flex-wrap gap-2">
                 <Link href="/settings#day-limit" className="btn-ghost btn-small">Change the limit</Link>
+                <button type="button" className="btn-ghost btn-small" onClick={() => setOvernight(!overnight)}>
+                  {overnight ? "Close" : "Add an overnight stop"}
+                </button>
               </div>
+              {overnight && (
+                <OvernightStop legId={leg.id} stops={f.stops} dayKm={dayKm} destination={short(leg.to_place.name)}
+                  spareNights={spareNights} accommodations={accommodations} />
+              )}
             </div>
           )}
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
