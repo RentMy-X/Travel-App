@@ -29,10 +29,15 @@ const PLACE_KINDS = new Set(["city", "town", "village", "hamlet", "suburb", "loc
 
 type PhotonHit = PhotonFeature & { properties: { osm_key?: string; osm_value?: string } };
 
-function photonLabel(f: PhotonHit): Hit | null {
+// Kinds never offered (streets, buildings, shops and the like), even in the unfiltered fallback search.
+const SKIP_KEYS = new Set(["highway", "building", "shop", "office", "craft", "amenity", "man_made", "power", "barrier", "waterway"]);
+
+function photonLabel(f: PhotonHit, any = false): Hit | null {
   const p = f.properties;
   const v = p.osm_value ?? "";
-  const kind = p.osm_key === "tourism" || p.osm_key === "leisure" ? STAY_KIND[v] : PLACE_KINDS.has(v) ? "" : null;
+  const k = p.osm_key ?? "";
+  let kind = k === "tourism" || k === "leisure" ? STAY_KIND[v] : k === "place" && PLACE_KINDS.has(v) ? "" : null;
+  if (kind == null && any && !SKIP_KEYS.has(k)) kind = v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   if (kind == null || !p.name) return null;
   const base = clean(p.name);
   const town = clean(p.city || p.town || p.village || "");
@@ -41,10 +46,11 @@ function photonLabel(f: PhotonHit): Hit | null {
 }
 
 /** Photon (OpenStreetMap data): forgives typos ("Barkley East" finds Barkly East) and favours places near `near`. */
-async function photon(q: string, near: [number, number], tag: string): Promise<Hit[]> {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&osm_tag=${tag}&lat=${near[0]}&lon=${near[1]}&location_bias_scale=0.3`;
+async function photon(q: string, near: [number, number], tag: string | null): Promise<Hit[]> {
+  const filter = tag ? `&osm_tag=${tag}` : "";
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en${filter}&lat=${near[0]}&lon=${near[1]}&location_bias_scale=0.3`;
   const j = await fetchJson<{ features: PhotonHit[] }>(url, { timeoutMs: 8000 });
-  return j.features.map(photonLabel).filter((h): h is Hit => !!h);
+  return j.features.map((f) => photonLabel(f, !tag)).filter((h): h is Hit => !!h);
 }
 
 /** Nominatim: exact matches for settlements of any size and places to stay. */
@@ -72,6 +78,8 @@ export async function geocode(q: string, near: [number, number] = [-29, 25]): Pr
   // External web services (not the database), so asking them together is fine.
   const res = await Promise.allSettled([photon(q, near, "place"), photon(q, near, "tourism"), photon(q, near, "leisure:resort"), nominatim(q)]);
   const all = res.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  // Few hits: try once more without a kind filter (still no streets or shops), e.g. a farm or station name.
+  if (all.length < 3) all.push(...(await photon(q, near, null).catch(() => [] as Hit[])));
   if (!all.length && res.every((r) => r.status === "rejected")) throw (res[0] as PromiseRejectedResult).reason;
   const out: Hit[] = [];
   for (const h of all) {

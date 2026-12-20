@@ -3,8 +3,11 @@
 import { Busy } from "./Spinner";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
+
+const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <div className="mt-2 h-72 rounded-xl bg-line" /> });
 
 /** Search OpenStreetMap for a town, small place or place to stay, and pick one. */
 export default function PlacePicker({
@@ -16,13 +19,14 @@ export default function PlacePicker({
   const [hits, setHits] = useState<Place[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [pickOnMap, setPickOnMap] = useState(false);
 
   const search = () =>
     start(async () => {
       try {
         const r = await searchPlaces(q);
         setHits(r.places);
-        setErr(r.error ? `Search failed (${r.error}). Try again.` : r.places.length ? null : "Nothing found. Try adding the town or country.");
+        setErr(r.error ? `Search failed (${r.error}). Try again.` : r.places.length ? null : "Nothing found. Try adding the province, e.g. \"Kameel, North West\", or pick it on the map.");
       } catch {
         // Usually the app was updated while this page was open: a reload fixes it.
         setErr("Search didn't go through. Reload the page and try again.");
@@ -68,6 +72,13 @@ export default function PlacePicker({
         </div>
       )}
       {err && <p className="mt-2 text-sm text-alert">{err}</p>}
+      {(hits || err) && !pickOnMap && (
+        <button type="button" className="mt-2 text-sm text-sea underline" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>
+      )}
+      {pickOnMap && (
+        <MapPick initialName={q} center={hits?.[0] ? [hits[0].lat, hits[0].lon] : null}
+          onPick={(p) => { onChange(p); setPickOnMap(false); setHits(null); setQ(""); }} onCancel={() => setPickOnMap(false)} />
+      )}
       {hits && hits.length > 0 && (
         <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
           {hits.map((p, i) => (
