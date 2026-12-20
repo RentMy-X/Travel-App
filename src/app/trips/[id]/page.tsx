@@ -52,7 +52,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           {legs.map((l) => (
             <li key={l.id}>
               <p className="flex flex-wrap items-center gap-x-2">
-                <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}</span> · {MODE_LABEL[l.mode]}</span>
+                <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}{l.fuel ? ` · ${l.fuel.route_km} km` : ""}</span> · {MODE_LABEL[l.mode]}</span>
                 {l.mode !== "air" && (() => {
                   const st = limitState(l, dayKm);
                   const tag = !l.fuel ? ["Unplanned", "bg-line text-muted"]
@@ -66,7 +66,6 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 <a className="underline" href={mapsLink(l.from_place)}>{short(l.from_place.name)}</a> →{" "}
                 <a className="underline" href={mapsLink(l.to_place)}>{short(l.to_place.name)}</a>
                 {l.via.length > 0 && <span className="muted"> via {l.via.map((v) => short(v.name)).join(", ")}</span>}
-                {l.fuel && <span className="muted"> · {l.fuel.route_km} km</span>}
               </p>
               {stays.filter((s) => s.check_in === l.day && s.place.name === l.to_place.name).map((s) => (
                 <p key={s.id} className="muted pl-3">🛏️ {daysBetween(s.check_in, s.check_out)} night(s){s.accommodation ? ` · ${s.accommodation}` : ""}</p>
