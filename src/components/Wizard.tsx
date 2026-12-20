@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useMemo, useState, useTransition } from "react";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
@@ -286,7 +288,7 @@ export default function Wizard(props: {
         <div className="mx-auto flex max-w-xl gap-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}
           {step === "confirm" ? (
-            <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? "Creating… (fetching weather)" : "Create trip"}</button>
+            <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? <Busy>Creating… (fetching weather)</Busy> : "Create trip"}</button>
           ) : step !== "kind" && step !== "direction" ? (
             <button type="button" className="btn flex-[2]" onClick={next}
               disabled={(step === "places" && !placesOk) || (step === "dates" && !datesOk)}>Next</button>

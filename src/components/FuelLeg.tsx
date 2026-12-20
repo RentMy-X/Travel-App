@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -56,7 +58,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
           </select>
         </label>
         <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
-          {pending ? "Planning…" : f ? "Re-plan" : "Find fuel stops"}
+          {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Find fuel stops"}
         </button>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1">

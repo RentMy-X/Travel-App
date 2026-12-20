@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useState, useTransition } from "react";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
@@ -54,7 +56,7 @@ export default function PlacePicker({
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }}
         />
         <button type="button" className="btn-ghost" onClick={search} disabled={pending || q.trim().length < 2}>
-          {pending ? "…" : "Find"}
+          {pending ? <Busy>Finding</Busy> : "Find"}
         </button>
         {onRemove && <button type="button" className="px-1 text-muted" onClick={onRemove} aria-label="Remove">✕</button>}
       </div>

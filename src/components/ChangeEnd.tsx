@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useState, useTransition } from "react";
 import PlacePicker from "./PlacePicker";
 import { changeDayEnd } from "@/app/actions";
@@ -44,18 +46,18 @@ export default function ChangeEnd({ legId, later, onDone }: { legId: number; lat
       {place && !hit && (
         <div className="space-y-1">
           <p className="muted text-xs">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
-          <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? "Saving…" : "Save"}</button>
+          <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
         </div>
       )}
       {place && hit && hit.freed === 0 && (
-        <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? "Saving…" : "Save"}</button>
+        <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
       )}
       {place && hit && hit.freed > 0 && (
         <div className="space-y-2">
           <p className="text-sm font-medium">You&apos;ll reach {short(place.name)} {nights(hit.freed)} early. What should happen?</p>
           {hit.hasStay ? (
             <button type="button" className="btn w-full" disabled={pending} onClick={() => save("extra")}>
-              {pending ? "Saving…" : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}
+              {pending ? <Busy>Saving…</Busy> : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}
             </button>
           ) : (
             <p className="muted text-xs">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>

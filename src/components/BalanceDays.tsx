@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Spinner, { Busy } from "./Spinner";
 import { balanceTowns, moveOvernight } from "@/app/actions";
 import type { TownOption } from "@/lib/fuel";
 import type { Place } from "@/lib/types";
@@ -11,15 +12,17 @@ export type Balance = { legA: number; legB: number; labelA: string; labelB: stri
 export default function BalanceDays({ b }: { b: Balance }) {
   const [towns, setTowns] = useState<TownOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState<"idle" | "finding" | "moving">("idle");
-  const [, start] = useTransition();
+  // Which action is running; the transition's pending flag says whether it still is.
+  const [mode, setMode] = useState<"finding" | "moving">("finding");
+  const [pending, start] = useTransition();
+  const step = pending ? mode : "idle";
   const half = Math.round((b.aKm + b.bKm) / 2);
   const target = half - b.aKm; // km into the second day
 
-  const find = () =>
+  const find = () => {
+    setMode("finding");
     start(async () => {
       setError(null);
-      setStep("finding");
       try {
         const r = await balanceTowns(b.legB, target);
         setTowns(r.towns.length ? r.towns : null);
@@ -27,13 +30,13 @@ export default function BalanceDays({ b }: { b: Balance }) {
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }
-      setStep("idle");
     });
+  };
 
-  const use = (t: TownOption) =>
+  const use = (t: TownOption) => {
+    setMode("moving");
     start(async () => {
       setError(null);
-      setStep("moving");
       try {
         const place: Place = { name: t.name, lat: t.lat, lon: t.lon };
         const r = await moveOvernight(b.legA, b.legB, place);
@@ -41,8 +44,8 @@ export default function BalanceDays({ b }: { b: Balance }) {
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }
-      setStep("idle");
     });
+  };
 
   return (
     <div className="space-y-2 rounded-lg border border-sun bg-sun-light p-3 text-sm">
@@ -52,7 +55,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
       </p>
       {!towns && (
         <button type="button" className="btn-ghost btn-small" disabled={step !== "idle"} onClick={find}>
-          {step === "finding" ? "Looking for towns…" : "Suggest a town near halfway"}
+          {step === "finding" ? <Busy>Looking for towns…</Busy> : "Suggest a town near halfway"}
         </button>
       )}
       {towns && towns.length > 0 && (
@@ -67,7 +70,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
           ))}
         </ul>
       )}
-      {step === "moving" && <p className="muted">Moving the stop and re-planning fuel for both days. This can take a minute…</p>}
+      {step === "moving" && <p className="muted flex items-center gap-2"><Spinner />Moving the stop and re-planning fuel for both days. This can take a minute…</p>}
       {error && <p className="text-alert">{error}</p>}
     </div>
   );

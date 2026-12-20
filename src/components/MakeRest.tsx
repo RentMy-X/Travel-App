@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useState, useTransition } from "react";
 import { makeRestDay } from "@/app/actions";
 
@@ -29,7 +31,7 @@ export default function MakeRest({ legId, here, destination, spareNights, firstD
           : `You stay an extra night in ${here} (no riding, or local riding only) and ride to ${destination} the next day.`}{" "}
         What happens to the rest of the trip?
       </p>
-      <button type="button" className="btn w-full" disabled={pending} onClick={() => save("push")}>{pending ? "Saving…" : "Push later days back a day"}</button>
+      <button type="button" className="btn w-full" disabled={pending} onClick={() => save("push")}>{pending ? <Busy>Saving…</Busy> : "Push later days back a day"}</button>
       {!firstDay && (spareNights >= 2 ? (
         <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("keep")}>Keep the end date (one night less in {destination})</button>
       ) : (

@@ -1,5 +1,7 @@
 "use client";
 
+import { Busy } from "./Spinner";
+
 import { useState, useTransition } from "react";
 import PlacePicker from "./PlacePicker";
 import { addOvernightStop } from "@/app/actions";
@@ -68,7 +70,7 @@ export default function OvernightStop({
         <div className="space-y-2">
           <p className="text-sm font-medium">What happens to the rest of the trip?</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save("push")}>
-            {pending ? "Saving…" : "Push later days back a day"}
+            {pending ? <Busy>Saving…</Busy> : "Push later days back a day"}
           </button>
           {spareNights >= 2 ? (
             <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("keep")}>
