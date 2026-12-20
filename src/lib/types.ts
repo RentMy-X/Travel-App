@@ -33,7 +33,7 @@ export type Leg = {
   id: number; trip_id: number; seq: number; day: string; mode: Mode;
   vehicle_id: number | null; support_vehicle_id: number | null;
   from_place: Place; to_place: Place; via: Place[];
-  fuel: FuelPlan | null; fuel_at: string | null;
+  fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null };

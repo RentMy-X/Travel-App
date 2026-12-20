@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import FuelLeg from "@/components/FuelLeg";
+import { limitState } from "@/lib/limits";
 import { loadTrip, maxDayKm, options, vehicles } from "@/lib/trips";
 import { daysBetween, iso, tripDay } from "@/lib/dates";
 
@@ -19,7 +20,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
     return s ? daysBetween(s.check_in, s.check_out) : 0;
   };
   const legs = t.legs.filter((l) => l.mode !== "air");
-  const over = legs.filter((l) => l.mode !== "car" && l.fuel && l.fuel.route_km > dayKm);
+  const over = legs.filter((l) => ["over", "far"].includes(limitState(l, dayKm)));
   const unplanned = legs.filter((l) => !l.fuel).length;
   return (
     <>

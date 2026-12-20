@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import PlacePicker from "./PlacePicker";
 import OvernightStop from "./OvernightStop";
-import { planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
+import { acceptOverLimit, planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
+import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
 import type { Leg, Place, Vehicle } from "@/lib/types";
@@ -74,7 +75,13 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
-          {leg.mode !== "car" && f.route_km > dayKm && (
+          {limitState(leg, dayKm) === "accepted" && (
+            <p className="rounded-lg bg-sand p-2 text-sm">
+              ✓ Accepted for this day: {f.route_km} km, {f.route_km - dayKm} km over your {dayKm} km limit.{" "}
+              <button type="button" className="text-sea underline" disabled={pending} onClick={() => start(() => acceptOverLimit(leg.id, false))}>Undo</button>
+            </p>
+          )}
+          {["over", "far"].includes(limitState(leg, dayKm)) && (
             <div className="space-y-2 rounded-lg border border-alert p-3 text-alert">
               <p className="font-bold">This day is {f.route_km} km, over your limit of {dayKm} km per day by {f.route_km - dayKm} km.</p>
               <div className="flex flex-wrap gap-2">
@@ -82,7 +89,15 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
                 <button type="button" className="btn-ghost btn-small" onClick={() => setOvernight(!overnight)}>
                   {overnight ? "Close" : "Add an overnight stop"}
                 </button>
+                {limitState(leg, dayKm) === "over" && (
+                  <button type="button" className="btn-ghost btn-small" disabled={pending} onClick={() => start(() => acceptOverLimit(leg.id, true))}>
+                    Accept for this day only
+                  </button>
+                )}
               </div>
+              {limitState(leg, dayKm) === "far" && (
+                <p className="text-xs">More than {ACCEPT_OVER_KM} km over, so this day can&apos;t be accepted as it is.</p>
+              )}
               {overnight && (
                 <OvernightStop legId={leg.id} stops={f.stops} dayKm={dayKm} destination={short(leg.to_place.name)}
                   spareNights={spareNights} accommodations={accommodations} />

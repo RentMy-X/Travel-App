@@ -7,10 +7,11 @@ import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
 import { planFuel } from "@/lib/fuel";
+import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, maxDayKm, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -203,6 +204,16 @@ export async function setLegVehicle(legId: number, vehicleId: number) {
 
 export async function setLegVia(legId: number, via: Place[]) {
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
+  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+/** Accept (or stop accepting) a day that is a little over the daily limit. */
+export async function acceptOverLimit(legId: number, accept: boolean) {
+  const dayKm = await maxDayKm();
+  const [row] = accept
+    ? await sql<{ trip_id: number }[]>`update travel.legs set over_ok_km = (fuel->>'route_km')::int
+        where id = ${legId} and (fuel->>'route_km')::int <= ${dayKm + ACCEPT_OVER_KM} returning trip_id`
+    : await sql<{ trip_id: number }[]>`update travel.legs set over_ok_km = null where id = ${legId} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
