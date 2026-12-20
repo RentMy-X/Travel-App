@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
 
-/** Search OpenStreetMap for a town, address or landmark and pick one. */
+/** Search OpenStreetMap for a town, small place or place to stay, and pick one. */
 export default function PlacePicker({
   label, value, onChange, recent = [], onRemove,
 }: {
@@ -51,7 +51,7 @@ export default function PlacePicker({
         <input
           className="input"
           value={q}
-          placeholder="Town, address or place"
+          placeholder="Town, farm, camp site or resort"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }}
         />

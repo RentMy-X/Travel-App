@@ -19,51 +19,70 @@ type Hit = Place & { country: string };
 
 const clean = (v: string) => v.replace(/ (Local|Metropolitan|District) Municipality$/, "");
 
-/** Photon (OpenStreetMap data): forgives typos ("Barkley East" finds Barkly East) and favours places near `near`. */
-async function photon(q: string, near: [number, number]): Promise<Hit[]> {
-  // osm_tag=place: towns, cities, villages and the like, no streets or businesses.
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&osm_tag=place&lat=${near[0]}&lon=${near[1]}&location_bias_scale=0.3`;
-  const j = await fetchJson<{ features: PhotonFeature[] }>(url, { timeoutMs: 8000 });
-  return j.features.map((f) => {
-    const p = f.properties;
-    const base = clean(p.name ?? p.city ?? "");
-    const town = clean(p.city || p.town || p.village || "");
-    const label = [base, town && town !== base ? town : "", p.state || p.country || ""].filter(Boolean).join(", ");
-    return { name: label, lat: +f.geometry.coordinates[1].toFixed(5), lon: +f.geometry.coordinates[0].toFixed(5), country: (p.countrycode ?? "").toLowerCase() };
-  });
+// Places to stay, shown with their kind so they're easy to tell apart from towns.
+const STAY_KIND: Record<string, string> = {
+  camp_site: "Camp site", caravan_site: "Caravan park", resort: "Resort", chalet: "Chalets", guest_house: "Guest house",
+  hotel: "Hotel", motel: "Motel", hostel: "Backpackers", alpine_hut: "Hut", wilderness_hut: "Hut", apartment: "Self-catering",
+};
+// Settlements, from cities down to hamlets and farms. Streets, shops and the like are left out.
+const PLACE_KINDS = new Set(["city", "town", "village", "hamlet", "suburb", "locality", "isolated_dwelling", "farm", "neighbourhood"]);
+
+type PhotonHit = PhotonFeature & { properties: { osm_key?: string; osm_value?: string } };
+
+function photonLabel(f: PhotonHit): Hit | null {
+  const p = f.properties;
+  const v = p.osm_value ?? "";
+  const kind = p.osm_key === "tourism" || p.osm_key === "leisure" ? STAY_KIND[v] : PLACE_KINDS.has(v) ? "" : null;
+  if (kind == null || !p.name) return null;
+  const base = clean(p.name);
+  const town = clean(p.city || p.town || p.village || "");
+  const label = [base, kind, town && town !== base ? town : "", p.state || p.country || ""].filter(Boolean).join(", ");
+  return { name: label, lat: +f.geometry.coordinates[1].toFixed(5), lon: +f.geometry.coordinates[0].toFixed(5), country: (p.countrycode ?? "").toLowerCase() };
 }
 
-/** Nominatim: exact town and city matches. */
+/** Photon (OpenStreetMap data): forgives typos ("Barkley East" finds Barkly East) and favours places near `near`. */
+async function photon(q: string, near: [number, number], tag: string): Promise<Hit[]> {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&osm_tag=${tag}&lat=${near[0]}&lon=${near[1]}&location_bias_scale=0.3`;
+  const j = await fetchJson<{ features: PhotonHit[] }>(url, { timeoutMs: 8000 });
+  return j.features.map(photonLabel).filter((h): h is Hit => !!h);
+}
+
+/** Nominatim: exact matches for settlements of any size and places to stay. */
 async function nominatim(q: string): Promise<Hit[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&featureType=settlement&q=${encodeURIComponent(q)}`;
-  const hits = await fetchJson<NominatimHit[]>(url, { headers: { "Accept-Language": "en" }, timeoutMs: 8000 });
-  return hits.map((h) => {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&q=${encodeURIComponent(q)}`;
+  const hits = await fetchJson<(NominatimHit & { category?: string; type?: string })[]>(url, { headers: { "Accept-Language": "en" }, timeoutMs: 8000 });
+  return hits.flatMap((h) => {
+    const kind = h.category === "tourism" || h.category === "leisure" ? STAY_KIND[h.type ?? ""] : h.category === "place" && PLACE_KINDS.has(h.type ?? "") ? "" : null;
+    if (kind == null) return [];
     const a = Object.fromEntries(Object.entries(h.address ?? {}).map(([k, v]) => [k, clean(v)]));
     const town = a.city || a.town || a.village || a.hamlet || a.suburb || "";
     const region = a.state || a.country || "";
     const base = clean(h.name || town || h.display_name.split(",")[0]);
-    const label = [base, town && town !== base ? town : "", region].filter(Boolean).join(", ");
-    return { name: label, lat: +(+h.lat).toFixed(5), lon: +(+h.lon).toFixed(5), country: (a.country_code ?? "").toLowerCase() };
+    const label = [base, kind, town && town !== base ? town : "", region].filter(Boolean).join(", ");
+    return [{ name: label, lat: +(+h.lat).toFixed(5), lon: +(+h.lon).toFixed(5), country: (a.country_code ?? "").toLowerCase() }];
   });
 }
 
 /**
- * Town and city search: both services together, duplicates merged, nearest to `near` first (up to 8).
+ * Place search (towns down to hamlets and farms, plus camp sites, resorts and other places to stay):
+ * both services together, duplicates merged, nearest to `near` first (up to 10).
  * `near` is roughly where Jesse is (from his internet connection), else the middle of South Africa.
  */
 export async function geocode(q: string, near: [number, number] = [-29, 25]): Promise<Place[]> {
-  const [a, b] = await Promise.allSettled([photon(q, near), nominatim(q)]);
-  const all = [...(a.status === "fulfilled" ? a.value : []), ...(b.status === "fulfilled" ? b.value : [])];
-  if (!all.length && a.status === "rejected" && b.status === "rejected") throw a.reason;
+  // External web services (not the database), so asking them together is fine.
+  const res = await Promise.allSettled([photon(q, near, "place"), photon(q, near, "tourism"), photon(q, near, "leisure:resort"), nominatim(q)]);
+  const all = res.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (!all.length && res.every((r) => r.status === "rejected")) throw (res[0] as PromiseRejectedResult).reason;
   const out: Hit[] = [];
   for (const h of all) {
     if (!h.name) continue;
-    if (out.some((o) => o.name === h.name || haversineKm([o.lat, o.lon], [h.lat, h.lon]) < 1)) continue;
+    const first = h.name.split(",")[0];
+    if (out.some((o) => o.name === h.name || (o.name.split(",")[0] === first && haversineKm([o.lat, o.lon], [h.lat, h.lon]) < 2))) continue;
     out.push(h);
   }
   return out
     .sort((x, y) => haversineKm(near, [x.lat, x.lon]) - haversineKm(near, [y.lat, y.lon]))
-    .slice(0, 8)
+    .slice(0, 10)
     .map(({ name, lat, lon }) => ({ name, lat, lon }));
 }
 
