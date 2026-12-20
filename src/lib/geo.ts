@@ -67,6 +67,52 @@ export async function geocode(q: string, near: [number, number] = [-29, 25]): Pr
     .map(({ name, lat, lon }) => ({ name, lat, lon }));
 }
 
+type NearPlace = { name: string; lat: number; lon: number; big: boolean };
+
+/** Nearby towns, cities and villages from Photon's reverse lookup. */
+async function photonReverse(lat: number, lon: number): Promise<NearPlace[]> {
+  const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&osm_tag=place&radius=40&limit=10&lang=en`;
+  const j = await fetchJson<{ features: (PhotonFeature & { properties: { osm_value?: string } })[] }>(url, { timeoutMs: 8000 });
+  return j.features
+    .filter((f) => ["city", "town", "village"].includes(f.properties.osm_value ?? "") && f.properties.name)
+    .map((f) => ({ name: clean(f.properties.name!), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], big: f.properties.osm_value !== "village" }));
+}
+
+/** The settlement Nominatim puts this point in (town zoom). */
+async function nominatimReverse(lat: number, lon: number): Promise<NearPlace[]> {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&addressdetails=1&lat=${lat}&lon=${lon}`;
+  const h = await fetchJson<NominatimHit>(url, { headers: { "Accept-Language": "en" }, timeoutMs: 8000 });
+  const a = h.address ?? {};
+  const name = a.city || a.town || a.village || a.hamlet || a.suburb;
+  return name ? [{ name: clean(name), lat: +h.lat, lon: +h.lon, big: !a.village && !a.hamlet }] : [];
+}
+
+/** "Keimoes", or "near Kenhardt (12 km)" when the point is outside a town. Prefers real towns over nearby hamlets. */
+export function townLabel(places: NearPlace[], lat: number, lon: number): string {
+  let best: { name: string; score: number; d: number } | null = null;
+  for (const p of places) {
+    const d = haversineKm([lat, lon], [p.lat, p.lon]);
+    const score = d * (p.big ? 0.6 : 1);
+    if (!best || score < best.score) best = { name: p.name, score, d };
+  }
+  if (!best) return "";
+  const km = Math.round(best.d);
+  return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
+}
+
+/** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
+export async function reverseTown(lat: number, lon: number): Promise<string> {
+  try {
+    const t = townLabel(await photonReverse(lat, lon), lat, lon);
+    if (t) return t;
+  } catch { /* try the next service */ }
+  try {
+    return townLabel(await nominatimReverse(lat, lon), lat, lon);
+  } catch {
+    return "";
+  }
+}
+
 export function mapsLink(p: { lat: number; lon: number }): string {
   return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
 }

@@ -6,13 +6,13 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
-import { planFuel, townsNear, type TownOption } from "@/lib/fuel";
+import { nameStops, planFuel, townsNear, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays, daysBetween } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, maxDayKm, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
-import type { ClothingRule, PackingItem, Place, Vehicle } from "@/lib/types";
+import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
 export async function unlock(_: string | null, form: FormData): Promise<string | null> {
@@ -195,6 +195,18 @@ export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   }
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
   return {};
+}
+
+/** Fill in town names that an earlier plan couldn't find, without re-planning the route. */
+export async function repairStopNames(legId: number): Promise<void> {
+  const [leg] = await sql<{ trip_id: number; fuel: FuelPlan | null }[]>`select trip_id, fuel from travel.legs where id = ${legId}`;
+  const stops = leg?.fuel?.stops ?? [];
+  const bad = stops.filter((s) => s.name.startsWith("Fuel station"));
+  if (!bad.length) return;
+  const names = await nameStops(bad.map((s) => ({ lat: s.lat, lon: s.lon })));
+  bad.forEach((s, i) => (s.name = names[i]));
+  await sql`update travel.legs set fuel = ${sql.json(leg.fuel!)} where id = ${legId}`;
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
 }
 
 export async function setLegVehicle(legId: number, vehicleId: number) {

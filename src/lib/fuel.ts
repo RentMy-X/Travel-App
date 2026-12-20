@@ -1,5 +1,5 @@
 import { fetchJson, USER_AGENT } from "./http";
-import { haversineKm } from "./geo";
+import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number };
@@ -76,34 +76,26 @@ async function overpassAny(q: string, what: string, timeoutMs = 45000): Promise<
   }
 }
 
-/** Name of the town a point is in, or "near X (N km)". Prefers real towns over a nearby hamlet. */
-function townName(places: { name: string; lat: number; lon: number; big: boolean }[], lat: number, lon: number): string {
-  let best: { name: string; score: number; d: number } | null = null;
-  for (const p of places) {
-    const d = haversineKm([lat, lon], [p.lat, p.lon]);
-    const score = d * (p.big ? 0.6 : 1);
-    if (!best || score < best.score) best = { name: p.name, score, d };
-  }
-  if (!best) return "";
-  const km = Math.round(best.d);
-  return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
-}
-
-/** Town names for the chosen fuel stops: one small query around just those points. Never throws. */
-async function nameStops(stops: { lat: number; lon: number; city?: string }[]): Promise<string[]> {
+/** Town names for the chosen fuel stops. Overpass first (one small query), then Photon / Nominatim per stop. */
+export async function nameStops(stops: { lat: number; lon: number; city?: string }[]): Promise<string[]> {
   const todo = stops.filter((s) => !s.city);
   let places: { name: string; lat: number; lon: number; big: boolean }[] = [];
   if (todo.length) {
-    const q = `[out:json][timeout:20];(${todo.map((s) => `node[place~"^(city|town|village)$"](around:25000,${s.lat.toFixed(4)},${s.lon.toFixed(4)});`).join("")});out tags;`;
+    const q = `[out:json][timeout:25];(${todo.map((s) => `node[place~"^(city|town|village)$"](around:30000,${s.lat.toFixed(4)},${s.lon.toFixed(4)});`).join("")});out tags;`;
     try {
-      places = (await overpassAny(q, "map", 15000))
+      places = (await overpassAny(q, "map", 25000))
         .filter((el) => el.tags?.name && el.lat != null)
         .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
     } catch {
-      /* names are nice to have */
+      /* fall back to the per-stop lookups below */
     }
   }
-  return stops.map((s) => s.city || townName(places, s.lat, s.lon) || "Fuel station (town unknown)");
+  const out: string[] = [];
+  for (const s of stops) {
+    // One at a time: Nominatim allows one request a second.
+    out.push(s.city || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Fuel station (town lookup failed, tap Re-plan)");
+  }
+  return out;
 }
 
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */

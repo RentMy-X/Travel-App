@@ -2,7 +2,7 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import PlacePicker from "./PlacePicker";
@@ -10,7 +10,7 @@ import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
-import { acceptOverLimit, planLegFuel, setLegVehicle, setLegVia } from "@/app/actions";
+import { acceptOverLimit, planLegFuel, repairStopNames, setLegVehicle, setLegVia } from "@/app/actions";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
@@ -30,6 +30,11 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
   const [via, setVia] = useState<(Place | null)[]>(leg.via);
   const short = (n: string) => n.split(",")[0];
   const f = leg.fuel;
+  const unnamed = !!f?.stops.some((s) => s.name.startsWith("Fuel station"));
+  // Older plans may have stops without a town name: look them up quietly in the background.
+  useEffect(() => {
+    if (unnamed) repairStopNames(leg.id).catch(() => {});
+  }, [unnamed, leg.id]);
 
   const plan = () =>
     start(async () => {
