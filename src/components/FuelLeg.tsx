@@ -35,7 +35,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
     });
 
   return (
-    <section className="card space-y-3">
+    <section id={`leg-${leg.id}`} className="card scroll-mt-28 space-y-3">
       <div>
         <p className="font-semibold">{fmtDay(leg.day)}: {short(leg.from_place.name)} → {short(leg.to_place.name)}</p>
         {leg.via.length > 0 && <p className="muted">via {leg.via.map((v) => short(v.name)).join(", ")}</p>}
