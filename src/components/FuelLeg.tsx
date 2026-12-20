@@ -71,7 +71,7 @@ export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle
           </p>
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
           {f.stops.length === 0 ? (
-            <p className="text-sm">No stop needed: start with a full tank. {f.route_km > f.refuel_km ? "Fill up at the destination." : ""}</p>
+            <p className="text-sm">No stop needed: the destination is within range. Start with a full tank and refuel when you arrive at {short(leg.to_place.name)}.</p>
           ) : (
             <ol className="divide-y divide-line text-sm">
               <li className="py-2"><span className="font-medium">0 km</span> · Start full at {short(leg.from_place.name)}</li>
@@ -85,7 +85,7 @@ export default function FuelLeg({ leg, vehicles }: { leg: Leg; vehicles: Vehicle
                   <a href={mapsLink(s)} className="btn-ghost btn-small" target="_blank">Map</a>
                 </li>
               ))}
-              <li className="py-2"><span className="font-medium">{f.route_km} km</span> · Arrive at {short(leg.to_place.name)} ({f.final_gap_km} km on the last tank)</li>
+              <li className="py-2"><span className="font-medium">{f.route_km} km</span> · ⛽ Arrive and refuel at {short(leg.to_place.name)} <span className="muted">({f.final_gap_km} km on this tank)</span></li>
             </ol>
           )}
           <RouteMap line={f.line} stops={f.stops} />

@@ -1,4 +1,4 @@
-import { fetchJson } from "./http";
+import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 
@@ -30,42 +30,80 @@ function sample(line: [number, number][], stepKm: number): { pt: [number, number
   return out;
 }
 
-const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+// Public Overpass servers, tried in turn: any one can be busy or rate-limit us.
+const OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
 
-async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
-  const poly = samples.map((s) => `${s.pt[0].toFixed(4)},${s.pt[1].toFixed(4)}`).join(",");
-  const q = `[out:json][timeout:60];(node[amenity=fuel](around:${radiusM},${poly});way[amenity=fuel](around:${radiusM},${poly}););out center tags;`;
-  let lastErr: Error | null = null;
-  for (const endpoint of OVERPASS) {
-    try {
-      const j = await fetchJson<{ elements: { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }[] }>(endpoint, {
-        method: "POST",
-        body: new URLSearchParams({ data: q }),
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        timeoutMs: 60000,
-      });
-      const out: Station[] = [];
-      for (const el of j.elements) {
-        const lat = el.lat ?? el.center?.lat;
-        const lon = el.lon ?? el.center?.lon;
-        if (lat == null || lon == null) continue;
-        let best = { km: 0, d: Infinity };
-        for (const s of samples) {
-          const d = haversineKm([lat, lon], s.pt);
-          if (d < best.d) best = { km: s.km, d };
-        }
-        const t = el.tags ?? {};
-        const name = [t.brand || t.name || "Fuel station", t.brand && t.name && t.name !== t.brand ? t.name : "", t["addr:city"] || ""]
-          .filter(Boolean)
-          .join(" · ");
-        out.push({ name, lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
-      }
-      return out.sort((a, b) => a.km - b.km);
-    } catch (e) {
-      lastErr = e as Error;
+type OverpassEl = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
+
+/** One Overpass call. Busy servers answer with an XML/HTML error page instead of JSON, so read text first. */
+async function overpass(endpoint: string, q: string): Promise<OverpassEl[]> {
+  const res = await fetch(endpoint, {
+    method: "POST",
+    body: new URLSearchParams({ data: q }),
+    headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    signal: AbortSignal.timeout(25000),
+    cache: "no-store",
+  });
+  const text = await res.text();
+  try {
+    const j = JSON.parse(text) as { elements: OverpassEl[]; remark?: string };
+    if (j.remark && /error|timed out/i.test(j.remark) && !j.elements.length) throw new Error(j.remark);
+    return j.elements;
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      const msg = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/(Error|runtime error|rate_limited|Too Many)[^.]{0,80}/i)?.[0];
+      throw new Error(`${new URL(endpoint).host} is busy (${res.status}${msg ? `: ${msg.trim()}` : ""})`);
     }
+    throw e;
   }
-  throw lastErr ?? new Error("fuel station lookup failed");
+}
+
+/** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
+async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
+  const pad = radiusM / 111000 + 0.005;
+  const boxes: string[] = [];
+  for (let i = 0; i < samples.length; i += 25) {
+    const chunk = samples.slice(i, i + 26);
+    const lats = chunk.map((c) => c.pt[0]);
+    const lons = chunk.map((c) => c.pt[1]);
+    const bb = [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad].map((x) => x.toFixed(4)).join(",");
+    boxes.push(`node[amenity=fuel](${bb});way[amenity=fuel](${bb});`);
+  }
+  const q = `[out:json][timeout:25];(${boxes.join("")});out center tags;`;
+  const errors: string[] = [];
+  for (const endpoint of OVERPASS) {
+    let els: OverpassEl[];
+    try {
+      els = await overpass(endpoint, q);
+    } catch (e) {
+      errors.push((e as Error).message);
+      continue;
+    }
+    const out: Station[] = [];
+    for (const el of els) {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (lat == null || lon == null) continue;
+      let best = { km: 0, d: Infinity };
+      for (const s of samples) {
+        const d = haversineKm([lat, lon], s.pt);
+        if (d < best.d) best = { km: s.km, d };
+      }
+      if (best.d * 1000 > radiusM) continue;
+      const t = el.tags ?? {};
+      const name = [t.brand || t.name || "Fuel station", t.brand && t.name && t.name !== t.brand ? t.name : "", t["addr:city"] || ""]
+        .filter(Boolean)
+        .join(" · ");
+      out.push({ name, lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
+    }
+    return out.sort((a, b) => a.km - b.km);
+  }
+  throw new Error(`all fuel station servers are busy right now (${errors[0] ?? "no answer"})`);
 }
 
 /**
@@ -74,7 +112,7 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
  */
 export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelPlan> {
   const r = await route(places);
-  const samples = sample(r.line, 2);
+  const samples = sample(r.line, 1);
   const stations = await stationsAlong(samples, 1500);
   // Merge stations at the same spot (both sides of the road, or a node and a way).
   const uniq: Station[] = [];

@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import FuelLeg from "@/components/FuelLeg";
 import { loadTrip, vehicles } from "@/lib/trips";
 
-// Route + fuel station lookups can take up to a minute on long trips.
-export const maxDuration = 60;
+// Route + fuel station lookups can take a while when the public servers are busy.
+export const maxDuration = 120;
 
 export default async function Fuel({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

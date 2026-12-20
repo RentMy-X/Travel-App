@@ -23,7 +23,7 @@ export async function geocode(q: string): Promise<Place[]> {
     );
     const town = a.city || a.town || a.village || a.hamlet || a.suburb || "";
     const region = a.state || a.country || "";
-    const base = h.name || town || h.display_name.split(",")[0];
+    const base = (h.name || town || h.display_name.split(",")[0]).replace(/ (Local|Metropolitan|District) Municipality$/, "");
     const label = [base, town && town !== base ? town : "", region].filter(Boolean).join(", ");
     return { name: label, lat: +(+h.lat).toFixed(5), lon: +(+h.lon).toFixed(5) };
   });
