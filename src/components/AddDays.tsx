@@ -1,0 +1,145 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import PlacePicker from "./PlacePicker";
+import { Busy } from "./Spinner";
+import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
+import type { Place } from "@/lib/types";
+
+export type DayStop = { legId: number; label: string; place: string; nights: number };
+
+const KINDS = [
+  ["nights", "Extra nights at a stop"],
+  ["stop", "A new stop on the way"],
+  ["extend", "More at the end"],
+  ["earlier", "Leave earlier"],
+] as const;
+
+function Count({ label, value, min, onChange }: { label: string; value: number; min: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm">{label}</span>
+      <span className="flex items-center gap-2">
+        <button type="button" className="btn-ghost btn-small w-10" onClick={() => onChange(Math.max(min, value - 1))}>−</button>
+        <b className="w-6 text-center">{value}</b>
+        <button type="button" className="btn-ghost btn-small w-10" onClick={() => onChange(value + 1)}>＋</button>
+      </span>
+    </div>
+  );
+}
+
+/** "Add days" on the Overview: four ways to make a trip longer. Later days move back where needed. */
+export default function AddDays({ tripId, stops, departures, endPlace, firstStop, accommodations }: {
+  tripId: number;
+  stops: DayStop[]; // every arrival, for extra nights
+  departures: DayStop[]; // every ride, to add a stop on it
+  endPlace: string;
+  firstStop: string;
+  accommodations: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<(typeof KINDS)[number][0]>("nights");
+  const [legId, setLegId] = useState<number | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [n, setN] = useState(1);
+  const [after, setAfter] = useState(0);
+  const [acc, setAcc] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setAcc(null); setError(null); };
+  const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : true;
+  const save = () =>
+    start(async () => {
+      setError(null);
+      const input: AddDaysInput =
+        kind === "nights" ? { kind, legId: legId!, nights: n }
+        : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc }
+        : kind === "extend" ? { kind, place, nightsBefore: n, nightsAfter: after, accommodation: acc }
+        : { kind, nights: n };
+      try {
+        const r = await addTripDays(tripId, input);
+        if (r.error) setError(r.error);
+        else { setOpen(false); reset("nights"); }
+      } catch {
+        setError("That didn't go through. Reload the page and try again.");
+      }
+    });
+
+  if (!open) return <button type="button" className="btn-ghost w-full" onClick={() => setOpen(true)}>＋ Add days to this trip</button>;
+
+  const accChips = accommodations.length > 0 && (
+    <div className="flex flex-wrap gap-2">
+      {accommodations.map((a) => (
+        <button key={a} type="button" className={`chip ${acc === a ? "chip-on" : ""}`} onClick={() => setAcc(acc === a ? null : a)}>{a}</button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="space-y-3 rounded-xl bg-sand p-3 text-sm">
+      <div className="flex flex-wrap gap-2">
+        {KINDS.map(([k, label]) => (
+          <button key={k} type="button" className={`chip ${kind === k ? "chip-on" : ""}`} onClick={() => reset(k)}>{label}</button>
+        ))}
+      </div>
+
+      {kind === "nights" && (
+        <>
+          <p className="label">Stay longer at</p>
+          <div className="flex flex-wrap gap-2">
+            {stops.map((s) => (
+              <button key={s.legId} type="button" className={`chip ${legId === s.legId ? "chip-on" : ""}`} onClick={() => setLegId(s.legId)}>
+                {s.place} · {s.label}{s.nights ? ` · ${s.nights} night${s.nights > 1 ? "s" : ""}` : ""}
+              </button>
+            ))}
+          </div>
+          <Count label="Extra nights" value={n} min={1} onChange={setN} />
+          <p className="muted text-xs">Every later day moves back by {n} day{n > 1 ? "s" : ""}.</p>
+        </>
+      )}
+
+      {kind === "stop" && (
+        <>
+          <p className="label">On which ride?</p>
+          <div className="flex flex-wrap gap-2">
+            {departures.map((s) => (
+              <button key={s.legId} type="button" className={`chip ${legId === s.legId ? "chip-on" : ""}`} onClick={() => setLegId(s.legId)}>{s.label}: {s.place}</button>
+            ))}
+          </div>
+          <PlacePicker label="New stop" value={place} onChange={setPlace} />
+          <Count label="Nights there" value={n} min={1} onChange={setN} />
+          {accChips}
+          <p className="muted text-xs">You ride to the new stop that day and carry on after {n} night{n > 1 ? "s" : ""}. Every later day moves back by {n} day{n > 1 ? "s" : ""}.</p>
+        </>
+      )}
+
+      {kind === "extend" && (
+        <>
+          <Count label={`Extra nights in ${endPlace}`} value={n} min={place ? 0 : 1} onChange={setN} />
+          <PlacePicker label="Then ride on to (optional)" value={place} onChange={setPlace} />
+          {place && (
+            <>
+              <Count label="Nights there (0 = trip ends on arrival)" value={after} min={0} onChange={setAfter} />
+              {after > 0 && accChips}
+            </>
+          )}
+        </>
+      )}
+
+      {kind === "earlier" && (
+        <>
+          <Count label="Leave this many days earlier" value={n} min={1} onChange={setN} />
+          <p className="muted text-xs">The first ride moves earlier and you get {n} extra night{n > 1 ? "s" : ""} in {firstStop}. Later dates stay the same.</p>
+        </>
+      )}
+
+      <div className="flex gap-2">
+        <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={save}>{pending ? <Busy>Saving…</Busy> : "Add days"}</button>
+        <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
+      </div>
+      {error && <p className="text-alert">{error}</p>}
+      <p className="muted text-xs">New or changed rides need their fuel stops found on the Fuel tab.</p>
+    </div>
+  );
+}

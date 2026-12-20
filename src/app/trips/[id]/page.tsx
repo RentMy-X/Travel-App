@@ -8,6 +8,8 @@ import { limitState } from "@/lib/limits";
 import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
+import AddDays from "@/components/AddDays";
+import { options } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
 import { mapsLink } from "@/lib/geo";
@@ -20,6 +22,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   const short = (n: string) => n.split(",")[0];
   const untilStart = daysBetween(today(), trip.start_date);
   const dayKm = await maxDayKm();
+  const accs = await options("accommodation");
   const restStops = (j: number, d: string) => legs.slice(j).map((l) => ({
     place: l.to_place, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], freed: daysBetween(d, l.day),
     hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
@@ -89,6 +92,20 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             </Fragment>
           ))}
         </ol>
+        {(() => {
+          const sd = (d: string) => tripDay(iso(trip.start_date), d).split(" · ")[0];
+          const nightsAt = (l: (typeof legs)[number]) => {
+            const st = stays.find((x) => x.check_in === l.day && x.place.name === l.to_place.name);
+            return st ? daysBetween(st.check_in, st.check_out) : 0;
+          };
+          return (
+            <AddDays tripId={trip.id} accommodations={accs}
+              stops={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: short(l.to_place.name), nights: nightsAt(l) }))}
+              departures={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: `${short(l.from_place.name)} → ${short(l.to_place.name)}`, nights: 0 }))}
+              endPlace={legs.length ? short(legs[legs.length - 1].to_place.name) : ""}
+              firstStop={legs.length ? short(legs[0].to_place.name) : ""} />
+          );
+        })()}
       </section>
 
       <section className="card space-y-3">
