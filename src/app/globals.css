@@ -1,14 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f6f7f5;
-  --color-ink: #17201d;
-  --color-muted: #5f6b66;
-  --color-line: #dde3e0;
-  --color-sea: #0f766e;
-  --color-sea-dark: #0b5650;
-  --color-sand: #e7f3f1;
-  --color-sun: #b45309;
+  /* White background; orange main accent; black and yellow secondary accents. ("sea" is the main accent.) */
+  --color-paper: #ffffff;
+  --color-ink: #111111;
+  --color-muted: #5c5f62;
+  --color-line: #e5e5e5;
+  --color-sea: #ea580c;
+  --color-sea-dark: #c2410c;
+  --color-sand: #fff4ec;
+  --color-sun: #a16207;
   --color-sun-light: #fef3c7;
   --color-alert: #b42318;
 }
@@ -27,7 +28,7 @@ body { -webkit-tap-highlight-color: transparent; }
   .h1 { @apply text-2xl font-bold tracking-tight; }
   .h2 { @apply text-lg font-semibold; }
   .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-2 text-sm; }
-  .chip-on { @apply border-sea bg-sea text-white; }
+  .chip-on { @apply border-ink bg-ink text-white; }
   .choice { @apply flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left active:bg-sand; }
   .choice-on { @apply border-sea ring-2 ring-sea; }
   .muted { @apply text-sm text-muted; }

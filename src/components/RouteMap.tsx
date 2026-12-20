@@ -11,11 +11,11 @@ export default function RouteMap({ line, stops }: { line: [number, number][]; st
     if (!ref.current || line.length < 2) return;
     const map = L.map(ref.current, { scrollWheelZoom: false });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
-    const route = L.polyline(line, { color: "#0f766e", weight: 4 }).addTo(map);
+    const route = L.polyline(line, { color: "#ea580c", weight: 4 }).addTo(map);
     const dot = (color: string) => L.divIcon({ className: "", html: `<div style="width:16px;height:16px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 0 2px #0006"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
-    L.marker(line[0], { icon: dot("#17201d") }).addTo(map).bindPopup("Start");
-    L.marker(line[line.length - 1], { icon: dot("#17201d") }).addTo(map).bindPopup("Destination");
-    stops.forEach((s) => L.marker([s.lat, s.lon], { icon: dot(s.warn ? "#b42318" : "#d97706") }).addTo(map).bindPopup(`${s.km} km · ${s.name}`));
+    L.marker(line[0], { icon: dot("#111111") }).addTo(map).bindPopup("Start");
+    L.marker(line[line.length - 1], { icon: dot("#111111") }).addTo(map).bindPopup("Destination");
+    stops.forEach((s) => L.marker([s.lat, s.lon], { icon: dot(s.warn ? "#b42318" : "#facc15") }).addTo(map).bindPopup(`${s.km} km · ${s.name}`));
     map.fitBounds(route.getBounds(), { padding: [20, 20] });
     return () => { map.remove(); };
   }, [line, stops]);
