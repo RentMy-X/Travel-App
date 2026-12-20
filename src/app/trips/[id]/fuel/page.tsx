@@ -61,13 +61,13 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
               <li key={l.id}>
                 <a href={`#leg-${l.id}`} className="font-medium underline">{tripDay(start, l.day)}</a>
                 {" · "}
-                {kind === "long" && <span className="font-bold text-alert">Long: {l.fuel!.route_km} km, {l.fuel!.route_km - dayKm} km over</span>}
-                {kind === "short" && <span className="font-medium text-sun">Short: {l.fuel!.route_km} km{balances.has(l.id) ? " (see the suggestion)" : ""}</span>}
-                {kind === "unplanned" && <span className="muted">Unplanned: no fuel plan yet</span>}
+                {kind === "long" && <span className="font-bold text-alert">Long day: {l.fuel!.route_km} km, {l.fuel!.route_km - dayKm} km over</span>}
+                {kind === "short" && <span className="font-medium text-sun">Short day: {l.fuel!.route_km} km{balances.has(l.id) ? " (see the suggestion)" : ""}</span>}
+                {kind === "unplanned" && <span className="muted">Unplanned day: no fuel plan yet</span>}
               </li>
             ))}
           </ul>
-          <p className="muted mt-2 text-xs">Daily limit {dayKm} km. Short means under half of that.</p>
+          <p className="muted mt-2 text-xs">Daily limit {dayKm} km. A short day is under half of that.</p>
         </div>
       )}
       <p className="muted">

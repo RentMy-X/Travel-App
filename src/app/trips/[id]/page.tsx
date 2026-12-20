@@ -47,7 +47,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             short: road.filter((l) => l.fuel && l.fuel.route_km < dayKm / 2).length,
             unplanned: road.filter((l) => !l.fuel).length,
           };
-          const parts = [n.long && `${n.long} long`, n.short && `${n.short} short`, n.unplanned && `${n.unplanned} unplanned`].filter(Boolean);
+          const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} unplanned day${n.unplanned > 1 ? "s" : ""}`].filter(Boolean);
           return parts.length > 0 && (
             <p className="text-sm">
               <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> (limit {dayKm} km/day).{" "}
@@ -63,10 +63,10 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}{l.fuel ? ` · ${l.fuel.route_km} km` : ""}</span> · {MODE_LABEL[l.mode]}</span>
                 {l.mode !== "air" && (() => {
                   const st = limitState(l, dayKm);
-                  const tag = !l.fuel ? ["Unplanned", "bg-line text-muted"]
-                    : st === "over" || st === "far" ? [`Long · ${l.fuel.route_km - dayKm} km over`, "bg-alert text-white"]
-                    : st === "accepted" ? ["Long · accepted", "bg-sand text-ink"]
-                    : l.fuel.route_km < dayKm / 2 ? ["Short", "bg-sun-light text-sun"] : null;
+                  const tag = !l.fuel ? ["Unplanned day", "bg-line text-muted"]
+                    : st === "over" || st === "far" ? [`Long day · ${l.fuel.route_km - dayKm} km over`, "bg-alert text-white"]
+                    : st === "accepted" ? ["Long day · accepted", "bg-sand text-ink"]
+                    : l.fuel.route_km < dayKm / 2 ? ["Short day", "bg-sun-light text-sun"] : null;
                   return tag && <Link href={`/trips/${trip.id}/fuel#leg-${l.id}`} className={`rounded-full px-2 py-0.5 text-xs font-medium ${tag[1]}`}>{tag[0]}</Link>;
                 })()}
               </p>
