@@ -19,9 +19,10 @@ type Hit = Place & { country: string };
 
 const clean = (v: string) => v.replace(/ (Local|Metropolitan|District) Municipality$/, "");
 
-/** Photon (OpenStreetMap data): forgives typos ("Barkley East" finds Barkly East) and ranks places near South Africa first. */
-async function photon(q: string): Promise<Hit[]> {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=-29&lon=25&location_bias_scale=0.3`;
+/** Photon (OpenStreetMap data): forgives typos ("Barkley East" finds Barkly East) and favours places near `near`. */
+async function photon(q: string, near: [number, number]): Promise<Hit[]> {
+  // osm_tag=place: towns, cities, villages and the like, no streets or businesses.
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&osm_tag=place&lat=${near[0]}&lon=${near[1]}&location_bias_scale=0.3`;
   const j = await fetchJson<{ features: PhotonFeature[] }>(url, { timeoutMs: 8000 });
   return j.features.map((f) => {
     const p = f.properties;
@@ -32,9 +33,9 @@ async function photon(q: string): Promise<Hit[]> {
   });
 }
 
-/** Nominatim: exact matches and street addresses. */
+/** Nominatim: exact town and city matches. */
 async function nominatim(q: string): Promise<Hit[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&featureType=settlement&q=${encodeURIComponent(q)}`;
   const hits = await fetchJson<NominatimHit[]>(url, { headers: { "Accept-Language": "en" }, timeoutMs: 8000 });
   return hits.map((h) => {
     const a = Object.fromEntries(Object.entries(h.address ?? {}).map(([k, v]) => [k, clean(v)]));
@@ -46,12 +47,14 @@ async function nominatim(q: string): Promise<Hit[]> {
   });
 }
 
-/** Place search: both services together, duplicates merged, southern African places first, up to 8 results. */
-export async function geocode(q: string): Promise<Place[]> {
-  const [a, b] = await Promise.allSettled([photon(q), nominatim(q)]);
+/**
+ * Town and city search: both services together, duplicates merged, nearest to `near` first (up to 8).
+ * `near` is roughly where Jesse is (from his internet connection), else the middle of South Africa.
+ */
+export async function geocode(q: string, near: [number, number] = [-29, 25]): Promise<Place[]> {
+  const [a, b] = await Promise.allSettled([photon(q, near), nominatim(q)]);
   const all = [...(a.status === "fulfilled" ? a.value : []), ...(b.status === "fulfilled" ? b.value : [])];
   if (!all.length && a.status === "rejected" && b.status === "rejected") throw a.reason;
-  const near = ["za", "ls", "sz", "na", "bw", "zw", "mz"];
   const out: Hit[] = [];
   for (const h of all) {
     if (!h.name) continue;
@@ -59,10 +62,9 @@ export async function geocode(q: string): Promise<Place[]> {
     out.push(h);
   }
   return out
-    .map((h, i) => ({ h, i, score: (near.includes(h.country) ? 0 : 100) + i }))
-    .sort((x, y) => x.score - y.score)
+    .sort((x, y) => haversineKm(near, [x.lat, x.lon]) - haversineKm(near, [y.lat, y.lon]))
     .slice(0, 8)
-    .map(({ h }) => ({ name: h.name, lat: h.lat, lon: h.lon }));
+    .map(({ name, lat, lon }) => ({ name, lat, lon }));
 }
 
 export function mapsLink(p: { lat: number; lon: number }): string {

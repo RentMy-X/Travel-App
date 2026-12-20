@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
@@ -25,8 +25,13 @@ export async function unlock(_: string | null, form: FormData): Promise<string |
 // ---------- Places ----------
 export async function searchPlaces(q: string): Promise<{ places: Place[]; error?: string }> {
   if (q.trim().length < 2) return { places: [] };
+  // Vercel adds the visitor's approximate location (from the internet connection) to each request.
+  const h = await headers();
+  const lat = Number(h.get("x-vercel-ip-latitude"));
+  const lon = Number(h.get("x-vercel-ip-longitude"));
+  const near: [number, number] | undefined = lat && lon ? [lat, lon] : undefined;
   try {
-    return { places: await geocode(q.trim()) };
+    return { places: await geocode(q.trim(), near) };
   } catch (e) {
     return { places: [], error: (e as Error).message };
   }
