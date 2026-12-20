@@ -20,6 +20,11 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   const short = (n: string) => n.split(",")[0];
   const untilStart = daysBetween(today(), trip.start_date);
   const dayKm = await maxDayKm();
+  const restStops = (j: number, d: string) => legs.slice(j).map((l) => ({
+    place: l.to_place, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], freed: daysBetween(d, l.day),
+    hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
+  }));
+
   const seasonal = weather.some((w) => w.source === "seasonal");
 
   return (
@@ -78,8 +83,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
               <li key={d}>
                 <p><span className="font-medium">{tripDay(iso(trip.start_date), d)}</span>: {short(l.to_place.name)}</p>
                 <p className="muted">No travel: rest day</p>
-                <RestDay legId={legs[i + 1].id} day={d} next={short(legs[i + 1].to_place.name)} freed={daysBetween(d, legs[i + 1].day)}
-                  hasStay={stays.some((s) => s.check_in === legs[i + 1].day && s.place.name === legs[i + 1].to_place.name)} />
+                <RestDay legId={legs[i + 1].id} day={d} dayLabel={tripDay(iso(trip.start_date), d).split(" · ")[0]} stops={restStops(i + 1, d)} />
               </li>
             ))}
             </Fragment>

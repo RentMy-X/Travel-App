@@ -24,6 +24,10 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
     return s ? daysBetween(s.check_in, s.check_out) : 0;
   };
   const legs = t.legs.filter((l) => l.mode !== "air");
+  const restStops = (j: number, d: string) => legs.slice(j).map((l) => ({
+    place: l.to_place, label: tripDay(start, l.day).split(" · ")[0], freed: daysBetween(d, l.day),
+    hasStay: t.stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
+  }));
   const laterEnds = (i: number): LaterEnd[] => {
     const a = legs[i];
     return legs.slice(i + 1).map((l) => ({
@@ -78,8 +82,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
           <section key={d} className="card">
             <p className="font-semibold">{tripDay(start, d)}: {l.to_place.name.split(",")[0]}</p>
             <p className="muted text-sm">No riding: rest day.</p>
-            <RestDay legId={legs[i + 1].id} day={d} next={legs[i + 1].to_place.name.split(",")[0]} freed={daysBetween(d, legs[i + 1].day)}
-              hasStay={t.stays.some((s) => s.check_in === legs[i + 1].day && s.place.name === legs[i + 1].to_place.name)} />
+            <RestDay legId={legs[i + 1].id} day={d} dayLabel={tripDay(start, d).split(" · ")[0]} stops={restStops(i + 1, d)} />
           </section>
         ))}
         </Fragment>
