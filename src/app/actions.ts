@@ -8,7 +8,7 @@ import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
 import { planFuel, townsNear, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
-import { addDays } from "@/lib/dates";
+import { addDays, daysBetween } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, maxDayKm, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
@@ -254,6 +254,62 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   const r2 = await planLegFuel(legBId);
   const err = r1.error ?? r2.error;
   return err ? { error: `The stop moved, but fuel planning failed: ${err} Tap Find fuel stops on both days.` } : {};
+}
+
+/**
+ * Change where a day ends.
+ * If `place` is where a later day ends, the days in between are dropped and `how` says what happens to the freed nights:
+ * "extra" adds them to the stay at `place`, "earlier" moves every later day earlier. Otherwise the night's stop is replaced.
+ */
+export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | null): Promise<{ error?: string }> {
+  const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  if (!cur) return { error: "That day no longer exists. Reload the page." };
+  const legs = await sql<{ id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
+    select id, seq, day::text as day, from_place, to_place from travel.legs where trip_id = ${cur.trip_id} order by seq`;
+  const i = legs.findIndex((l) => l.id === legId);
+  const a = legs[i];
+  const j = legs.findIndex((l, k) => k > i && l.to_place.name === place.name);
+
+  if (j === -1) {
+    // A new place: replace this night's stop; the next day starts from there.
+    const old = a.to_place;
+    const next = legs[i + 1]?.from_place.name === old.name ? legs[i + 1] : null;
+    await sql.begin(async (tx) => {
+      await tx`update travel.stays set place = ${tx.json(place)}, added = false
+        where trip_id = ${cur.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
+      await tx`update travel.legs set to_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${a.id}`;
+      if (next) await tx`update travel.legs set from_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${next.id}`;
+    });
+  } else {
+    const end = legs[j];
+    const freed = daysBetween(a.day, end.day);
+    const [arrival] = await sql<{ id: number }[]>`
+      select id from travel.stays where trip_id = ${cur.trip_id} and check_in = ${end.day} and place->>'name' = ${place.name}`;
+    if (freed > 0 && !how) return { error: "Choose what to do with the free night." };
+    if (how === "extra" && !arrival) return { error: `There is no stay at ${place.name.split(",")[0]} to add nights to.` };
+    const dropped = legs.slice(i + 1, j + 1).map((l) => l.id);
+    await sql.begin(async (tx) => {
+      await tx`delete from travel.legs where id in ${tx(dropped)}`;
+      // Nights at the skipped stops go.
+      await tx`delete from travel.stays where trip_id = ${cur.trip_id} and check_in >= ${a.day} and check_in < ${end.day}`;
+      await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null where id = ${a.id}`;
+      if (freed > 0 && how === "extra") {
+        await tx`update travel.stays set check_in = ${a.day} where id = ${arrival!.id}`;
+      } else if (freed > 0) {
+        await tx`update travel.legs set day = day - ${freed}::int where trip_id = ${cur.trip_id} and seq > ${end.seq}`;
+        await tx`update travel.stays set check_in = check_in - ${freed}::int, check_out = check_out - ${freed}::int
+          where trip_id = ${cur.trip_id} and check_in >= ${end.day}`;
+        await tx`update travel.trips set end_date = end_date - ${freed}::int where id = ${cur.trip_id}`;
+      }
+      await tx`update travel.legs l set seq = o.n from (
+        select id, row_number() over (order by seq) - 1 as n from travel.legs where trip_id = ${cur.trip_id}) o where l.id = o.id`;
+      await tx`update travel.stays s set seq = o.n from (
+        select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${cur.trip_id}) o where s.id = o.id`;
+    });
+  }
+  revalidatePath(`/trips/${cur.trip_id}`, "layout");
+  revalidatePath("/");
+  return {};
 }
 
 /**
