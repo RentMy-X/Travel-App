@@ -67,14 +67,17 @@ async function overpass(endpoint: string, q: string): Promise<OverpassEl[]> {
 async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
   const boxes: string[] = [];
+  const towns: string[] = [];
   for (let i = 0; i < samples.length; i += 25) {
     const chunk = samples.slice(i, i + 26);
     const lats = chunk.map((c) => c.pt[0]);
     const lons = chunk.map((c) => c.pt[1]);
     const bb = [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad].map((x) => x.toFixed(4)).join(",");
     boxes.push(`node[amenity=fuel](${bb});way[amenity=fuel](${bb});`);
+    // Towns too, so each station can say which town it's in or near.
+    towns.push(`node[place~"^(city|town|village)$"](${(+bb.split(",")[0] - 0.1).toFixed(4)},${(+bb.split(",")[1] - 0.1).toFixed(4)},${(+bb.split(",")[2] + 0.1).toFixed(4)},${(+bb.split(",")[3] + 0.1).toFixed(4)});`);
   }
-  const q = `[out:json][timeout:25];(${boxes.join("")});out center tags;`;
+  const q = `[out:json][timeout:25];(${boxes.join("")}${towns.join("")});out center tags;`;
   const errors: string[] = [];
   for (const endpoint of OVERPASS) {
     let els: OverpassEl[];
@@ -84,8 +87,23 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
       errors.push((e as Error).message);
       continue;
     }
+    const places = els
+      .filter((el) => el.tags?.place && el.tags.name && el.lat != null)
+      .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
+    const townOf = (lat: number, lon: number, city?: string): string => {
+      if (city) return city;
+      let best: { name: string; d: number } | null = null;
+      for (const p of places) {
+        const d = haversineKm([lat, lon], [p.lat, p.lon]) * (p.big ? 0.6 : 1); // prefer a real town over a nearby hamlet
+        if (!best || d < best.d) best = { name: p.name, d };
+      }
+      if (!best) return "";
+      const km = Math.round(best.d);
+      return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
+    };
     const out: Station[] = [];
     for (const el of els) {
+      if (el.tags?.place) continue;
       const lat = el.lat ?? el.center?.lat;
       const lon = el.lon ?? el.center?.lon;
       if (lat == null || lon == null) continue;
@@ -96,7 +114,7 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
       }
       if (best.d * 1000 > radiusM) continue;
       const t = el.tags ?? {};
-      const name = [t.brand || t.name || "Fuel station", t.brand && t.name && t.name !== t.brand ? t.name : "", t["addr:city"] || ""]
+      const name = [t.brand || t.name || "Fuel station", t.brand && t.name && t.name !== t.brand ? t.name : "", townOf(lat, lon, t["addr:city"])]
         .filter(Boolean)
         .join(" · ");
       out.push({ name, lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
