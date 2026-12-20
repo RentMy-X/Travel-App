@@ -26,9 +26,16 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
       {over.length > 0 && (
         <div className="rounded-xl border-2 border-alert bg-white p-3 text-alert">
           <p className="font-bold">
-            {over.length === 1 ? "1 day is" : `${over.length} days are`} over your daily limit of {dayKm} km
-            ({over.map((l) => `${tripDay(start, l.day)}: ${l.fuel!.route_km} km`).join(", ")}).
+            {over.length === 1 ? "1 day is" : `${over.length} days are`} over your daily limit of {dayKm} km:
           </p>
+          <ul className="mt-1 space-y-1 text-sm">
+            {over.map((l) => (
+              <li key={l.id}>
+                <a href={`#leg-${l.id}`} className="underline">{tripDay(start, l.day)}</a>: {l.fuel!.route_km} km
+                <span className="opacity-80"> ({l.fuel!.route_km - dayKm} km over)</span>
+              </li>
+            ))}
+          </ul>
           <a href={`#leg-${over[0].id}`} className="btn-ghost btn-small mt-2 inline-block">Take me there</a>
         </div>
       )}
