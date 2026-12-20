@@ -15,6 +15,7 @@
 }
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
+:root { --bottom-nav-h: 100px; } /* bar height plus the raised Plan button */
 body { -webkit-tap-highlight-color: transparent; }
 
 @layer components {

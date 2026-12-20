@@ -70,7 +70,7 @@ export default function Wizard(props: {
     });
 
   return (
-    <main className="mx-auto max-w-xl px-4 pb-28 pt-4">
+    <main className="mx-auto max-w-xl px-4 pb-40 pt-4">
       <div className="mb-4 flex gap-1" aria-hidden>
         {steps.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= idx ? "bg-sea" : "bg-line"}`} />)}
       </div>
@@ -296,8 +296,9 @@ export default function Wizard(props: {
         </section>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex max-w-xl gap-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Sits just above the app's bottom bar. */}
+      <nav className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-[1000] border-t border-line bg-paper/95 backdrop-blur">
+        <div className="mx-auto flex max-w-xl gap-2 px-4 py-3">
           {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}
           {step === "confirm" ? (
             <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? <Busy>Creating… (fetching weather)</Busy> : "Create trip"}</button>

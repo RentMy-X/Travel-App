@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import BottomNav from "@/components/BottomNav";
 
 export const metadata: Metadata = {
   title: "Trips",
@@ -12,7 +13,7 @@ export const viewport: Viewport = { themeColor: "#ea580c", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-ZA">
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh pb-28 antialiased">{children}<BottomNav /></body>
     </html>
   );
 }

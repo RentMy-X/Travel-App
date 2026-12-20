@@ -33,9 +33,8 @@ export default async function Home() {
 
   return (
     <>
-      <Header right={<Link href="/settings" className="btn-ghost btn-small" aria-label="Settings">⚙️</Link>} />
+      <Header title="My Trips" />
       <main className="mx-auto max-w-xl space-y-6 px-4 py-5">
-        <Link href="/trips/new" className="btn w-full text-lg">＋ New trip</Link>
 
         {toReview.length > 0 && (
           <section className="space-y-2">
