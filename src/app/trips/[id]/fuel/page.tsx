@@ -22,7 +22,6 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
     return s ? daysBetween(s.check_in, s.check_out) : 0;
   };
   const legs = t.legs.filter((l) => l.mode !== "air");
-  const over = legs.filter((l) => ["over", "far"].includes(limitState(l, dayKm)));
   const laterEnds = (i: number): LaterEnd[] => {
     const a = legs[i];
     return legs.slice(i + 1).map((l) => ({
@@ -30,7 +29,13 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
       hasStay: t.stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
     }));
   };
-  const unplanned = legs.filter((l) => !l.fuel).length;
+  const attention = legs.flatMap((l): { l: (typeof legs)[number]; kind: "unplanned" | "long" | "short" }[] => {
+    if (l.mode === "car") return [];
+    if (!l.fuel) return [{ l, kind: "unplanned" }];
+    if (["over", "far"].includes(limitState(l, dayKm))) return [{ l, kind: "long" }];
+    if (l.fuel.route_km < dayKm / 2) return [{ l, kind: "short" }];
+    return [];
+  });
   // A short day (under half the limit) ending at an added overnight stop, followed by a long day: suggest moving the stop.
   const balances = new Map<number, Balance>();
   legs.forEach((a, i) => {
@@ -42,30 +47,22 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
   });
   return (
     <>
-      {over.length > 0 && (
-        <div className="rounded-xl border-2 border-alert bg-white p-3 text-alert">
-          <p className="font-bold">
-            {over.length === 1 ? "1 day is" : `${over.length} days are`} over your daily limit of {dayKm} km:
-          </p>
+      {attention.length > 0 && (
+        <div className="rounded-xl border-2 border-alert bg-white p-3">
+          <p className="font-bold text-alert">The following days need attention:</p>
           <ul className="mt-1 space-y-1 text-sm">
-            {over.map((l) => (
+            {attention.map(({ l, kind }) => (
               <li key={l.id}>
-                <a href={`#leg-${l.id}`} className="underline">{tripDay(start, l.day)}</a>: {l.fuel!.route_km} km
-                <span className="opacity-80"> ({l.fuel!.route_km - dayKm} km over)</span>
+                <a href={`#leg-${l.id}`} className="font-medium underline">{tripDay(start, l.day)}</a>
+                {" · "}
+                {kind === "long" && <span className="font-bold text-alert">Long: {l.fuel!.route_km} km, {l.fuel!.route_km - dayKm} km over</span>}
+                {kind === "short" && <span className="font-medium text-sun">Short: {l.fuel!.route_km} km{balances.has(l.id) ? " (see the suggestion)" : ""}</span>}
+                {kind === "unplanned" && <span className="muted">Unplanned: no fuel plan yet</span>}
               </li>
             ))}
           </ul>
-          <a href={`#leg-${over[0].id}`} className="btn-ghost btn-small mt-2 inline-block">Take me there</a>
+          <p className="muted mt-2 text-xs">Daily limit {dayKm} km. Short means under half of that.</p>
         </div>
-      )}
-      {[...balances.values()].map((b) => (
-        <div key={b.legA} className="rounded-xl border border-sun bg-sun-light p-3 text-sm">
-          {b.labelA.split(" · ")[0]} is short and {b.labelB.split(" · ")[0]} is long.{" "}
-          <a href={`#leg-${b.legA}`} className="font-medium underline">See the suggestion</a>
-        </div>
-      ))}
-      {unplanned > 0 && (
-        <p className="text-sm text-sun">{unplanned === 1 ? "1 day has" : `${unplanned} days have`} no fuel plan yet, so {unplanned === 1 ? "its" : "their"} distance isn&apos;t checked against your limit.</p>
       )}
       <p className="muted">
         Fuel stops follow the main road route between your places (OpenStreetMap). If your GPS route is different, add via points so the
