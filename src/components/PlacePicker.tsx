@@ -62,6 +62,7 @@ export default function PlacePicker({
         <button type="button" className="btn-ghost" onClick={search} disabled={pending || q.trim().length < 2}>
           {pending ? <Busy>Finding</Busy> : "Find"}
         </button>
+        <button type="button" className="btn-ghost px-3" onClick={() => setPickOnMap(!pickOnMap)} aria-label="Pick on the map" title="Pick on the map">📍</button>
         {onRemove && <button type="button" className="px-1 text-muted" onClick={onRemove} aria-label="Remove">✕</button>}
       </div>
       {!hits && recent.length > 0 && (
@@ -72,9 +73,7 @@ export default function PlacePicker({
         </div>
       )}
       {err && <p className="mt-2 text-sm text-alert">{err}</p>}
-      {(hits || err) && !pickOnMap && (
-        <button type="button" className="mt-2 text-sm text-sea underline" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>
-      )}
+      {!pickOnMap && <button type="button" className="mt-1 text-xs text-sea underline" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>}
       {pickOnMap && (
         <MapPick initialName={q} center={hits?.[0] ? [hits[0].lat, hits[0].lon] : null}
           onPick={(p) => { onChange(p); setPickOnMap(false); setHits(null); setQ(""); }} onCancel={() => setPickOnMap(false)} />
