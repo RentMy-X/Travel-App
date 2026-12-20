@@ -6,6 +6,7 @@ import type { LaterEnd } from "@/components/ChangeEnd";
 import { loadTrip, maxDayKm, options, vehicles } from "@/lib/trips";
 import { daysBetween, iso, restDays, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
+import RestDay from "@/components/RestDay";
 
 // Route + fuel station lookups can take a while when the public servers are busy.
 export const maxDuration = 120;
@@ -77,6 +78,8 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
           <section key={d} className="card">
             <p className="font-semibold">{tripDay(start, d)}: {l.to_place.name.split(",")[0]}</p>
             <p className="muted text-sm">No riding: rest day.</p>
+            <RestDay legId={legs[i + 1].id} day={d} next={legs[i + 1].to_place.name.split(",")[0]} freed={daysBetween(d, legs[i + 1].day)}
+              hasStay={t.stays.some((s) => s.check_in === legs[i + 1].day && s.place.name === legs[i + 1].to_place.name)} />
           </section>
         ))}
         </Fragment>

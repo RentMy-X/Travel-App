@@ -313,6 +313,37 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
 }
 
 /**
+ * Ride on a rest day: the next day's ride moves to `day`, so you reach its destination early.
+ * "extra" adds the freed nights to the stay there; "earlier" moves every later day earlier.
+ */
+export async function rideOnRestDay(legId: number, day: string, how: "extra" | "earlier"): Promise<{ error?: string }> {
+  const [b] = await sql<{ trip_id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
+    select trip_id, seq, day::text as day, from_place, to_place from travel.legs where id = ${legId}`;
+  if (!b) return { error: "That day no longer exists. Reload the page." };
+  const freed = daysBetween(day, b.day);
+  if (freed < 1) return { error: "That day already has riding. Reload the page." };
+  const [arrival] = await sql<{ id: number }[]>`
+    select id from travel.stays where trip_id = ${b.trip_id} and check_in = ${b.day} and place->>'name' = ${b.to_place.name}`;
+  if (how === "extra" && !arrival) return { error: `There is no stay at ${b.to_place.name.split(",")[0]} to add nights to.` };
+  await sql.begin(async (tx) => {
+    await tx`update travel.stays set check_out = ${day}
+      where trip_id = ${b.trip_id} and check_out = ${b.day} and place->>'name' = ${b.from_place.name}`;
+    await tx`update travel.legs set day = ${day} where id = ${legId}`;
+    if (how === "extra") {
+      await tx`update travel.stays set check_in = ${day} where id = ${arrival!.id}`;
+    } else {
+      await tx`update travel.legs set day = day - ${freed}::int where trip_id = ${b.trip_id} and seq > ${b.seq}`;
+      await tx`update travel.stays set check_in = check_in - ${freed}::int, check_out = check_out - ${freed}::int
+        where trip_id = ${b.trip_id} and check_in >= ${b.day}`;
+      await tx`update travel.trips set end_date = end_date - ${freed}::int where id = ${b.trip_id}`;
+    }
+  });
+  revalidatePath(`/trips/${b.trip_id}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/**
  * Split a long day in two with an overnight stop at `place`.
  * push: every later leg and stay moves a day later and the trip ends a day later.
  * keep: the stay at the leg's destination loses its first night, so the end date stays.

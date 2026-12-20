@@ -7,6 +7,7 @@ import { daysAway, maxDayKm } from "@/lib/trips";
 import { limitState } from "@/lib/limits";
 import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
+import RestDay from "@/components/RestDay";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
 import { mapsLink } from "@/lib/geo";
@@ -77,6 +78,8 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
               <li key={d}>
                 <p><span className="font-medium">{tripDay(iso(trip.start_date), d)}</span>: {short(l.to_place.name)}</p>
                 <p className="muted">No travel: rest day</p>
+                <RestDay legId={legs[i + 1].id} day={d} next={short(legs[i + 1].to_place.name)} freed={daysBetween(d, legs[i + 1].day)}
+                  hasStay={stays.some((s) => s.check_in === legs[i + 1].day && s.place.name === legs[i + 1].to_place.name)} />
               </li>
             ))}
             </Fragment>
