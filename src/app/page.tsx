@@ -27,7 +27,7 @@ export default async function Home() {
     select trip_id, from_place, to_place, day::text as day, mode, (fuel->>'route_km')::int as km from travel.legs order by trip_id, seq`;
   const stayRows = await sql<{ trip_id: number; check_in: string; check_out: string }[]>`
     select trip_id, check_in::text as check_in, check_out::text as check_out from travel.stays`;
-  // "1,234 km over 6 riding days, 206 km per day" once every riding day has its route planned and every night a stop.
+  // "1,234 km over 6 riding days, 206 km per riding day" once every riding day has its route planned and every night a stop.
   const distanceLine = (x: (typeof trips)[number]) => {
     const road = legRows.filter((l) => String(l.trip_id) === String(x.id) && l.mode !== "air");
     const nights = eachDay(x.start_date, x.end_date).slice(0, -1);
@@ -37,7 +37,7 @@ export default async function Home() {
     const km = road.reduce((a, l) => a + Number(l.km), 0);
     const days = new Set(road.map((l) => l.day)).size;
     const n = (v: number) => Math.round(v).toLocaleString("en-US");
-    return `${n(km)} km over ${days} riding day${days === 1 ? "" : "s"}, ${n(km / days)} km per day`;
+    return `${n(km)} km over ${days} riding day${days === 1 ? "" : "s"}, ${n(km / days)} km per riding day`;
   };
   const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const t = today();
