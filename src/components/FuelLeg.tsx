@@ -1,5 +1,6 @@
 "use client";
 
+import FuelStopActions from "./FuelStopActions";
 import { Busy } from "./Spinner";
 
 import { useEffect, useState } from "react";
@@ -141,8 +142,10 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
                 <li key={i} className="flex items-center gap-2 py-2">
                   <span className="flex-1">
                     <span className="font-medium">{s.km} km</span> · ⛽ {s.name.split(" · ").pop()}
-                    <span className="muted block">{s.gap_km} km since last fill-up</span>
+                    <span className="muted block">{s.gap_km} km since last fill-up{s.pinned ? " · your choice" : ""}</span>
+                    {s.off_route && <span className="block font-medium text-sun">Off route: about {Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour (nothing on the route in range)</span>}
                     {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
+                    <FuelStopActions legId={leg.id} index={i} stop={s} fromKm={i ? f.stops[i - 1].km : 0} />
                   </span>
                   <a href={mapsLink(s)} className="btn-ghost btn-small" target="_blank">Map</a>
                 </li>

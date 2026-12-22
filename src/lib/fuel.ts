@@ -184,28 +184,61 @@ function isClosed(t: Record<string, unknown>): boolean {
   return /\b(temporarily )?closed\b|\bdisused\b|\bderelict\b/i.test(`${str("name")} ${str("description")} ${str("note")} ${str("operational_status")}`);
 }
 
-/**
- * Plan fuel stops: from each fill-up, take the best station between 60% of the planned refuel distance and the
- * vehicle's maximum range (never beyond it): busy places, known brands and stations on the road win; later is better.
- * If there is none in that stretch, take any station within range.
- */
-export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelPlan> {
+/** On the route: within this many metres of the road. Further out is a detour, used only when nothing on the road is in range. */
+export const ON_ROUTE_M = 300;
+
+export type FuelOpts = {
+  skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
+  pins?: { lat: number; lon: number }[]; // stations the rider chose: always used
+};
+const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
+
+/** The day's road and every usable station along it (closed and skipped ones left out), merged per spot. */
+async function stationsOnRoute(places: Place[], opts: FuelOpts) {
   const r = await route(places);
   const samples = sample(r.line, 1);
-  const stations = await stationsAlong(samples, 1500);
+  const stations = (await stationsAlong(samples, 1500)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
   // Merge stations at the same spot (both sides of the road, or a node and a way).
   const uniq: Station[] = [];
   for (const s of stations) if (!uniq.some((u) => Math.abs(u.km - s.km) < 0.3 && haversineKm([u.lat, u.lon], [s.lat, s.lon]) < 0.4)) uniq.push(s);
   for (const s of uniq) s.cluster = uniq.filter((u) => haversineKm([u.lat, u.lon], [s.lat, s.lon]) <= 2).length;
+  return { r, samples, uniq };
+}
+
+/**
+ * Plan fuel stops (Jesse, Dec 22: major towns and stations on the route). From each fill-up, take the best station
+ * on the road between 60% of the planned refuel distance and the vehicle's maximum range (never beyond it):
+ * busy places and known brands win, later is better. A station off the road is used only when nothing on the road is
+ * within range, and is marked with its detour. Stations the rider chose are always used; skipped ones never.
+ */
+export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts = {}): Promise<FuelPlan> {
+  const { r, samples, uniq } = await stationsOnRoute(places, opts);
+  const kmOf = (p: { lat: number; lon: number }) => samples.reduce((b, s) => (haversineKm(s.pt, [p.lat, p.lon]) < haversineKm(b.pt, [p.lat, p.lon]) ? s : b), samples[0]);
+  const pins = (opts.pins ?? []).map((p) => {
+    const s = kmOf(p);
+    return { lat: p.lat, lon: p.lon, km: s.km, offset_m: Math.round(haversineKm(s.pt, [p.lat, p.lon]) * 1000), name: "", pinned: true };
+  }).filter((p) => p.offset_m <= 3000).sort((a, b) => a.km - b.km);
 
   const stops: FuelStop[] = [];
   const warnings: string[] = [];
   let pos = 0;
-  while (r.km - pos > vehicle.max_km) {
-    const reachable = uniq.filter((s) => s.km > pos + 5 && s.km <= pos + vehicle.max_km);
-    const good = reachable.filter((s) => s.km >= pos + vehicle.refuel_km * 0.6);
-    const pool = good.length ? good : reachable;
-    let pick: Station | undefined = pool.length ? pool.reduce((a, b) => (stopScore(b, pos, vehicle.refuel_km) > stopScore(a, pos, vehicle.refuel_km) ? b : a)) : undefined;
+  for (;;) {
+    const pin = pins.find((p) => p.km > pos + 1);
+    if (pin && pin.km <= pos + vehicle.max_km) {
+      stops.push({ km: Math.round(pin.km), name: "", lat: pin.lat, lon: pin.lon, offset_m: pin.offset_m, gap_km: Math.round(pin.km - pos), pinned: true, off_route: pin.offset_m > ON_ROUTE_M });
+      pos = pin.km;
+      continue;
+    }
+    if (r.km - pos <= vehicle.max_km) break;
+    const limit = Math.min(pos + vehicle.max_km, pin ? pin.km : Infinity);
+    const reachable = uniq.filter((s) => s.km > pos + 5 && s.km <= limit);
+    const onRoad = reachable.filter((s) => s.offset_m <= ON_ROUTE_M);
+    const pickFrom = (list: Station[]) => {
+      const good = list.filter((s) => s.km >= pos + vehicle.refuel_km * 0.6);
+      const pool = good.length ? good : list;
+      return pool.length ? pool.reduce((a, b) => (stopScore(b, pos, vehicle.refuel_km) > stopScore(a, pos, vehicle.refuel_km) ? b : a)) : undefined;
+    };
+    let pick: Station | undefined = pickFrom(onRoad) ?? pickFrom(reachable);
     let warn: string | undefined;
     if (!pick) {
       pick = uniq.find((s) => s.km > pos + vehicle.max_km);
@@ -216,7 +249,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
       warn = `${Math.round(pick.km - pos)} km since last fill-up: beyond the ${vehicle.max_km} km range. Carry extra fuel or check for stations OSM doesn't know about.`;
       warnings.push(warn);
     }
-    stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(pick.km - pos), warn });
+    stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(pick.km - pos), warn, off_route: pick.offset_m > ON_ROUTE_M, brand: pick.brand });
     pos = pick.km;
   }
   const names = await nameStops(stops.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
@@ -233,6 +266,18 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
     warnings,
     line,
   };
+}
+
+export type StationChoice = { lat: number; lon: number; km: number; gap_km: number; offset_m: number; brand?: string; town: string; cluster: number };
+
+/** Stations the bike can reach from a fill-up at `fromKm` (for "Choose another within reach"), best first, up to 12. */
+export async function stationsInReach(places: Place[], vehicle: Vehicle, fromKm: number, opts: FuelOpts = {}): Promise<StationChoice[]> {
+  const { r, uniq } = await stationsOnRoute(places, opts);
+  const list = uniq.filter((s) => s.km > fromKm + 5 && s.km <= Math.min(fromKm + vehicle.max_km, r.km))
+    .sort((a, b) => stopScore(b, fromKm, vehicle.refuel_km) - stopScore(a, fromKm, vehicle.refuel_km)).slice(0, 12);
+  const towns = await nameStops(list.map((s) => ({ lat: s.lat, lon: s.lon })));
+  return list.map((s, i) => ({ lat: s.lat, lon: s.lon, km: Math.round(s.km), gap_km: Math.round(s.km - fromKm), offset_m: s.offset_m, brand: s.brand, town: towns[i], cluster: s.cluster ?? 1 }))
+    .sort((a, b) => a.km - b.km);
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */

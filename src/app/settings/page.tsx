@@ -1,9 +1,10 @@
 import ActionButton from "@/components/ActionButton";
 import SaveButton from "@/components/SaveButton";
 import BikeIcon, { BIKE_COLORS, BIKE_ICONS } from "@/components/BikeIcon";
-import { deleteOption, saveAllModes, saveMaxDayKm, saveVehicle } from "@/app/actions";
+import { allowStation, deleteOption, saveAllModes, saveMaxDayKm, saveVehicle } from "@/app/actions";
 import { allModesOn, maxDayKm, options, vehicles } from "@/lib/trips";
 import { mapServiceStatus } from "@/lib/geoapify";
+import { sql } from "@/lib/db";
 
 export default async function Settings() {
   const vs = await vehicles();
@@ -12,6 +13,7 @@ export default async function Settings() {
   const accs = await options("accommodation");
   const dayKm = await maxDayKm();
   const mapService = await mapServiceStatus();
+  const skipped = await sql<{ id: number; label: string; skipped_at: string }[]>`select id, label, skipped_at::date::text as skipped_at from travel.skipped_stations order by skipped_at desc`;
   const allModes = await allModesOn();
   return (
     <>
@@ -105,6 +107,21 @@ export default async function Settings() {
         </label>
         <SaveButton label="Save" />
       </form>
+      <section className="card space-y-2">
+        <h2 className="h2">Skipped fuel stations</h2>
+        {skipped.length === 0 ? (
+          <p className="muted text-sm">None. Tap &quot;Skip this stop&quot; under a fuel stop on Route planning, and that station is never suggested again.</p>
+        ) : (
+          <ul className="divide-y divide-line text-sm">
+            {skipped.map((k) => (
+              <li key={k.id} className="flex items-center justify-between gap-2 py-2">
+                <span>⛽ {k.label} <span className="muted">· skipped {k.skipped_at}</span></span>
+                <ActionButton action={allowStation.bind(null, k.id)} className="text-sm text-sea underline">Allow again</ActionButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <p className="muted px-1 text-sm">Map service: {mapService}</p>
     </>
   );

@@ -1,0 +1,55 @@
+import { revalidatePath } from "next/cache";
+import { sql } from "@/lib/db";
+import { fuelContext } from "@/app/actions";
+import { planFuel, stationsInReach } from "@/lib/fuel";
+import type { FuelPlan } from "@/lib/types";
+
+// Plain requests, not server actions: looking up stations can take a while and must not hold up other buttons.
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/** GET ?from=<km>: stations the bike can reach from a fill-up at that point of the day ("Choose another within reach"). */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const c = await fuelContext(+id);
+  if ("error" in c) return Response.json({ error: c.error }, { status: 400 });
+  const from = Number(new URL(req.url).searchParams.get("from") ?? 0);
+  try {
+    return Response.json({ max_km: c.vehicle.max_km, stations: await stationsInReach(c.points, c.vehicle, from, { skipped: c.skipped }) });
+  } catch (e) {
+    return Response.json({ error: `Stations could not be looked up (${(e as Error).message}). Try again in a minute.` }, { status: 502 });
+  }
+}
+
+/**
+ * POST { action: "skip" | "choose", stop: index of the day's fuel stop, station: { lat, lon, label } }.
+ * skip: never suggest that station again (any trip) and plan the day again. choose: use this station for that stop.
+ * Later stops are worked out again. If skipping leaves a gap beyond the bike's range, nothing changes and it says so.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const body = (await req.json()) as { action: "skip" | "choose"; stop: number; station: { lat: number; lon: number; label?: string } };
+  const c = await fuelContext(+id);
+  if ("error" in c) return Response.json({ error: c.error }, { status: 400 });
+  const old = c.fuel;
+  const replaced = old?.stops[body.stop];
+  const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lon - b.lon) < 0.002;
+  // Chosen stations before this stop stay; the one being replaced and any later ones are worked out again.
+  const keepPins = c.pins.filter((p) => !replaced || (old!.stops.findIndex((s) => near(s, p)) < body.stop && !near(p, replaced)));
+  const skipped = body.action === "skip" ? [...c.skipped, body.station] : c.skipped;
+  const pins = body.action === "choose" ? [...keepPins, { lat: body.station.lat, lon: body.station.lon }] : keepPins;
+  let plan: FuelPlan;
+  try {
+    plan = await planFuel(c.points, c.vehicle, { skipped, pins });
+  } catch (e) {
+    return Response.json({ error: `The day could not be planned again (${(e as Error).message}). Nothing was changed.` }, { status: 502 });
+  }
+  const beyond = (p: FuelPlan | null) => (p?.stops.filter((s) => s.warn).length ?? 0) + (p?.warnings.filter((w) => w.startsWith("No fuel station")).length ?? 0);
+  if (body.action === "skip" && beyond(plan) > beyond(old)) {
+    return Response.json({ error: `There's no other station within the ${c.vehicle.max_km} km range here, so ${replaced?.name ?? "this stop"} stays.` }, { status: 409 });
+  }
+  if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Fuel station"})`;
+  await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null, fuel_pins = ${sql.json(pins)} where id = ${id}`;
+  revalidatePath(`/trips/${c.tripId}`, "layout");
+  return Response.json({});
+}

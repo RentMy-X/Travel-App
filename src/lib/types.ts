@@ -43,7 +43,7 @@ export type WeatherDay = {
   rain_chance: number | null; wind_ms: number | null; symbol: string | null; source: "forecast" | "seasonal"; fetched_at: string;
 };
 
-export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string };
+export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string };
 export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];

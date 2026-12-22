@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
-import { nameStops, planFuel, townsNear, type TownOption } from "@/lib/fuel";
+import { nameStops, planFuel, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays, daysBetween, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
@@ -242,22 +242,36 @@ export async function addCheck(tripId: number, text: string, remember: boolean) 
 
 // ---------- Fuel ----------
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
-  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[] }[]>`
-    select trip_id, vehicle_id, from_place, to_place, via from travel.legs where id = ${legId}`;
-  if (!leg?.vehicle_id) return { error: "Pick a vehicle for this leg first." };
-  const [v] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
-  const r = await planOne(legId, [leg.from_place, ...leg.via, leg.to_place], v);
-  revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  const c = await fuelContext(legId);
+  if ("error" in c) return { error: c.error };
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins });
+  revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
 
+/** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
+export async function fuelContext(legId: number) {
+  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[] }[]>`
+    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins from travel.legs where id = ${legId}`;
+  if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
+  if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
+  const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
+  const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
+  return { tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel };
+}
+
+export async function allowStation(id: number) {
+  await sql`delete from travel.skipped_stations where id = ${id}`;
+  revalidatePath("/settings");
+}
+
 /** Plan one day's fuel, trying a second time if the map servers fail. A failure is kept on the day so it can say so. */
-async function planOne(legId: number, points: Place[], v: Vehicle): Promise<{ error?: string }> {
+async function planOne(legId: number, points: Place[], v: Vehicle, opts: FuelOpts = {}): Promise<{ error?: string }> {
   let msg = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 3000));
     try {
-      const plan = await planFuel(points, v);
+      const plan = await planFuel(points, v, opts);
       await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null where id = ${legId}`;
       return {};
     } catch (e) {
