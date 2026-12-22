@@ -140,7 +140,8 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
   }
   if (!best) return "";
   const km = Math.round(best.d);
-  return km <= 3 ? best.name : `${km} km from ${best.name}`;
+  // Jesse (Dec 22): in the town = just its name; within 15 km = "near X"; further = "22 km from X".
+  return km <= 3 ? best.name : km <= 15 ? `near ${best.name}` : `${km} km from ${best.name}`;
 }
 
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
