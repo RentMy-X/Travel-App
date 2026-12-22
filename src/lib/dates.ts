@@ -38,3 +38,8 @@ export function iso(d: string | Date): string {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
 }
+/** "30 Mar – 08 Apr 2027 (10 days)": first and last day both counted (Jesse, Dec 22). */
+export function fmtRangeDays(a: string, b: string): string {
+  const n = daysBetween(a, b) + 1;
+  return `${fmtRange(a, b)} (${n} day${n === 1 ? "" : "s"})`;
+}

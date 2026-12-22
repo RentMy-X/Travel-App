@@ -5,7 +5,7 @@ import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
-import { fmtRange, iso, today } from "@/lib/dates";
+import { fmtRange, fmtRangeDays, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Place, type Trip } from "@/lib/types";
 import { tripTitles } from "@/lib/title";
 import { distanceParts } from "@/lib/distance";
@@ -65,7 +65,7 @@ export default async function Home() {
           <span className="block break-words font-medium">{titles.get(String(x.id))!.title}</span>
           {titles.get(String(x.id))!.route && <span className="block text-sm text-ink/80">{titles.get(String(x.id))!.route}</span>}
           {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
-          <span className="muted block">{fmtRange(x.start_date, x.end_date)}</span>
+          <span className="muted block">{fmtRangeDays(x.start_date, x.end_date)}</span>
           <DistanceLine parts={distanceLine(x)} />
         </span>
         {badge}

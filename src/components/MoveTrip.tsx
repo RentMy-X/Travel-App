@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { moveTrip } from "@/app/actions";
-import { addDays, daysBetween, fmtRange } from "@/lib/dates";
+import { addDays, daysBetween, fmtRange, fmtRangeDays } from "@/lib/dates";
 import { Busy } from "./Spinner";
 
 /** The trip's dates on the Overview. Tap to move the whole trip to a new start or end date. */
@@ -19,7 +19,7 @@ export default function MoveTrip({ tripId, start, end }: { tripId: number; start
   if (!open)
     return (
       <div>
-        <p className="text-lg font-semibold">{fmtRange(start, end)}</p>
+        <p className="text-lg font-semibold">{fmtRangeDays(start, end)}</p>
         <button type="button" className="text-sm text-sea underline" onClick={() => { setNewStart(start); setError(null); setOpen(true); }}>Change dates</button>
       </div>
     );
