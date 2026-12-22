@@ -21,7 +21,7 @@ export const DIRECTION_LABEL: Record<Direction, string> = {
 export const LOCATION_LABEL = { bag: "Bag", bike: "On the bike", vehicle: "Support vehicle" } as const;
 export type Location = keyof typeof LOCATION_LABEL;
 
-export type Vehicle = { id: number; name: string; kind: "car" | "motorcycle"; refuel_km: number; max_km: number; active: boolean };
+export type Vehicle = { id: number; name: string; kind: "car" | "motorcycle"; refuel_km: number; max_km: number; active: boolean; max_day_km: number | null };
 
 export type Trip = {
   id: number; name: string; kind: string; direction: Direction; mode: TripMode;

@@ -317,7 +317,7 @@ function VehicleSelect({ label, list, value, onChange }: { label: string; list: 
     <label className="block">
       <span className="label">{label}</span>
       <select className="input" value={value ?? ""} onChange={(e) => onChange(+e.target.value)}>
-        {list.map((v) => <option key={v.id} value={v.id}>{v.name} (refuel ~{v.refuel_km} km, max {v.max_km} km)</option>)}
+        {list.map((v) => <option key={v.id} value={v.id}>{v.name} (refuel ~{v.refuel_km} km, max {v.max_km} km{v.max_day_km ? `, ${v.max_day_km} km/day` : ""})</option>)}
       </select>
     </label>
   );

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import ActionButton from "@/components/ActionButton";
 import { deleteTrip, refreshWeather } from "@/app/actions";
 import { tripWithWeather } from "@/lib/tripview";
-import { daysAway, maxDayKm } from "@/lib/trips";
+import { dayLimits, daysAway } from "@/lib/trips";
 import { limitState } from "@/lib/limits";
 import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
@@ -21,7 +21,8 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   const { trip, legs, stays, weather, weatherError, clothing } = t;
   const short = (n: string) => n.split(",")[0];
   const untilStart = daysBetween(today(), trip.start_date);
-  const dayKm = await maxDayKm();
+  const limitOf = await dayLimits();
+  const lim = (l: { vehicle_id: number | null }) => limitOf(l).km;
   const accs = await options("accommodation");
   const restStops = (j: number, d: string) => legs.slice(j).map((l) => ({
     place: l.to_place, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], freed: daysBetween(d, l.day),
@@ -46,14 +47,14 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         {(() => {
           const road = legs.filter((l) => l.mode !== "air");
           const n = {
-            long: road.filter((l) => ["over", "far"].includes(limitState(l, dayKm))).length,
-            short: road.filter((l) => l.fuel && l.fuel.route_km < dayKm / 2).length,
+            long: road.filter((l) => ["over", "far"].includes(limitState(l, lim(l)))).length,
+            short: road.filter((l) => l.fuel && l.fuel.route_km < lim(l) / 2).length,
             unplanned: road.filter((l) => !l.fuel).length,
           };
           const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} unplanned day${n.unplanned > 1 ? "s" : ""}`].filter(Boolean);
           return parts.length > 0 && (
             <p className="text-sm">
-              <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> (limit {dayKm} km/day).{" "}
+              <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf(l)).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
               <Link href={`/trips/${trip.id}/fuel`} className="text-sea underline">Open Fuel</Link>
             </p>
           );
@@ -65,11 +66,11 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
               <p className="flex flex-wrap items-center gap-x-2">
                 <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}{l.fuel ? ` · ${l.fuel.route_km} km` : ""}</span> · {MODE_LABEL[l.mode]}</span>
                 {l.mode !== "air" && (() => {
-                  const st = limitState(l, dayKm);
+                  const st = limitState(l, lim(l));
                   const tag = !l.fuel ? ["Unplanned day", "bg-line text-muted"]
-                    : st === "over" || st === "far" ? [`Long day · ${l.fuel.route_km - dayKm} km over`, "bg-alert text-white"]
+                    : st === "over" || st === "far" ? [`Long day · ${l.fuel.route_km - lim(l)} km over`, "bg-alert text-white"]
                     : st === "accepted" ? ["Long day · accepted", "bg-sand text-ink"]
-                    : l.fuel.route_km < dayKm / 2 ? ["Short day", "bg-sun-light text-sun"] : null;
+                    : l.fuel.route_km < lim(l) / 2 ? ["Short day", "bg-sun-light text-sun"] : null;
                   return tag && <Link href={`/trips/${trip.id}/fuel#leg-${l.id}`} className={`rounded-full px-2 py-0.5 text-xs font-medium ${tag[1]}`}>{tag[0]}</Link>;
                 })()}
               </p>

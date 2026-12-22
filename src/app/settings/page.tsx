@@ -12,8 +12,8 @@ export default async function Settings() {
   return (
     <>
       <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
-        <h2 className="h2">Daily riding limit</h2>
-        <p className="muted">The Fuel tab warns you when a day&apos;s ride is longer than this. Support vehicles follow the bike.</p>
+        <h2 className="h2">General daily limit</h2>
+        <p className="muted">Each motorcycle has its own daily limit (below, under Vehicles), and a trip uses its bike&apos;s limit. Support vehicles follow the bike. This general limit is for days without a bike limit.</p>
         <div className="flex items-end gap-2">
           <label className="flex-1"><span className="label">Max km per day</span>
             <input name="max_day_km" type="number" min={1} className="input" defaultValue={dayKm} /></label>
@@ -25,7 +25,7 @@ export default async function Settings() {
         <h2 className="h2">Vehicles</h2>
         <p className="muted">Fuel stops are planned around the refuel distance and never past the maximum.</p>
         {[...vs, null].map((v) => (
-          <form key={v?.id ?? "new"} action={saveVehicle} className="card space-y-2">
+          <form key={v?.id ?? "new"} id={v ? `vehicle-${v.id}` : "vehicle-new"} action={saveVehicle} className="card scroll-mt-28 space-y-2">
             <input type="hidden" name="id" value={v?.id ?? ""} />
             <div className="flex gap-2">
               <input name="name" className="input" defaultValue={v?.name} placeholder="New vehicle name" />
@@ -38,6 +38,10 @@ export default async function Settings() {
               <label className="flex-1"><span className="label">Refuel every (km)</span><input name="refuel_km" type="number" className="input" defaultValue={v?.refuel_km ?? 300} /></label>
               <label className="flex-1"><span className="label">Max range (km)</span><input name="max_km" type="number" className="input" defaultValue={v?.max_km ?? 400} /></label>
             </div>
+            {(!v || v.kind === "motorcycle") && (
+              <label className="block"><span className="label">Max km per day (motorcycles)</span>
+                <input name="max_day_km" type="number" min={1} className="input" defaultValue={v?.max_day_km ?? dayKm} /></label>
+            )}
             <div className="flex items-center justify-between">
               {v ? (
                 <label className="flex items-center gap-2 text-sm">

@@ -3,7 +3,7 @@ import FuelLeg from "@/components/FuelLeg";
 import { limitState } from "@/lib/limits";
 import type { Balance } from "@/components/BalanceDays";
 import type { LaterEnd } from "@/components/ChangeEnd";
-import { loadTrip, maxDayKm, options, vehicles } from "@/lib/trips";
+import { dayLimits, loadTrip, options, vehicles } from "@/lib/trips";
 import { daysBetween, iso, restDays, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
@@ -16,7 +16,8 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
   const t = await loadTrip(+id);
   if (!t) notFound();
   const vs = await vehicles();
-  const dayKm = await maxDayKm();
+  const limitOf = await dayLimits();
+  const lim = (l: { vehicle_id: number | null }) => limitOf(l).km;
   const start = iso(t.trip.start_date);
   const accs = await options("accommodation");
   const spare = (day: string, place: string) => {
@@ -38,8 +39,8 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
   const attention = legs.flatMap((l): { l: (typeof legs)[number]; kind: "unplanned" | "long" | "short" }[] => {
     if (l.mode === "car") return [];
     if (!l.fuel) return [{ l, kind: "unplanned" }];
-    if (["over", "far"].includes(limitState(l, dayKm))) return [{ l, kind: "long" }];
-    if (l.fuel.route_km < dayKm / 2) return [{ l, kind: "short" }];
+    if (["over", "far"].includes(limitState(l, lim(l)))) return [{ l, kind: "long" }];
+    if (l.fuel.route_km < lim(l) / 2) return [{ l, kind: "short" }];
     return [];
   });
   // A short day (under half the limit) ending at an added overnight stop, followed by a long day: suggest moving the stop.
@@ -48,7 +49,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
     const b = legs[i + 1];
     if (!b || !a.fuel || !b.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return;
     const stay = t.stays.find((s) => s.added && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
-    if (!stay || a.fuel.route_km >= dayKm / 2 || b.fuel.route_km < dayKm * 0.75) return;
+    if (!stay || a.fuel.route_km >= lim(a) / 2 || b.fuel.route_km < lim(b) * 0.75) return;
     balances.set(a.id, { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm: a.fuel.route_km, bKm: b.fuel.route_km, stop: a.to_place.name.split(",")[0] });
   });
   return (
@@ -61,13 +62,13 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
               <li key={l.id}>
                 <a href={`#leg-${l.id}`} className="font-medium underline">{tripDay(start, l.day)}</a>
                 {" · "}
-                {kind === "long" && <span className="font-bold text-alert">Long day: {l.fuel!.route_km} km, {l.fuel!.route_km - dayKm} km over</span>}
+                {kind === "long" && <span className="font-bold text-alert">Long day: {l.fuel!.route_km} km, {l.fuel!.route_km - lim(l)} km over your {lim(l)} km limit</span>}
                 {kind === "short" && <span className="font-medium text-sun">Short day: {l.fuel!.route_km} km{balances.has(l.id) ? " (see the suggestion)" : ""}</span>}
                 {kind === "unplanned" && <span className="muted">Unplanned day: no fuel plan yet</span>}
               </li>
             ))}
           </ul>
-          <p className="muted mt-2 text-xs">Daily limit {dayKm} km. A short day is under half of that.</p>
+          <p className="muted mt-2 text-xs">Each day uses its bike&apos;s daily limit. A short day is under half of it.</p>
         </div>
       )}
       <p className="muted">
@@ -77,7 +78,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
       {legs.map((l, i) => (
         <Fragment key={l.id}>
         <FuelLeg firstDay={i === 0} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)
-          .map((s) => ({ id: s.id, name: s.place.name.split(",")[0], nights: daysBetween(s.check_in, s.check_out) }))} startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
+          .map((s) => ({ id: s.id, name: s.place.name.split(",")[0], nights: daysBetween(s.check_in, s.check_out) }))} startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={lim(l)} limitBike={limitOf(l).bike} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
           vehicles={vs.filter((v) => v.active && v.kind === (l.mode === "car" ? "car" : "motorcycle"))} />
         {restDays(l.day, legs[i + 1]?.day).map((d) => (
           <section key={d} className="card">

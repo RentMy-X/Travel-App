@@ -11,7 +11,7 @@ import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays, daysBetween } from "@/lib/dates";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
-import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, maxDayKm, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -221,7 +221,8 @@ export async function setLegVia(legId: number, via: Place[]) {
 
 /** Accept (or stop accepting) a day that is a little over the daily limit. */
 export async function acceptOverLimit(legId: number, accept: boolean) {
-  const dayKm = await maxDayKm();
+  const [lg] = await sql<{ vehicle_id: number | null }[]>`select vehicle_id from travel.legs where id = ${legId}`;
+  const dayKm = (await dayLimits())(lg ?? { vehicle_id: null }).km;
   const [row] = accept
     ? await sql<{ trip_id: number }[]>`update travel.legs set over_ok_km = (fuel->>'route_km')::int
         where id = ${legId} and (fuel->>'route_km')::int <= ${dayKm + ACCEPT_OVER_KM} returning trip_id`
@@ -603,9 +604,12 @@ export async function saveVehicle(form: FormData) {
   const refuel = num(form.get("refuel_km"), 300);
   const max = Math.max(num(form.get("max_km"), refuel), refuel);
   const active = form.get("active") !== "off";
-  if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active} where id=${id}`;
-  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km) values (${name}, ${kind}, ${refuel}, ${max})`;
+  const dayRaw = num(form.get("max_day_km"), 0);
+  const dayKm = kind === "motorcycle" && dayRaw > 0 ? Math.round(dayRaw) : null;
+  if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm} where id=${id}`;
+  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm})`;
   revalidatePath("/settings");
+  revalidatePath("/trips", "layout");
 }
 
 export async function saveRule(form: FormData) {

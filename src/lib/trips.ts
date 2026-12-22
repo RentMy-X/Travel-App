@@ -72,7 +72,21 @@ export async function laundryDays(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : 7;
 }
 
-/** Most km the rider wants to do in one day (motorcycle trips). */
+/**
+ * Daily limit for each day of a trip: the bike's own limit, else the general one.
+ * Returns a function from a day (leg) to its limit, plus the bike's name and id when the limit is the bike's.
+ */
+export async function dayLimits(): Promise<(leg: { vehicle_id: number | null }) => { km: number; bike: { id: number; name: string } | null }> {
+  const general = await maxDayKm();
+  const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
+    select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
+  return (leg) => {
+    const b = bikes.find((x) => x.id === leg.vehicle_id && x.max_day_km);
+    return b ? { km: b.max_day_km!, bike: { id: b.id, name: b.name } } : { km: general, bike: null };
+  };
+}
+
+/** General daily limit, for days without a motorcycle that has its own. */
 export async function maxDayKm(): Promise<number> {
   const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'max_day_km'`;
   const n = Number(r?.value);

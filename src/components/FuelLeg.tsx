@@ -18,8 +18,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays }: {
-  earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays }: {
+  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -102,9 +102,9 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
           )}
           {["over", "far"].includes(limitState(leg, dayKm)) && (
             <div className="space-y-2 rounded-lg border border-alert p-3 text-alert">
-              <p className="font-bold">This day is {f.route_km} km, over your limit of {dayKm} km per day by {f.route_km - dayKm} km.</p>
+              <p className="font-bold">This day is {f.route_km} km, over {limitBike ? `the ${limitBike.name}’s` : "your"} limit of {dayKm} km per day by {f.route_km - dayKm} km.</p>
               <div className="flex flex-wrap gap-2">
-                <Link href="/settings#day-limit" className="btn-ghost btn-small">Change the limit</Link>
+                <Link href={limitBike ? `/settings#vehicle-${limitBike.id}` : "/settings#day-limit"} className="btn-ghost btn-small">{limitBike ? `Change the ${limitBike.name} daily limit` : "Change the limit"}</Link>
                 <button type="button" className="btn-ghost btn-small" onClick={() => setOvernight(!overnight)}>
                   {overnight ? "Close" : "Add an overnight stop"}
                 </button>
