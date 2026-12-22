@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Busy } from "./Spinner";
 import type { StationChoice } from "@/lib/fuel";
+import { ON_ROUTE_M } from "@/lib/limits";
 
 /** Under a fuel stop: "Skip this stop" and "Choose another within reach". Later stops that day are worked out again. */
 export default function FuelStopActions({ legId, index, stop, fromKm }: {
@@ -53,7 +54,7 @@ export default function FuelStopActions({ legId, index, stop, fromKm }: {
             <button key={`${s.lat},${s.lon}`} type="button" className="block w-full rounded-lg bg-paper p-2 text-left text-xs"
               onClick={() => send("choose", { lat: s.lat, lon: s.lon }, "Using this station and planning the rest of the day…")}>
               <b>{s.brand || "Fuel station"}</b> · {s.town}
-              <span className="muted block">{s.gap_km} km from the last fill-up · {s.offset_m <= 300 ? "on the route" : `off the route, about ${Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour`}{s.cluster > 1 ? ` · ${s.cluster} stations here` : ""}</span>
+              <span className="muted block">{s.gap_km} km from the last fill-up · {s.offset_m <= ON_ROUTE_M ? "on the route" : `off the route, about ${Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour`}{s.cluster > 1 ? ` · ${s.cluster} stations here` : ""}</span>
             </button>
           ))}
           <button type="button" className="btn-ghost btn-small" onClick={() => setMode("idle")}>Cancel</button>

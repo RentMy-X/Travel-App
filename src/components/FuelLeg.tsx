@@ -17,7 +17,7 @@ import MakeRest from "./MakeRest";
 import { acceptOverLimit, setLegVehicle, setLegVia } from "@/app/actions";
 import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
-import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
+import { ACCEPT_OVER_KM, ON_ROUTE_M, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
 import type { Leg, Place, Vehicle } from "@/lib/types";
 
@@ -147,7 +147,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
                   <span className="flex-1">
                     <span className="font-medium">{s.km} km</span> · ⛽ {s.name.split(" · ").pop()}
                     <span className="muted block">{s.gap_km} km since last fill-up{s.pinned ? " · your choice" : ""}</span>
-                    {s.off_route && <span className="block font-medium text-sun">Off route: about {Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour (nothing on the route in range)</span>}
+                    {s.off_route && s.offset_m > ON_ROUTE_M && <span className="block font-medium text-sun">Off route: about {Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour (nothing on the route in range)</span>}
                     {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
                     <FuelStopActions legId={leg.id} index={i} stop={s} fromKm={i ? f.stops[i - 1].km : 0} />
                   </span>

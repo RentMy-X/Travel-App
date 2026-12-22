@@ -76,7 +76,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
           <DistanceLine parts={distanceParts(legs.map((l) => ({ day: l.day, mode: l.mode, km: l.fuel?.route_km })), stays, iso(trip.start_date), iso(trip.end_date))} className="block text-sm" />
           <p className="muted">
-            {DIRECTION_LABEL[trip.direction]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
+            {DIRECTION_LABEL[trip.direction]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""} in total.
           </p>
           {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
           {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}

@@ -179,7 +179,7 @@ function stopScore(s: Station, pos: number, refuelKm: number): number {
   const along = (s.km - pos) / refuelKm; // 1 = exactly at the planned refuel distance
   const truck = /truck|diesel depot|depot/i.test(s.brand ?? "");
   // Being beside the road matters most: every 100 m off the route costs as much as a missing brand would after 600 m.
-  return Math.min(s.cluster ?? 1, 4) * 8 + (s.brand ? 12 : 0) - s.offset_m / 50 - (s.offset_m > 600 ? 15 : 0) - (truck ? 20 : 0)
+  return Math.min(s.cluster ?? 1, 4) * 8 + (s.brand ? 12 : 0) - s.offset_m / 50 - (s.offset_m > ON_ROUTE_M ? 15 : 0) - (truck ? 20 : 0)
     + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0);
 }
 
@@ -191,8 +191,8 @@ function isClosed(t: Record<string, unknown>): boolean {
   return /\b(temporarily )?closed\b|\bdisused\b|\bderelict\b/i.test(`${str("name")} ${str("description")} ${str("note")} ${str("operational_status")}`);
 }
 
-/** On the route: within this many metres of the road. Further out is a detour, used only when nothing on the road is in range. */
-export const ON_ROUTE_M = 300;
+export { ON_ROUTE_M } from "./limits";
+import { ON_ROUTE_M } from "./limits";
 
 export type FuelOpts = {
   skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
