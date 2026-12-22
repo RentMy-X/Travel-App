@@ -130,7 +130,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             return st ? daysBetween(st.check_in, st.check_out) : 0;
           };
           return (
-            <AddDays tripId={trip.id} accommodations={accs}
+            <AddDays tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} today={today()} accommodations={accs}
               stops={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: short(l.to_place.name), nights: nightsAt(l) }))}
               departures={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: `${short(l.from_place.name)} → ${short(l.to_place.name)}`, nights: 0 }))}
               endPlace={legs.length ? short(legs[legs.length - 1].to_place.name) : ""}

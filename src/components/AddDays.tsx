@@ -6,6 +6,7 @@ import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
+import { addDays, fmtRange } from "@/lib/dates";
 
 export type DayStop = { legId: number; label: string; place: string; nights: number };
 
@@ -30,8 +31,9 @@ function Count({ label, value, min, onChange }: { label: string; value: number; 
 }
 
 /** "Add days" on the Overview: four ways to make a trip longer. Later days move back where needed. */
-export default function AddDays({ tripId, stops, departures, endPlace, firstStop, accommodations }: {
+export default function AddDays({ tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, firstStop, accommodations }: {
   tripId: number;
+  start: string; end: string; today: string;
   stops: DayStop[]; // every arrival, for extra nights
   departures: DayStop[]; // every ride, to add a stop on it
   endPlace: string;
@@ -50,12 +52,15 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
 
   const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setAcc(null); setError(null); };
   const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : true;
-  const save = () =>
+  // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
+  const grows = kind === "nights" || kind === "stop";
+  const canEarlier = tripStart > today && addDays(tripStart, -n) >= today;
+  const save = (grow: "later" | "earlier" = "later") =>
     start(async () => {
       setError(null);
       const input: AddDaysInput =
-        kind === "nights" ? { kind, legId: legId!, nights: n }
-        : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc }
+        kind === "nights" ? { kind, legId: legId!, nights: n, grow }
+        : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc, grow }
         : kind === "extend" ? { kind, place, nightsBefore: n, nightsAfter: after, accommodation: acc }
         : { kind, nights: n };
       try {
@@ -96,7 +101,6 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
             ))}
           </div>
           <Count label="Extra nights" value={n} min={1} onChange={setN} />
-          <p className="muted text-xs">Every later day moves back by {n} day{n > 1 ? "s" : ""}.</p>
         </>
       )}
 
@@ -111,7 +115,7 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
           <PlacePicker label="New stop" value={place} onChange={setPlace} />
           <Count label="Nights there" value={n} min={1} onChange={setN} />
           {accChips}
-          <p className="muted text-xs">You ride to the new stop that day and carry on after {n} night{n > 1 ? "s" : ""}. Every later day moves back by {n} day{n > 1 ? "s" : ""}.</p>
+          <p className="muted text-xs">You ride to the new stop and carry on after {n} night{n > 1 ? "s" : ""}.</p>
         </>
       )}
 
@@ -135,10 +139,31 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
         </>
       )}
 
-      <div className="flex gap-2">
-        <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={save}>{pending ? <Busy>Saving…</Busy> : "Add days"}</button>
-        <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
-      </div>
+      {grows ? (
+        pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
+          <div className="space-y-2">
+            <p className="label">How should the trip grow?</p>
+            <button type="button" className="btn w-full" disabled={!ready} onClick={() => save("later")}>
+              End later: {fmtRange(tripStart, addDays(tripEnd, n))}
+            </button>
+            {canEarlier && (
+              <button type="button" className="btn w-full" disabled={!ready} onClick={() => save("earlier")}>
+                Start earlier: {fmtRange(addDays(tripStart, -n), tripEnd)}
+              </button>
+            )}
+            <p className="muted text-xs">
+              End later: the days after the stop move back {n} day{n > 1 ? "s" : ""}.
+              {canEarlier ? ` Start earlier: the days up to the stop move ${n} day${n > 1 ? "s" : ""} earlier, the end date stays.` : ""}
+            </p>
+            <button type="button" className="btn-ghost w-full" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
+          </div>
+        )
+      ) : (
+        <div className="flex gap-2">
+          <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : "Add days"}</button>
+          <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
+        </div>
+      )}
       {error && <p className="text-alert">{error}</p>}
       <p className="muted text-xs">New or changed days are planned on the Route planning tab by themselves.</p>
     </div>
