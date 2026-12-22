@@ -641,6 +641,13 @@ export async function saveLaundryDays(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
+export async function saveAllModes(form: FormData) {
+  const on = form.get("all_modes") === "on" ? "on" : "off";
+  await sql`insert into travel.settings (key, value) values ('all_modes', ${on})
+    on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/", "layout");
+}
+
 export async function saveMaxDayKm(form: FormData) {
   const n = Math.round(num(form.get("max_day_km"), 400));
   if (n < 1) return;

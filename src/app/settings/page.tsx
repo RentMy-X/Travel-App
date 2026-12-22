@@ -1,7 +1,7 @@
 import ActionButton from "@/components/ActionButton";
 import SaveButton from "@/components/SaveButton";
-import { deleteOption, saveMaxDayKm, saveVehicle } from "@/app/actions";
-import { maxDayKm, options, vehicles } from "@/lib/trips";
+import { deleteOption, saveAllModes, saveMaxDayKm, saveVehicle } from "@/app/actions";
+import { allModesOn, maxDayKm, options, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
   const vs = await vehicles();
@@ -9,6 +9,7 @@ export default async function Settings() {
   const acts = await options("activity");
   const accs = await options("accommodation");
   const dayKm = await maxDayKm();
+  const allModes = await allModesOn();
   return (
     <>
       <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
@@ -68,6 +69,15 @@ export default async function Settings() {
           </div>
         </section>
       ))}
+      <form action={saveAllModes} className="card space-y-2">
+        <h2 className="h2">Air and car trips</h2>
+        <p className="muted">Switched off for now, so the app shows only motorcycle trips (with or without a support vehicle). Switching this on brings back Air, Vehicle / car and Mixed in the new-trip wizard, and shows your existing air and car-only trips again. Nothing is deleted.</p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="all_modes" value="on" defaultChecked={allModes} className="h-5 w-5" />
+          <span>Show air and car-only trips</span>
+        </label>
+        <SaveButton label="Save" />
+      </form>
     </>
   );
 }

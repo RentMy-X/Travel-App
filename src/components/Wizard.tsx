@@ -21,12 +21,12 @@ const LEG_MODES: Mode[] = ["car", "motorcycle", "moto_support", "air"];
 type Step = "kind" | "direction" | "mode" | "places" | "dates" | "legs" | "stay" | "activities" | "confirm";
 
 export default function Wizard(props: {
-  kinds: string[]; activities: string[]; accommodation: string[]; vehicles: Vehicle[]; recent: Place[]; home: Place | null;
+  kinds: string[]; activities: string[]; accommodation: string[]; vehicles: Vehicle[]; recent: Place[]; home: Place | null; allModes: boolean;
 }) {
   const cars = props.vehicles.filter((v) => v.kind === "car");
   const bikes = props.vehicles.filter((v) => v.kind === "motorcycle");
   const [d, setD] = useState<Draft>({
-    kind: "", direction: "return", mode: "car", carId: cars[0]?.id ?? null, bikeId: bikes[0]?.id ?? null,
+    kind: "", direction: "return", mode: props.allModes ? "car" : "motorcycle", carId: cars[0]?.id ?? null, bikeId: bikes[0]?.id ?? null,
     start: props.home, destination: null, via: [], stops: [{ place: null, nights: 1 }],
     startDate: addDays(today(), 7), endDate: addDays(today(), 9), legModes: [], legVehicles: [],
     accommodation: [], activities: [], name: "",
@@ -111,7 +111,7 @@ export default function Wizard(props: {
       {step === "mode" && (
         <section className="space-y-3">
           <h2 className="h1">How are you travelling?</h2>
-          {(Object.keys(MODE_LABEL) as TripMode[]).map((k) => (
+          {(Object.keys(MODE_LABEL) as TripMode[]).filter((k) => props.allModes || k === "motorcycle" || k === "moto_support").map((k) => (
             <button key={k} type="button" className={`choice ${d.mode === k ? "choice-on" : ""}`} onClick={() => set({ mode: k })}>
               <span className="w-12 text-2xl">{MODE_ICON[k]}</span>
               <span className="text-lg font-medium">{MODE_LABEL[k]}</span>

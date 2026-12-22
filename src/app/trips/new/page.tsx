@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import Wizard from "@/components/Wizard";
 import { sql } from "@/lib/db";
-import { options, vehicles } from "@/lib/trips";
+import { allModesOn, options, vehicles } from "@/lib/trips";
 import type { Place } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export default async function NewTrip() {
   const activities = await options("activity");
   const accommodation = await options("accommodation");
   const vs = await vehicles();
+  const allModes = await allModesOn();
   const recentRows = await sql<{ p: Place }[]>`
       select p from (
         select distinct on (p->>'name') p, max_id from (
@@ -30,6 +31,7 @@ export default async function NewTrip() {
         vehicles={vs.filter((v) => v.active)}
         recent={recentRows.map((r) => r.p)}
         home={home?.p ?? null}
+        allModes={allModes}
       />
     </>
   );

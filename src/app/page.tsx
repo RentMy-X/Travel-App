@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import { sql } from "@/lib/db";
+import { allModesOn } from "@/lib/trips";
 import { fmtRange, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Trip } from "@/lib/types";
 
@@ -9,10 +10,14 @@ export const dynamic = "force-dynamic";
 const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcycle: "🏍️", moto_support: "🏍️🚙", mixed: "🔀" };
 
 export default async function Home() {
+  const all = await allModesOn();
   const trips = (await sql<(Trip & { packed: number; total: number })[]>`
     select t.*, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
            (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total
-    from travel.trips t order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
+    from travel.trips t
+    where ${all} or t.mode in ('motorcycle', 'moto_support')
+       or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
+    order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const t = today();
   const upcoming = trips.filter((x) => x.end_date >= t).reverse();
   const toReview = trips.filter((x) => x.end_date < t && x.status !== "reviewed");

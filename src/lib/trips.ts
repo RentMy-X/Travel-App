@@ -87,6 +87,12 @@ export async function dayLimits(): Promise<(leg: { vehicle_id: number | null }) 
 }
 
 /** General daily limit, for days without a motorcycle that has its own. */
+/** Air, car-only and mixed trips are switched off for now (Jesse, Dec 2026). One setting brings them back. */
+export async function allModesOn(): Promise<boolean> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'all_modes'`;
+  return r?.value === "on";
+}
+
 export async function maxDayKm(): Promise<number> {
   const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'max_day_km'`;
   const n = Number(r?.value);
