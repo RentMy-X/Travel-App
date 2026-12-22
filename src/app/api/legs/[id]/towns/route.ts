@@ -1,0 +1,47 @@
+import { sql } from "@/lib/db";
+import { dayLimits, loadTrip } from "@/lib/trips";
+import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
+import { haversineKm } from "@/lib/geo";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/**
+ * Towns along this day's route and the next day's, within the bike's daily reach from where the day starts,
+ * with the distance to each: for picking a new end for the day without knowing the route.
+ */
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${id}`;
+  if (!row) return Response.json({ error: "That day no longer exists." }, { status: 404 });
+  const t = await loadTrip(Number(row.trip_id));
+  const legs = t!.legs.filter((l) => l.mode !== "air");
+  const i = legs.findIndex((l) => String(l.id) === String(id));
+  if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
+  const limit = (await dayLimits())(legs[i]).km;
+  try {
+    // This day's road, then the next days' until the bike's reach is covered.
+    const parts: { line: [number, number][]; route_km: number }[] = [];
+    let km = 0;
+    for (let j = i; j < legs.length && km < limit; j++) {
+      const l = legs[j];
+      const p = l.fuel?.line?.length ? { line: l.fuel.line, route_km: l.fuel.route_km } : await routeLine([l.from_place, ...l.via, l.to_place]);
+      parts.push(p);
+      km += p.route_km;
+    }
+    const line = parts.flatMap((p, j) => (j ? p.line.slice(1) : p.line));
+    let lineKm = 0;
+    for (let k = 1; k < line.length; k++) lineKm += haversineKm(line[k - 1], line[k]);
+    const scale = km / (lineKm || 1); // road km per straight-line km
+    const reach = Math.min(limit, km) / scale;
+    const seen = new Map<string, TownOption>();
+    for (const f of [0.55, 0.7, 0.85, 0.97]) {
+      for (const town of await townsNear(line, reach * f)) {
+        if (town.km * scale <= limit + 5 && !seen.has(town.name)) seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
+      }
+    }
+    return Response.json({ limit, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
+  } catch (e) {
+    return Response.json({ error: `Towns along the route could not be looked up (${(e as Error).message}).` }, { status: 502 });
+  }
+}

@@ -2,7 +2,7 @@
 
 import { Busy } from "./Spinner";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { changeDayEnd } from "@/app/actions";
@@ -18,6 +18,16 @@ export default function ChangeEnd({ legId, later, onDone }: { legId: number; lat
   const short = (n: string) => n.split(",")[0];
   const hit = place ? later.find((l) => l.place.name === place.name) : undefined;
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;
+  const [towns, setTowns] = useState<{ name: string; lat: number; lon: number; km: number; fuel: boolean }[] | null>(null);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [townError, setTownError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setTownError(j.error); else { setTowns(j.towns); setLimit(j.limit); } })
+      .catch(() => live && setTownError("Towns along the route could not be looked up right now."));
+    return () => { live = false; };
+  }, [legId]);
 
   const save = (how: "extra" | "earlier" | null) =>
     start(async () => {
@@ -41,6 +51,23 @@ export default function ChangeEnd({ legId, later, onDone }: { legId: number; lat
               <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)} · {l.label}</button>
             ))}
           </div>
+        </div>
+      )}
+      {!place && (
+        <div className="space-y-1">
+          <p className="label">Towns on your route{limit ? ` within ${limit} km` : ""}</p>
+          {!towns && !townError && <p className="muted text-sm"><Busy>Finding towns along the route…</Busy></p>}
+          {townError && <p className="muted text-sm">{townError} You can still search for a place below.</p>}
+          {towns && towns.length === 0 && <p className="muted text-sm">No towns found within reach. Search for a place below.</p>}
+          {towns && towns.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {towns.map((t) => (
+                <button key={t.name} type="button" className="chip" onClick={() => setPlace({ name: t.name, lat: t.lat, lon: t.lon } as Place)}>
+                  {t.name} · {t.km} km{t.fuel ? " ⛽" : ""}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <PlacePicker label="End this day at" value={place} onChange={setPlace} />
