@@ -20,19 +20,22 @@ const LEG_MODES: Mode[] = ["car", "motorcycle", "moto_support", "air"];
 
 type Step = "kind" | "direction" | "mode" | "places" | "dates" | "legs" | "stay" | "activities" | "confirm";
 
+// The trip purpose question is switched off for now: every trip is Leisure (Jesse, Dec 22). Set to true to ask again.
+const ASK_PURPOSE = false;
+
 export default function Wizard(props: {
   kinds: string[]; activities: string[]; accommodation: string[]; vehicles: Vehicle[]; recent: Place[]; home: Place | null; allModes: boolean;
 }) {
   const cars = props.vehicles.filter((v) => v.kind === "car");
   const bikes = props.vehicles.filter((v) => v.kind === "motorcycle");
   const [d, setD] = useState<Draft>({
-    kind: "", direction: "return", mode: props.allModes ? "car" : "motorcycle", carId: cars[0]?.id ?? null, bikeId: bikes[0]?.id ?? null,
+    kind: ASK_PURPOSE ? "" : "Leisure", direction: "return", mode: props.allModes ? "car" : "motorcycle", carId: cars[0]?.id ?? null, bikeId: bikes[0]?.id ?? null,
     start: props.home, destination: null, via: [], stops: [{ place: null, nights: 1 }],
     startDate: addDays(today(), 7), endDate: addDays(today(), 9), legModes: [], legVehicles: [],
     accommodation: [], activities: [], name: "",
   });
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
-  const [step, setStep] = useState<Step>("kind");
+  const [step, setStep] = useState<Step>(ASK_PURPOSE ? "kind" : "direction");
   const [otherKind, setOtherKind] = useState("");
   const [otherActivity, setOtherActivity] = useState("");
   const [activityList, setActivityList] = useState(props.activities);
@@ -43,7 +46,7 @@ export default function Wizard(props: {
   const usesVehicle = (m: TripMode) => m === "car" || m === "moto_support" || m === "mixed";
   const usesBike = (m: TripMode) => m === "motorcycle" || m === "moto_support";
 
-  const steps: Step[] = ["kind", "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
+  const steps: Step[] = [...(ASK_PURPOSE ? ["kind" as Step] : []), "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
     ...(it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
   const idx = steps.indexOf(step);
   const go = (s: Step) => { setError(null); setStep(s); window.scrollTo(0, 0); };
@@ -55,7 +58,7 @@ export default function Wizard(props: {
 
   const suggestName = () => {
     const where = d.direction === "circular" ? d.stops.map((s) => s.place?.name.split(",")[0]).filter(Boolean).join(" – ") : d.destination?.name.split(",")[0];
-    return `${where ?? "Trip"} (${d.kind})`;
+    return ASK_PURPOSE ? `${where ?? "Trip"} (${d.kind})` : where ?? "Trip";
   };
 
   const submit = () =>
@@ -287,7 +290,7 @@ export default function Wizard(props: {
             <input className="input" placeholder={suggestName()} value={d.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
           <div className="card space-y-1 text-sm">
-            <p><b>{d.kind}</b> · {DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
+            <p>{ASK_PURPOSE && <><b>{d.kind}</b> · </>}{DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
             {d.activities.length > 0 && <p>Activities: {d.activities.join(", ")}</p>}
           </div>
           <Summary it={it} accommodation={d.accommodation} />

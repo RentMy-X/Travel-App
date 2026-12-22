@@ -42,7 +42,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
       <section className="card space-y-1">
         <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
         <p className="muted">
-          {trip.kind} · {DIRECTION_LABEL[trip.direction]} · {MODE_LABEL[trip.mode]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
+          {DIRECTION_LABEL[trip.direction]} · {MODE_LABEL[trip.mode]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
         </p>
         {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
         {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}

@@ -41,7 +41,7 @@ export default async function Home() {
         <span className="min-w-0 flex-1">
           <span className="block break-words font-medium">{x.name}</span>
           {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
-          <span className="muted block">{fmtRange(x.start_date, x.end_date)} · {x.kind}</span>
+          <span className="muted block">{fmtRange(x.start_date, x.end_date)}</span>
         </span>
         {badge}
       </Link>
