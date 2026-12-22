@@ -59,7 +59,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <span className="label">{leg.mode === "moto_support" ? "Bike (sets the range)" : "Vehicle"}</span>
           <select className="input" value={leg.vehicle_id ?? ""} onChange={(e) => start(() => setLegVehicle(leg.id, +e.target.value))}>
             <option value="" disabled>Choose…</option>
-            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name} (~{v.refuel_km} / max {v.max_km} km)</option>)}
+            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </label>
         <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
