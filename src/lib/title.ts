@@ -14,9 +14,7 @@ export function routeTitle(direction: string, legs: L[]): string {
   return `${short(from)} - ${short(far)} - ${short(from)}`;
 }
 
-/** Bold title and the route line under it. With no typed name the route is the title and there's no route line. */
+/** Bold title (the name the rider typed, else "Unnamed trip") and the route line under it, so every card looks the same. */
 export function tripTitles(name: string | null, direction: string, legs: L[]): { title: string; route: string } {
-  const route = routeTitle(direction, legs);
-  const typed = (name ?? "").trim();
-  return typed ? { title: typed, route: route && route !== typed ? route : "" } : { title: route || "Trip", route: "" };
+  return { title: (name ?? "").trim() || "Unnamed trip", route: routeTitle(direction, legs) };
 }

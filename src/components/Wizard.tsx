@@ -56,17 +56,7 @@ export default function Wizard(props: {
   const placesOk = d.start && (d.direction === "circular" ? d.stops.some((s) => s.place) && d.stops.every((s) => s.place) : !!d.destination);
   const datesOk = !!it;
 
-  // "Start - End" one way, else "Start - furthest point - Start" (Jesse, Dec 22).
-  const suggestName = () => {
-    const short = (p: Place | null | undefined) => (p?.name.split(",")[0] ?? "").replace(/ (Local|Metropolitan|District) Municipality$/, "");
-    const from = d.start;
-    const places = d.direction === "circular" ? d.stops.map((s) => s.place).filter((p): p is Place => !!p) : d.destination ? [d.destination] : [];
-    if (!from || !places.length) return "Trip";
-    if (d.direction === "oneway") return `${short(from)} - ${short(places[places.length - 1])}`;
-    const dist = (p: Place) => (p.lat - from.lat) ** 2 + ((p.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180)) ** 2;
-    const far = places.reduce((a, b) => (dist(b) > dist(a) ? b : a));
-    return `${short(from)} - ${short(far)} - ${short(from)}`;
-  };
+
 
   const submit = () =>
     start(async () => {
@@ -294,7 +284,7 @@ export default function Wizard(props: {
           <h2 className="h1">Check and create</h2>
           <label className="block">
             <span className="label">Trip name</span>
-            <input className="input" placeholder={`Optional. Left empty: ${suggestName()}`} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+            <input className="input" placeholder="Optional. Left empty: Unnamed trip" value={d.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
           <div className="card space-y-1 text-sm">
             <p>{ASK_PURPOSE && <><b>{d.kind}</b> · </>}{DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
