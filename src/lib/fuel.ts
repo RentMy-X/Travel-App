@@ -4,7 +4,7 @@ import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
 import { FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
-type Station = { name: string; lat: number; lon: number; km: number; offset_m: number };
+type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
 
 /** Route: Geoapify motorcycle routing when there's a key, else (or if it fails) the public OSRM server. [lat, lon] points. */
 async function route(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
@@ -111,7 +111,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
 async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
-  let els: { lat: number; lon: number; city?: string }[] | null = null;
+  let els: { lat: number; lon: number; city?: string; brand?: string }[] | null = null;
   if (geoapifyKey()) {
     try {
       els = [];
@@ -122,7 +122,7 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
         const lons = chunk.map((c) => c.pt[1]);
         const found = await gPlacesInBox(FUEL, [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad]);
         // No town from the station's own address: Geoapify's "city" is often the municipality. nameStops finds the nearest real town.
-        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon })));
+        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon, brand: (p.datasource?.raw?.brand as string | undefined) || p.name })));
       }
     } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
   }
@@ -130,7 +130,7 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
   return nearRoute(els, samples, radiusM);
 }
 
-async function overpassStations(samples: { pt: [number, number]; km: number }[], pad: number): Promise<{ lat: number; lon: number; city?: string }[]> {
+async function overpassStations(samples: { pt: [number, number]; km: number }[], pad: number): Promise<{ lat: number; lon: number; city?: string; brand?: string }[]> {
   const boxes: string[] = [];
   for (let i = 0; i < samples.length; i += 25) {
     const chunk = samples.slice(i, i + 26);
@@ -143,13 +143,13 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
   return els.flatMap((el) => {
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
-    return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"] }];
+    return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"], brand: el.tags?.brand || el.tags?.name }];
   });
 }
 
-function nearRoute(els: { lat: number; lon: number; city?: string }[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
+function nearRoute(els: { lat: number; lon: number; city?: string; brand?: string }[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
   const out: Station[] = [];
-  for (const { lat, lon, city } of els) {
+  for (const { lat, lon, city, brand } of els) {
     let best = { km: 0, d: Infinity };
     for (const s of samples) {
       const d = haversineKm([lat, lon], s.pt);
@@ -157,14 +157,24 @@ function nearRoute(els: { lat: number; lon: number; city?: string }[], samples: 
     }
     if (best.d * 1000 > radiusM) continue;
     // Only the town is shown (filled in later for the chosen stops); the Map button finds the exact spot.
-    out.push({ name: city ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
+    out.push({ name: city ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000), brand });
   }
   return out.sort((a, b) => a.km - b.km);
 }
 
 /**
- * Plan fuel stops: from each fill-up, take the furthest station at or before the planned refuel distance.
- * If there is none, take the first one after it, but never beyond the vehicle's maximum range.
+ * How good a fuel stop a station is (Jesse, Dec 22: the app picked lonely stations and passed the big ones).
+ * Several stations together mean a town or a highway service area; a known brand and being right on the road help.
+ */
+function stopScore(s: Station, pos: number, refuelKm: number): number {
+  const along = (s.km - pos) / refuelKm; // 1 = exactly at the planned refuel distance
+  return Math.min(s.cluster ?? 1, 4) * 10 + (s.brand ? 12 : 0) - s.offset_m / 100 + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0);
+}
+
+/**
+ * Plan fuel stops: from each fill-up, take the best station between 60% of the planned refuel distance and the
+ * vehicle's maximum range (never beyond it): busy places, known brands and stations on the road win; later is better.
+ * If there is none in that stretch, take any station within range.
  */
 export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelPlan> {
   const r = await route(places);
@@ -173,13 +183,16 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
   // Merge stations at the same spot (both sides of the road, or a node and a way).
   const uniq: Station[] = [];
   for (const s of stations) if (!uniq.some((u) => Math.abs(u.km - s.km) < 0.3 && haversineKm([u.lat, u.lon], [s.lat, s.lon]) < 0.4)) uniq.push(s);
+  for (const s of uniq) s.cluster = uniq.filter((u) => haversineKm([u.lat, u.lon], [s.lat, s.lon]) <= 2).length;
 
   const stops: FuelStop[] = [];
   const warnings: string[] = [];
   let pos = 0;
   while (r.km - pos > vehicle.max_km) {
     const reachable = uniq.filter((s) => s.km > pos + 5 && s.km <= pos + vehicle.max_km);
-    let pick: Station | undefined = [...reachable].reverse().find((s) => s.km <= pos + vehicle.refuel_km) ?? reachable[0];
+    const good = reachable.filter((s) => s.km >= pos + vehicle.refuel_km * 0.6);
+    const pool = good.length ? good : reachable;
+    let pick: Station | undefined = pool.length ? pool.reduce((a, b) => (stopScore(b, pos, vehicle.refuel_km) > stopScore(a, pos, vehicle.refuel_km) ? b : a)) : undefined;
     let warn: string | undefined;
     if (!pick) {
       pick = uniq.find((s) => s.km > pos + vehicle.max_km);
