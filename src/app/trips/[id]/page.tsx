@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ActionButton from "@/components/ActionButton";
-import { deleteTrip, refreshWeather } from "@/app/actions";
+import { deleteTrip, refreshWeather, resetTrip, deleteTripVersion } from "@/app/actions";
+import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
 import { dayLimits, daysAway } from "@/lib/trips";
 import { limitState } from "@/lib/limits";
-import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
+import { daysBetween, fmtDay, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
 import { windDue } from "@/lib/wind";
 import HeadWind from "@/components/HeadWind";
 import { Fragment } from "react";
@@ -22,7 +23,7 @@ import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
-import { mapsLink } from "@/lib/geo";
+import { haversineKm, mapsLink } from "@/lib/geo";
 
 export default async function Overview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -34,6 +35,20 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   const limitOf = await dayLimits();
   const lim = (l: { vehicle_id: number | null }) => limitOf(l).km;
   const accs = await options("accommodation");
+  // Versions (Reset): every version of this trip, oldest first.
+  const versions = await sql<{ id: number; version: number; start_date: string; end_date: string }[]>`
+    select id, version, start_date::text as start_date, end_date::text as end_date from travel.trips
+    where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version`;
+  const vNo = versions.findIndex((v) => String(v.id) === String(trip.id)) + 1;
+  // What Reset would keep: start, end and the furthest point from the start.
+  const resetPlan = (() => {
+    if (!legs.length) return null;
+    const s0 = legs[0].from_place, e0 = legs[legs.length - 1].to_place;
+    const d = (p: { lat: number; lon: number }) => haversineKm([s0.lat, s0.lon], [p.lat, p.lon]);
+    const far = legs.map((l) => l.to_place).reduce((a, b) => (d(b) > d(a) ? b : a), e0);
+    const two = d(e0) < 3 && d(far) >= 3;
+    return { route: (two ? [s0, far, e0] : [s0, e0]).map((p) => short(p.name)).join(" → "), days: two ? 2 : 1 };
+  })();
   const bikeLegs = legs.filter((l) => l.mode === "motorcycle" || l.mode === "moto_support");
   const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");
   const tripBike = bikes.find((b) => b.id === bikeLegs[0]?.vehicle_id) ?? null;
@@ -73,6 +88,14 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         ) : null}
         <div className="min-w-0 flex-1 space-y-1">
           <RenameTrip tripId={trip.id} name={trip.name ?? ""} />
+          {versions.length > 1 && (
+            <p className="text-sm">
+              <span className="font-medium">Version {vNo} of {versions.length}{vNo === versions.length ? " (newest)" : ""}</span>
+              {versions.filter((v) => String(v.id) !== String(trip.id)).map((v) => (
+                <span key={v.id}> · <Link href={`/trips/${v.id}`} className="text-sea underline">Version {versions.indexOf(v) + 1}</Link></span>
+              ))}
+            </p>
+          )}
           {titles.route && <p className="font-medium">{titles.route}</p>}
           {support && <p className="text-sm text-ink/80">With support vehicle</p>}
           <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
@@ -199,9 +222,24 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
       </section>
 
       <div className="pt-2 text-center">
-        <ActionButton action={deleteTrip.bind(null, trip.id)} confirmTitle={tripTitles(trip.name, trip.direction, legs).title} confirmSub={fmtRange(iso(trip.start_date), iso(trip.end_date))} confirmText="Delete this trip?" confirmNote="This can't be undone." className="text-sm text-alert underline">
-          Delete trip
-        </ActionButton>
+        {resetPlan && (
+          <p className="pb-3">
+            <ActionButton action={resetTrip.bind(null, trip.id)} confirmTitle="Start this trip over?"
+              confirmSub={`A new version: ${resetPlan.route}, ${resetPlan.days === 2 ? "2 days" : "1 day"} from ${fmtDay(iso(trip.start_date))}. Build it up from there with Add days.`}
+              confirmText="Reset the planning?" confirmNote="This version is kept: you can switch back to it at the top of the Overview." pendingText="Starting over…" className="btn-ghost w-full">
+              ↺ Reset: start the planning over
+            </ActionButton>
+          </p>
+        )}
+        {versions.length > 1 ? (
+          <ActionButton action={deleteTripVersion.bind(null, trip.id)} confirmTitle={`${tripTitles(trip.name, trip.direction, legs).title} (version ${vNo})`} confirmSub={fmtRange(iso(trip.start_date), iso(trip.end_date))} confirmText="Delete this version?" confirmNote={`The other ${versions.length - 1 === 1 ? "version stays" : `${versions.length - 1} versions stay`}. This can't be undone.`} className="text-sm text-alert underline">
+            Delete this version
+          </ActionButton>
+        ) : (
+          <ActionButton action={deleteTrip.bind(null, trip.id)} confirmTitle={tripTitles(trip.name, trip.direction, legs).title} confirmSub={fmtRange(iso(trip.start_date), iso(trip.end_date))} confirmText="Delete this trip?" confirmNote="This can't be undone." className="text-sm text-alert underline">
+            Delete trip
+          </ActionButton>
+        )}
       </div>
     </>
   );

@@ -27,6 +27,8 @@ export type Trip = {
   id: number; name: string; kind: string; direction: Direction; mode: TripMode;
   start_date: string; end_date: string; activities: string[]; status: "planning" | "reviewed";
   review_notes: string | null; created_at: string;
+  /** Versions (Reset): the first trip of the family, and this version's number. */
+  family_id?: number | null; version?: number;
 };
 
 export type Leg = {

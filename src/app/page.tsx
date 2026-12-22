@@ -20,14 +20,16 @@ const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcyc
 
 export default async function Home() {
   const all = await allModesOn();
-  const trips = (await sql<(Trip & { packed: number; total: number; bike_id: number | null; support: boolean })[]>`
+  const trips = (await sql<(Trip & { packed: number; total: number; bike_id: number | null; support: boolean; versions: number })[]>`
     select t.*,
            (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
            exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
-           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total
+           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total,
+           (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions
     from travel.trips t
-    where ${all} or t.mode in ('motorcycle', 'moto_support')
-       or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
+    where not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
+      and (${all} or t.mode in ('motorcycle', 'moto_support')
+       or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support')))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place; day: string; mode: string; km: number | null }[]>`
     select trip_id, from_place, to_place, day::text as day, mode, (fuel->>'route_km')::int as km from travel.legs order by trip_id, seq`;
@@ -72,7 +74,7 @@ export default async function Home() {
       </Link>
       <span className="flex flex-col items-end gap-4">
         {SHOW_COPY && <CopyTrip id={x.id} name={titles.get(String(x.id))!.title} />}
-        <DeleteTrip id={x.id} name={titles.get(String(x.id))!.title} dates={fmtRange(x.start_date, x.end_date)} />
+        <DeleteTrip id={x.id} name={titles.get(String(x.id))!.title} dates={fmtRange(x.start_date, x.end_date)} versions={x.versions} />
       </span>
     </li>
   );

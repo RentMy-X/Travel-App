@@ -9,7 +9,7 @@ import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { geocode, haversineKm } from "@/lib/geo";
 import { nameStops, planFuel, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
-import { addDays, daysBetween, today } from "@/lib/dates";
+import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
@@ -121,6 +121,72 @@ export async function copyTrip(id: number): Promise<{ id?: number; error?: strin
   });
   revalidatePath("/");
   return { id: newId };
+}
+
+/**
+ * Reset (Jesse, Dec 22): start the trip's planning over as a new version, keeping this one. The new version keeps
+ * the start, the end and the furthest point from the start: two days (there, one night, back) for a trip that comes
+ * back, or one ride for a one-way trip. Same start date, bike and support vehicle; packing items carry over except
+ * clothing, which is worked out again for the new days. My Trips shows the newest version only.
+ */
+export async function resetTrip(id: number): Promise<{ error?: string }> {
+  const loaded = await loadTrip(id);
+  if (!loaded) return { error: "That trip no longer exists." };
+  const { trip, legs } = loaded;
+  const road = legs.filter((l) => l.mode !== "air");
+  if (!road.length) return { error: "This trip has no days to start over from." };
+  const start = legs[0].from_place, end = legs[legs.length - 1].to_place;
+  const dist = (p: Place) => haversineKm([start.lat, start.lon], [p.lat, p.lon]);
+  const far = legs.map((l) => l.to_place).reduce((a, b) => (dist(b) > dist(a) ? b : a), end);
+  const backHome = dist(end) < 3;
+  const first = road[0];
+  const startDate = iso(trip.start_date);
+  const parts: [Place, Place][] = backHome && dist(far) >= 3 ? [[start, far], [far, end]] : [[start, end]];
+  const endDate = addDays(startDate, parts.length - 1);
+  const tripCols = (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
+    where table_schema = 'travel' and table_name = 'trips' and column_name not in ('id', 'created_at', 'family_id', 'version', 'start_date', 'end_date')`).map((r) => `"${r.c}"`).join(", ");
+  const colsOf = async (table: string) => (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
+    where table_schema = 'travel' and table_name = ${table} and column_name not in ('id', 'trip_id', 'created_at')`).map((r) => `"${r.c}"`).join(", ");
+  const itemCols = await colsOf("trip_items");
+  const checkCols = await colsOf("trip_checks");
+  const family = (trip as { family_id?: number | null }).family_id ?? trip.id;
+  const newId = await sql.begin(async (tx) => {
+    const [{ v }] = await tx<{ v: number }[]>`select coalesce(max(version), 1) + 1 as v from travel.trips where coalesce(family_id, id) = ${family}`;
+    const [row] = await tx.unsafe<{ id: number }[]>(
+      `insert into travel.trips (${tripCols}, family_id, version, start_date, end_date)
+       select ${tripCols}, $2, $3, $4, $5 from travel.trips where id = $1 returning id`, [id, family, v, startDate, endDate]);
+    for (const [k, [a, b]] of parts.entries()) {
+      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+        values (${row.id}, ${k}, ${addDays(startDate, k)}, ${first.mode}, ${first.vehicle_id}, ${first.support_vehicle_id}, ${tx.json(a)}, ${tx.json(b)}, '[]')`;
+    }
+    if (parts.length === 2) await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out) values (${row.id}, 0, ${tx.json(far)}, ${startDate}, ${addDays(startDate, 1)})`;
+    await tx.unsafe(`insert into travel.trip_items (trip_id, ${itemCols}) select $1, ${itemCols} from travel.trip_items where trip_id = $2 and source <> 'clothing'`, [row.id, id]);
+    await tx.unsafe(`insert into travel.trip_checks (trip_id, ${checkCols}) select $1, ${checkCols} from travel.trip_checks where trip_id = $2`, [row.id, id]);
+    return row.id;
+  });
+  try {
+    const t = (await loadTrip(newId))!;
+    const wx = await getWeather(t.trip, t.legs, t.stays);
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    await syncClothing(newId, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, hasSupport(t.trip, t.legs));
+  } catch { /* the trip page retries */ }
+  revalidatePath("/");
+  redirect(`/trips/${newId}`);
+}
+
+/** Delete every version of a trip (from My Trips). */
+export async function removeTripFamily(id: number) {
+  await sql`delete from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${id})`;
+  revalidatePath("/");
+}
+
+/** Delete one version of a trip (from its Overview); the newest remaining version is then shown. */
+export async function deleteTripVersion(id: number) {
+  const [f] = await sql<{ fam: number }[]>`select coalesce(family_id, id) as fam from travel.trips where id = ${id}`;
+  await sql`delete from travel.trips where id = ${id}`;
+  const [next] = f ? await sql<{ id: number }[]>`select id from travel.trips where coalesce(family_id, id) = ${f.fam} order by version desc limit 1` : [];
+  revalidatePath("/");
+  redirect(next ? `/trips/${next.id}` : "/");
 }
 
 export async function deleteTrip(id: number) {
