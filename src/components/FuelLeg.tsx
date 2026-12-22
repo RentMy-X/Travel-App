@@ -55,13 +55,17 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1">
-          <span className="label">{leg.mode === "moto_support" ? "Bike (sets the range)" : "Vehicle"}</span>
-          <select className="input" value={leg.vehicle_id ?? ""} onChange={(e) => start(() => setLegVehicle(leg.id, +e.target.value))}>
-            <option value="" disabled>Choose…</option>
-            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
-        </label>
+        {leg.mode === "car" ? (
+          <label className="min-w-0 flex-1">
+            <span className="label">Vehicle</span>
+            <select className="input" value={leg.vehicle_id ?? ""} onChange={(e) => start(() => setLegVehicle(leg.id, +e.target.value))}>
+              <option value="" disabled>Choose…</option>
+              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </label>
+        ) : (
+          <span className="flex-1">{!leg.vehicle_id && <span className="text-sm text-alert">Choose the trip&apos;s bike on the Overview first.</span>}</span>
+        )}
         <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
           {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Plan this day"}
         </button>

@@ -9,7 +9,8 @@ import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/date
 import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
 import AddDays from "@/components/AddDays";
-import { options } from "@/lib/trips";
+import TripBike from "@/components/TripBike";
+import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
 import { mapsLink } from "@/lib/geo";
@@ -24,6 +25,9 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   const limitOf = await dayLimits();
   const lim = (l: { vehicle_id: number | null }) => limitOf(l).km;
   const accs = await options("accommodation");
+  const bikeLegs = legs.filter((l) => l.mode === "motorcycle" || l.mode === "moto_support");
+  const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");
+  const tripBike = bikes.find((b) => b.id === bikeLegs[0]?.vehicle_id) ?? null;
   const restStops = (j: number, d: string) => legs.slice(j).map((l) => ({
     place: l.to_place, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], freed: daysBetween(d, l.day),
     hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
@@ -41,6 +45,10 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
         {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}
       </section>
+
+      {bikeLegs.length > 0 && (
+        <TripBike tripId={trip.id} bike={tripBike} bikes={bikes.filter((b) => b.active || b.id === tripBike?.id)} dayKm={limitOf({ vehicle_id: tripBike?.id ?? null }).km} />
+      )}
 
       <section className="card space-y-3">
         <h2 className="h2">Itinerary</h2>

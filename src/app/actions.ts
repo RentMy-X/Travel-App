@@ -252,6 +252,15 @@ export async function setLegVehicle(legId: number, vehicleId: number) {
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
+/** One bike for the whole trip: every riding day uses it, and all of them are planned again. */
+export async function setTripBike(tripId: number, bikeId: number) {
+  await sql`update travel.legs set vehicle_id = ${bikeId}, fuel = null, fuel_error = null, over_ok_km = null
+    where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
+  await planMissing(tripId);
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+}
+
 export async function setLegVia(legId: number, via: Place[]) {
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
   if (row) await planMissing(row.trip_id);
