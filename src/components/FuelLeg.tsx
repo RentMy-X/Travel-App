@@ -24,8 +24,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays }: {
-  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd }: {
+  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
         <button type="button" className="text-sm text-sea underline" onClick={() => setRest(!rest)}>{rest ? "Close" : "Turn this day into a rest day"}</button>
       </div>
       {rest && <MakeRest legId={leg.id} here={short(leg.from_place.name)} destination={short(leg.to_place.name)} spareNights={spareNights} firstDay={firstDay} onClose={() => setRest(false)} />}
-      {changeEnd && <ChangeEnd legId={leg.id} later={later} onDone={() => setChangeEnd(false)} />}
+      {changeEnd && <ChangeEnd legId={leg.id} later={later} finalEnd={finalEnd} onDone={() => setChangeEnd(false)} />}
       {editVia && (
         <div className="space-y-2 rounded-xl bg-sand p-3">
           {via.map((v, i) => (

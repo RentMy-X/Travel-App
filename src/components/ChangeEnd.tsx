@@ -11,7 +11,7 @@ import type { Place } from "@/lib/types";
 /** A place where a later day ends: picking it skips the days in between. */
 export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean };
 
-export default function ChangeEnd({ legId, later, onDone }: { legId: number; later: LaterEnd[]; onDone: () => void }) {
+export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: number; later: LaterEnd[]; finalEnd?: string; onDone: () => void }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useWork();
@@ -73,7 +73,9 @@ export default function ChangeEnd({ legId, later, onDone }: { legId: number; lat
       <PlacePicker label="End this day at" value={place} onChange={setPlace} />
       {place && !hit && (
         <div className="space-y-1">
-          <p className="muted text-xs">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
+          <p className="muted text-xs">{finalEnd
+            ? `This is the last ride, so the trip still ends in ${finalEnd}: you'll sleep in ${short(place.name)} and ride on to ${finalEnd} the next day. The trip ends a day later.`
+            : <>You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</>}</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
         </div>
       )}

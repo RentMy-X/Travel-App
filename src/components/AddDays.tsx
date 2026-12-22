@@ -6,7 +6,7 @@ import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
-import { addDays, fmtRange } from "@/lib/dates";
+import { addDays, fmtDay, fmtRange } from "@/lib/dates";
 
 export type DayStop = { legId: number; label: string; place: string; nights: number };
 
@@ -31,12 +31,13 @@ function Count({ label, value, min, onChange }: { label: string; value: number; 
 }
 
 /** "Add days" on the Overview: four ways to make a trip longer. Later days move back where needed. */
-export default function AddDays({ tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, firstStop, accommodations }: {
+export default function AddDays({ tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, home, firstStop, accommodations }: {
   tripId: number;
   start: string; end: string; today: string;
   stops: DayStop[]; // every arrival, for extra nights
   departures: DayStop[]; // every ride, to add a stop on it
   endPlace: string;
+  home?: Place | null; // where the trip started, offered as "Home" when the trip ends somewhere else
   firstStop: string;
   accommodations: string[];
 }) {
@@ -121,8 +122,20 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
 
       {kind === "extend" && (
         <>
-          <Count label={`Extra nights in ${endPlace}`} value={n} min={place ? 0 : 1} onChange={setN} />
-          <PlacePicker label="Then ride on to (optional)" value={place} onChange={setPlace} />
+          {/* Jesse (Dec 22): "Extra nights" read as an extra day spent there; say what actually happens, with dates. */}
+          <p className="label">Ride on from {endPlace} to (optional)</p>
+          {home && (
+            <button type="button" className={`chip ${place?.name === home.name ? "chip-on" : ""}`} onClick={() => setPlace(place?.name === home.name ? null : home)}>
+              🏠 Home: {home.name.split(",")[0]}
+            </button>
+          )}
+          <PlacePicker label={home ? "Or another place" : "Place"} value={place?.name === home?.name ? null : place} onChange={setPlace} />
+          <Count label={place ? `Nights in ${endPlace} before riding on` : `Extra nights in ${endPlace}`} value={n} min={place ? 0 : 1} onChange={setN} />
+          <p className="muted text-xs">
+            {!place ? `You stay ${n} more night${n > 1 ? "s" : ""} in ${endPlace}. The trip ends ${fmtDay(addDays(tripEnd, n))}.`
+              : n === 0 ? `The last ride carries on from ${endPlace} to ${place.name.split(",")[0]} on the same day (${fmtDay(tripEnd)}).`
+              : `You sleep ${n === 1 ? "one night" : `${n} nights`} in ${endPlace} and ride to ${place.name.split(",")[0]} on ${fmtDay(addDays(tripEnd, n))}.`}
+          </p>
           {place && (
             <>
               <Count label="Nights there (0 = trip ends on arrival)" value={after} min={0} onChange={setAfter} />

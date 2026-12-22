@@ -365,13 +365,18 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
   if (!cur) return { error: "That day no longer exists. Reload the page." };
   const legs = await sql<{ id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
     select id, seq, day::text as day, from_place, to_place from travel.legs where trip_id = ${cur.trip_id} order by seq`;
-  const i = legs.findIndex((l) => l.id === legId);
+  const i = legs.findIndex((l) => String(l.id) === String(legId));
   const a = legs[i];
   if (!a) return { error: "That day no longer exists. Reload the page." };
   if (place.name === a.from_place.name || haversineKm([a.from_place.lat, a.from_place.lon], [place.lat, place.lon]) < 3)
     return { error: `That's where this day starts. Pick a different town to end the day in, or make it a rest day.` };
   const j = legs.findIndex((l, k) => k > i && l.to_place.name === place.name);
 
+  if (j === -1 && !legs[i + 1]) {
+    // The last ride (Jesse, Dec 22: George Test lost its way home this way): the trip still ends where it ended.
+    // Sleep at the new place and ride on to the old end the next day; the trip ends a day later.
+    return addOvernightStop(legId, place, "push", null, 1, false);
+  }
   if (j === -1) {
     // A new place: replace this night's stop; the next day starts from there.
     const old = a.to_place;
@@ -425,7 +430,7 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
   if (!cur) return { error: "That day no longer exists. Reload the page." };
   const legs = await sql<{ id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; from_place: Place; to_place: Place }[]>`
     select id, seq, day::text as day, mode, vehicle_id, support_vehicle_id, from_place, to_place from travel.legs where trip_id = ${cur.trip_id} order by seq`;
-  const i = legs.findIndex((l) => l.id === legId);
+  const i = legs.findIndex((l) => String(l.id) === String(legId));
   const b = legs[i];
   if (daysBetween(day, b.day) < 1) return { error: "That day already has travel. Reload the page." };
   const x = b.from_place;

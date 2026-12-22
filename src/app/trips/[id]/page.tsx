@@ -139,6 +139,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
               stops={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: short(l.to_place.name), nights: nightsAt(l) }))}
               departures={legs.map((l) => ({ legId: l.id, label: sd(l.day), place: `${short(l.from_place.name)} → ${short(l.to_place.name)}`, nights: 0 }))}
               endPlace={legs.length ? short(legs[legs.length - 1].to_place.name) : ""}
+              home={legs.length && short(legs[0].from_place.name) !== short(legs[legs.length - 1].to_place.name) ? legs[0].from_place : null}
               firstStop={legs.length ? short(legs[0].to_place.name) : ""} />
           );
         })()}
