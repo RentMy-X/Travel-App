@@ -27,7 +27,7 @@ export default async function Home() {
   const extra = (x: { bike_id: number | null; support: boolean }) => {
     const bike = bikes.length > 1 ? bikes.find((b) => String(b.id) === String(x.bike_id))?.name : undefined;
     const parts = [bike, x.support ? "with support vehicle" : undefined].filter(Boolean);
-    return parts.length ? ` (${parts.join(" ")})` : "";
+    return parts.join(" ");
   };
   const now = trips.filter((x) => x.start_date <= t && x.end_date >= t).reverse();
   const upcoming = trips.filter((x) => x.start_date > t).reverse();
@@ -39,7 +39,8 @@ export default async function Home() {
       <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{x.name}{extra(x)}</span>
+          <span className="block break-words font-medium">{x.name}</span>
+          {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
           <span className="muted block">{fmtRange(x.start_date, x.end_date)} · {x.kind}</span>
         </span>
         {badge}
