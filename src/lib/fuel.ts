@@ -6,16 +6,34 @@ import { FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
 
-/** Route: Geoapify motorcycle routing when there's a key, else (or if it fails) the public OSRM server. [lat, lon] points. */
-async function route(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
-  if (geoapifyKey()) {
-    try { return await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); }
-  }
+async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
   const coords = points.map((p) => `${p.lon},${p.lat}`).join(";");
   const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
   const j = await fetchJson<{ code: string; routes: { distance: number; geometry: { coordinates: [number, number][] } }[] }>(url, { timeoutMs: 20000 });
   if (j.code !== "Ok" || !j.routes.length) throw new Error("no driving route found between these places");
   return { line: j.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]), km: j.routes[0].distance / 1000 };
+}
+
+/**
+ * Route: Geoapify motorcycle routing when there's a key, else (or if it fails) the public OSRM server. [lat, lon] points.
+ * Geoapify's motorcycle mode sometimes goes a long way round small border posts and gravel roads (Rietfontein to
+ * Keetmanshoop: 722 km instead of 231 km through Klein Menasse, Jesse Dec 22). When its route is much longer than
+ * the straight line, OSRM is asked too and the clearly shorter one is used, with a note for the rider.
+ */
+async function route(points: Place[]): Promise<{ line: [number, number][]; km: number; note?: string }> {
+  if (!geoapifyKey()) return osrm(points);
+  let g: { line: [number, number][]; km: number };
+  try { g = await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); return osrm(points); }
+  let crow = 0;
+  for (let i = 1; i < points.length; i++) crow += haversineKm([points[i - 1].lat, points[i - 1].lon], [points[i].lat, points[i].lon]);
+  if (g.km < crow * 1.5 + 40) return g;
+  try {
+    const o = await osrm(points);
+    if (o.km < g.km * 0.85) {
+      return { ...o, note: `The usual map service sent this day a long way round (${Math.round(g.km)} km), so it uses a more direct route of ${Math.round(o.km)} km. It may include gravel or a small border post: check it on Google Maps before you go.` };
+    }
+  } catch (e) { console.error("OSRM check failed", e); }
+  return g;
 }
 
 /** Points roughly every `stepKm` along the line, each with its distance from the start. */
@@ -265,6 +283,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const line = sample(r.line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
   return {
     route_km: Math.round(r.km),
+    ...(r.note ? { route_note: r.note } : {}),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,
     max_km: vehicle.max_km,

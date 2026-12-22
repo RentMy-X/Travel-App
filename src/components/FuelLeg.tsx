@@ -104,6 +104,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
+          {f.route_note && <p className="rounded-lg bg-sun-light p-2 text-sm">🧭 {f.route_note}</p>}
           {border && (
             <p className="rounded-lg bg-sand p-2 text-sm">🛂 Border crossing ({border.join(" → ")}): this day&apos;s limit is {dayKm} km{fullKm ? `, 100 km less than your normal ${fullKm} km` : ""}, for time at the border.</p>
           )}

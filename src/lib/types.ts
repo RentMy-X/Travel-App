@@ -49,6 +49,8 @@ export type FuelStop = { km: number; name: string; lat: number; lon: number; off
 export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
+  /** Set when a second map service gave a much shorter route than the usual one (see fuel.ts route). */
+  route_note?: string;
 };
 
 export type TripItem = {
