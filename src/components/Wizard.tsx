@@ -56,9 +56,16 @@ export default function Wizard(props: {
   const placesOk = d.start && (d.direction === "circular" ? d.stops.some((s) => s.place) && d.stops.every((s) => s.place) : !!d.destination);
   const datesOk = !!it;
 
+  // "Start - End" one way, else "Start - furthest point - Start" (Jesse, Dec 22).
   const suggestName = () => {
-    const where = d.direction === "circular" ? d.stops.map((s) => s.place?.name.split(",")[0]).filter(Boolean).join(" – ") : d.destination?.name.split(",")[0];
-    return ASK_PURPOSE ? `${where ?? "Trip"} (${d.kind})` : where ?? "Trip";
+    const short = (p: Place | null | undefined) => p?.name.split(",")[0] ?? "";
+    const from = d.start;
+    const places = d.direction === "circular" ? d.stops.map((s) => s.place).filter((p): p is Place => !!p) : d.destination ? [d.destination] : [];
+    if (!from || !places.length) return "Trip";
+    if (d.direction === "oneway") return `${short(from)} - ${short(places[places.length - 1])}`;
+    const dist = (p: Place) => (p.lat - from.lat) ** 2 + ((p.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180)) ** 2;
+    const far = places.reduce((a, b) => (dist(b) > dist(a) ? b : a));
+    return `${short(from)} - ${short(far)} - ${short(from)}`;
   };
 
   const submit = () =>
