@@ -76,7 +76,8 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
       </p>
       {legs.map((l, i) => (
         <Fragment key={l.id}>
-        <FuelLeg firstDay={i === 0} startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
+        <FuelLeg firstDay={i === 0} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)
+          .map((s) => ({ id: s.id, name: s.place.name.split(",")[0], nights: daysBetween(s.check_in, s.check_out) }))} startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={dayKm} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
           vehicles={vs.filter((v) => v.active && v.kind === (l.mode === "car" ? "car" : "motorcycle"))} />
         {restDays(l.day, legs[i + 1]?.day).map((d) => (
           <section key={d} className="card">

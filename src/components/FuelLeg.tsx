@@ -18,8 +18,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance, later, firstDay }: {
-  firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays }: {
+  earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +119,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, spareNights, accommodati
               )}
               {overnight && (
                 <OvernightStop legId={leg.id} stops={f.stops} dayKm={dayKm} destination={short(leg.to_place.name)}
-                  spareNights={spareNights} accommodations={accommodations} />
+                  spareNights={spareNights} accommodations={accommodations} earlierStays={earlierStays} />
               )}
             </div>
           )}

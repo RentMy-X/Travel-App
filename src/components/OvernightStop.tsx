@@ -15,9 +15,10 @@ function stopTown(s: FuelStop): Place | null {
 }
 
 export default function OvernightStop({
-  legId, stops, dayKm, destination, spareNights, accommodations,
+  legId, stops, dayKm, destination, spareNights, accommodations, earlierStays,
 }: {
   legId: number; stops: FuelStop[]; dayKm: number; destination: string; spareNights: number; accommodations: string[];
+  earlierStays: { id: number; name: string; nights: number }[];
 }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [acc, setAcc] = useState<string | null>(null);
@@ -31,11 +32,11 @@ export default function OvernightStop({
     .filter((t): t is { km: number; town: Place } => !!t.town && !seen.has(t.town.name) && !!seen.add(t.town.name))
     .slice(0, 4);
 
-  const save = (how: "push" | "keep") =>
+  const save = (how: "push" | "keep" | "start" | "take", takeId: number | null = null) =>
     start(async () => {
       setError(null);
       try {
-        const r = await addOvernightStop(legId, place!, how, acc);
+        const r = await addOvernightStop(legId, place!, how, acc, 1, true, takeId);
         if (r.error) setError(r.error);
       } catch {
         setError("That didn't go through. Reload the page and try again.");
@@ -79,6 +80,12 @@ export default function OvernightStop({
           ) : (
             <p className="muted text-xs">Keeping the end date isn&apos;t possible: there&apos;s no spare night at {destination} to take off.</p>
           )}
+          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("start")}>Start the trip a day earlier</button>
+          {earlierStays.map((st) => (
+            <button key={st.id} type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("take", st.id)}>
+              One night less at {st.name} (now {st.nights} nights)
+            </button>
+          ))}
           <p className="muted text-xs">Both new days need their fuel stops found again afterwards.</p>
         </div>
       )}
