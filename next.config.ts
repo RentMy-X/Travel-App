@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // pdfkit loads its fonts from its own folder at run time. Keep it (and react-pdf, which uses it) unbundled,
+  // so the trip PDF and our font registration share one copy of pdfkit.
+  serverExternalPackages: ["pdfkit", "@react-pdf/renderer"],
+  // pdfkit loads its standard fonts with a run-time require, which file tracing can't see: ship them with the PDF route.
+  outputFileTracingIncludes: { "/trips/[id]/pdf": ["./node_modules/pdfkit/js/standard-fonts/**/*"] },
 };
 
 export default nextConfig;
