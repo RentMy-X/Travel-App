@@ -47,11 +47,15 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
   const [place, setPlace] = useState<Place | null>(null);
   const [n, setN] = useState(1);
   const [after, setAfter] = useState(0);
+  const [extra, setExtra] = useState(0); // extra nights at the end place before riding on (the arrival night is always slept)
+  const [stayLonger, setStayLonger] = useState(false);
   const [acc, setAcc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useWork();
 
-  const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setAcc(null); setError(null); };
+  const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setExtra(0); setStayLonger(false); setAcc(null); setError(null); };
+  const isHome = !!home && !!place && place.name === home.name;
+  const short = (n: string) => n.split(",")[0];
   const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : true;
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
@@ -62,7 +66,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
       const input: AddDaysInput =
         kind === "nights" ? { kind, legId: legId!, nights: n, grow }
         : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc, grow }
-        : kind === "extend" ? { kind, place, nightsBefore: n, nightsAfter: after, accommodation: acc }
+        : kind === "extend" ? { kind, place, nightsBefore: place ? 1 + extra : n, nightsAfter: place ? after : 0, accommodation: acc }
         : { kind, nights: n };
       try {
         const r = await addTripDays(tripId, input);
@@ -122,24 +126,32 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
 
       {kind === "extend" && (
         <>
-          {/* Jesse (Dec 22): "Extra nights" read as an extra day spent there; say what actually happens, with dates. */}
+          {/* Jesse (Dec 22): one simple line for "ride home"; staying longer first is opt-in, and no nights are asked at home. */}
           <p className="label">Ride on from {endPlace} to (optional)</p>
           {home && (
-            <button type="button" className={`chip ${place?.name === home.name ? "chip-on" : ""}`} onClick={() => setPlace(place?.name === home.name ? null : home)}>
-              🏠 Home: {home.name.split(",")[0]}
+            <button type="button" className={`chip ${isHome ? "chip-on" : ""}`} onClick={() => { setPlace(isHome ? null : home); setAfter(0); }}>
+              🏠 Home: {short(home.name)}
             </button>
           )}
-          <PlacePicker label={home ? "Or another place" : "Place"} value={place?.name === home?.name ? null : place} onChange={setPlace} />
-          <Count label={place ? `Nights in ${endPlace} before riding on` : `Extra nights in ${endPlace}`} value={n} min={place ? 0 : 1} onChange={setN} />
-          <p className="muted text-xs">
-            {!place ? `You stay ${n} more night${n > 1 ? "s" : ""} in ${endPlace}. The trip ends ${fmtDay(addDays(tripEnd, n))}.`
-              : n === 0 ? `The last ride carries on from ${endPlace} to ${place.name.split(",")[0]} on the same day (${fmtDay(tripEnd)}).`
-              : `You sleep ${n === 1 ? "one night" : `${n} nights`} in ${endPlace} and ride to ${place.name.split(",")[0]} on ${fmtDay(addDays(tripEnd, n))}.`}
-          </p>
-          {place && (
+          <PlacePicker label={home ? "Or another place" : "Place"} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} />
+          {!place ? (
             <>
-              <Count label="Nights there (0 = trip ends on arrival)" value={after} min={0} onChange={setAfter} />
-              {after > 0 && accChips}
+              <Count label={`Extra nights in ${endPlace}`} value={n} min={1} onChange={setN} />
+              <p className="muted text-xs">You stay {n} more night{n > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, n))}.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)} on {fmtDay(addDays(tripEnd, 1 + extra))}</p>
+              {stayLonger
+                ? <Count label={`Extra nights in ${endPlace} first`} value={extra} min={0} onChange={setExtra} />
+                : <button type="button" className="text-sm text-sea underline" onClick={() => setStayLonger(true)}>Stay longer in {endPlace} first</button>}
+              {!isHome && (
+                <>
+                  <Count label={`How many nights in ${short(place.name)}?`} value={after} min={0} onChange={setAfter} />
+                  {after === 0 && <p className="muted text-xs">0 = the trip ends when you arrive.</p>}
+                  {after > 0 && accChips}
+                </>
+              )}
             </>
           )}
         </>
@@ -173,7 +185,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
         )
       ) : (
         <div className="flex gap-2">
-          <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : "Add days"}</button>
+          <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : kind === "extend" && isHome ? "Add ride home" : "Add days"}</button>
           <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
         </div>
       )}
