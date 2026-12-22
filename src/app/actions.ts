@@ -93,6 +93,30 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   redirect(`/trips/${tripId}/pack?new=1`);
 }
 
+/** An exact, separate copy of a trip (days, stops, routes and fuel plans, bike, packing list, checklist, weather), named "Copy of …". */
+export async function copyTrip(id: number): Promise<{ id?: number; error?: string }> {
+  const cols = async (table: string) =>
+    (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
+      where table_schema = 'travel' and table_name = ${table} and column_name not in ('id', 'trip_id', 'created_at')`).map((r) => `"${r.c}"`).join(", ");
+  // Column lists are read one after the other (the pooler can't take parallel queries).
+  const tables = ["legs", "stays", "weather_days", "trip_items", "trip_checks"];
+  const lists: Record<string, string> = {};
+  for (const t of tables) lists[t] = await cols(t);
+  const tripCols = await cols("trips");
+  const newId = await sql.begin(async (tx) => {
+    const [row] = await tx.unsafe<{ id: number }[]>(
+      `insert into travel.trips (${tripCols}) select ${tripCols.replace('"name"', `'Copy of ' || "name"`)} from travel.trips where id = $1 returning id`, [id]);
+    if (!row) throw new Error("That trip no longer exists.");
+    for (const t of tables) {
+      if (!lists[t]) continue;
+      await tx.unsafe(`insert into travel.${t} (trip_id, ${lists[t]}) select $1, ${lists[t]} from travel.${t} where trip_id = $2`, [row.id, id]);
+    }
+    return row.id;
+  });
+  revalidatePath("/");
+  return { id: newId };
+}
+
 export async function deleteTrip(id: number) {
   await sql`delete from travel.trips where id = ${id}`;
   redirect("/");

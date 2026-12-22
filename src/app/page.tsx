@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Header from "@/components/Header";
+import CopyTrip from "@/components/CopyTrip";
 import { sql } from "@/lib/db";
 import { allModesOn } from "@/lib/trips";
 import { fmtRange, iso, today } from "@/lib/dates";
@@ -19,13 +20,14 @@ export default async function Home() {
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const t = today();
-  const upcoming = trips.filter((x) => x.end_date >= t).reverse();
-  const toReview = trips.filter((x) => x.end_date < t && x.status !== "reviewed");
-  const past = trips.filter((x) => x.end_date < t && x.status === "reviewed");
+  const now = trips.filter((x) => x.start_date <= t && x.end_date >= t).reverse();
+  const upcoming = trips.filter((x) => x.start_date > t).reverse();
+  const past = trips.filter((x) => x.end_date < t);
+  const toReview = past.filter((x) => x.status !== "reviewed").length;
 
   const row = (x: (typeof trips)[number], badge?: React.ReactNode) => (
-    <li key={x.id}>
-      <Link href={`/trips/${x.id}`} className="card flex items-center gap-3 active:bg-sand">
+    <li key={x.id} className="card flex items-center gap-2 active:bg-sand">
+      <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{x.name}</span>
@@ -33,6 +35,7 @@ export default async function Home() {
         </span>
         {badge}
       </Link>
+      <CopyTrip id={x.id} name={x.name} />
     </li>
   );
 
@@ -40,13 +43,11 @@ export default async function Home() {
     <>
       <Header title="My Trips" />
       <main className="mx-auto max-w-xl space-y-6 px-4 py-5">
-
-        {toReview.length > 0 && (
+        {now.length > 0 && (
           <section className="space-y-2">
-            <h2 className="h2">Review these trips</h2>
-            <p className="muted">Tell the app what you didn&apos;t use or forgot, so next time&apos;s list is better.</p>
+            <h2 className="h2">Happening now</h2>
             <ul className="space-y-2">
-              {toReview.map((x) => row(x, <span className="rounded-full bg-sun-light px-2 py-1 text-xs font-medium text-sun">Review</span>))}
+              {now.map((x) => row(x, x.total > 0 ? <span className="muted whitespace-nowrap">{x.packed}/{x.total}</span> : null))}
             </ul>
           </section>
         )}
@@ -57,18 +58,20 @@ export default async function Home() {
             <p className="muted">No trips planned yet.</p>
           ) : (
             <ul className="space-y-2">
-              {upcoming.map((x) =>
-                row(x, x.total > 0 ? <span className="muted whitespace-nowrap">{x.packed}/{x.total}</span> : null),
-              )}
+              {upcoming.map((x) => row(x, x.total > 0 ? <span className="muted whitespace-nowrap">{x.packed}/{x.total}</span> : null))}
             </ul>
           )}
         </section>
 
         {past.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="h2">Past trips</h2>
-            <ul className="space-y-2">{past.map((x) => row(x))}</ul>
-          </section>
+          <details className="group space-y-2">
+            <summary className="h2 cursor-pointer list-none">
+              <span className="inline-block transition group-open:rotate-90">▸</span> Past trips ({past.length}{toReview ? `, ${toReview} to review` : ""})
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {past.map((x) => row(x, x.status !== "reviewed" ? <span className="rounded-full bg-sun-light px-2 py-1 text-xs font-medium text-sun">Review</span> : null))}
+            </ul>
+          </details>
         )}
       </main>
     </>
