@@ -29,11 +29,11 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
     return () => { live = false; };
   }, [legId]);
 
-  const save = (how: "extra" | "earlier" | null) =>
+  const save = (how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere") =>
     start(async () => {
       setError(null);
       try {
-        const r = await changeDayEnd(legId, place!, how);
+        const r = await changeDayEnd(legId, place!, how, last);
         if (r.error) setError(r.error);
         else onDone();
       } catch {
@@ -73,10 +73,21 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
       <PlacePicker label="End this day at" value={place} onChange={setPlace} />
       {place && !hit && (
         <div className="space-y-1">
-          <p className="muted text-xs">{finalEnd
-            ? `This is the last ride, so the trip still ends in ${finalEnd}: you'll sleep in ${short(place.name)} and ride on to ${finalEnd} the next day. The trip ends a day later.`
-            : <>You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</>}</p>
-          <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
+          {finalEnd ? (
+            <>
+              <p className="text-sm font-medium">This is the last ride. What then?</p>
+              <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null, "rideOn")}>
+                {pending ? <Busy>Saving…</Busy> : `Sleep in ${short(place.name)}, ride on to ${finalEnd} the next day`}
+              </button>
+              <p className="muted text-xs">Adds a travel day; the trip ends a day later.</p>
+              <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save(null, "endHere")}>End the trip in {short(place.name)}</button>
+            </>
+          ) : (
+            <>
+              <p className="muted text-xs">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
+              <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
+            </>
+          )}
         </div>
       )}
       {place && hit && hit.freed === 0 && (

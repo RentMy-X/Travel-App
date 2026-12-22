@@ -360,7 +360,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
  * If `place` is where a later day ends, the days in between are dropped and `how` says what happens to the freed nights:
  * "extra" adds them to the stay at `place`, "earlier" moves every later day earlier. Otherwise the night's stop is replaced.
  */
-export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | null): Promise<{ error?: string }> {
+export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere"): Promise<{ error?: string }> {
   const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   if (!cur) return { error: "That day no longer exists. Reload the page." };
   const legs = await sql<{ id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
@@ -372,9 +372,9 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
     return { error: `That's where this day starts. Pick a different town to end the day in, or make it a rest day.` };
   const j = legs.findIndex((l, k) => k > i && l.to_place.name === place.name);
 
-  if (j === -1 && !legs[i + 1]) {
-    // The last ride (Jesse, Dec 22: George Test lost its way home this way): the trip still ends where it ended.
-    // Sleep at the new place and ride on to the old end the next day; the trip ends a day later.
+  if (j === -1 && !legs[i + 1] && last === "rideOn") {
+    // The last ride (Jesse, Dec 22: George Test lost its way home this way), when the rider chooses to still finish there:
+    // sleep at the new place and ride on to the old end the next day; the trip ends a day later.
     return addOvernightStop(legId, place, "push", null, 1, false);
   }
   if (j === -1) {
