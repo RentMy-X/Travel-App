@@ -18,9 +18,10 @@ export default function MoveTrip({ tripId, start, end }: { tripId: number; start
 
   if (!open)
     return (
-      <button type="button" className="text-left text-lg font-semibold" onClick={() => { setNewStart(start); setError(null); setOpen(true); }}>
-        {fmtRange(start, end)} <span className="text-sm font-normal text-sea underline">Change dates</span>
-      </button>
+      <div>
+        <p className="text-lg font-semibold">{fmtRange(start, end)}</p>
+        <button type="button" className="text-sm text-sea underline" onClick={() => { setNewStart(start); setError(null); setOpen(true); }}>Change dates</button>
+      </div>
     );
 
   return (
