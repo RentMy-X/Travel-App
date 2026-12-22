@@ -1,3 +1,4 @@
+import { borderCountries } from "./borders";
 import { sql } from "./db";
 import { daysBetween, iso } from "./dates";
 import { isMunicipality } from "./names";
@@ -150,13 +151,21 @@ export async function laundryDays(): Promise<number> {
  * Daily limit for each day of a trip: the bike's own limit, else the general one.
  * Returns a function from a day (leg) to its limit, plus the bike's name and id when the limit is the bike's.
  */
-export async function dayLimits(): Promise<(leg: { vehicle_id: number | null }) => { km: number; bike: { id: number; name: string } | null }> {
+export type DayLimit = { km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number };
+export async function dayLimits(): Promise<(leg: { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][] } | null }) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
     select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
+  const borders = new Map<unknown, string[] | null>();
   return (leg) => {
-    const b = bikes.find((x) => x.id === leg.vehicle_id && x.max_day_km);
-    return b ? { km: b.max_day_km!, bike: { id: b.id, name: b.name } } : { km: general, bike: null };
+    const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
+    const base: DayLimit = b ? { km: b.max_day_km!, bike: { id: b.id, name: b.name } } : { km: general, bike: null };
+    // Jesse (Dec 22): a day that crosses a border (Africa) gets half the limit, for time lost at the border post.
+    const line = leg.mode === "air" ? null : leg.fuel?.line;
+    if (!line?.length) return base;
+    if (!borders.has(line)) borders.set(line, borderCountries(line));
+    const border = borders.get(line);
+    return border ? { ...base, km: Math.round(base.km / 2), border, fullKm: base.km } : base;
   };
 }
 

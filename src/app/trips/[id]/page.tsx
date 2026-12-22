@@ -59,7 +59,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} day${n.unplanned > 1 ? "s need" : " needs"} attention`].filter(Boolean);
           return parts.length > 0 && (
             <section className={`card text-sm ${n.long ? "border-2 border-alert" : "border-2 border-sun"}`}>
-              <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf(l)).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
+              <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf({ vehicle_id: l.vehicle_id })).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
               <Link href={`/trips/${trip.id}/fuel`} className="text-sea underline">Open Route planning</Link>
             </section>
           );
@@ -107,6 +107,9 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                     : l.fuel.route_km < lim(l) / 2 ? ["Short day", "bg-sun-light text-sun"] : null;
                   return tag && <Link href={`/trips/${trip.id}/fuel#leg-${l.id}`} className={`rounded-full px-2 py-0.5 text-xs font-medium ${tag[1]}`}>{tag[0]}</Link>;
                 })()}
+                {l.mode !== "air" && limitOf(l).border && (
+                  <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-medium text-ink">🛂 Border day · limit {lim(l)} km</span>
+                )}
               </p>
               <p>
                 <a className="underline" href={mapsLink(l.from_place)}>{short(l.from_place.name)}</a> →{" "}

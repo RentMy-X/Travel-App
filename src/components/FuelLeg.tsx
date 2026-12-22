@@ -24,8 +24,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd }: {
-  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd, border, fullKm }: {
+  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; border?: string[]; fullKm?: number; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +104,9 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
+          {border && (
+            <p className="rounded-lg bg-sand p-2 text-sm">🛂 Border crossing ({border.join(" → ")}): this day&apos;s limit is halved to {dayKm} km{fullKm ? ` (normally ${fullKm} km)` : ""}, for time at the border.</p>
+          )}
           {balance && <BalanceDays b={balance} />}
           {limitState(leg, dayKm) === "accepted" && (
             <p className="rounded-lg bg-sand p-2 text-sm">

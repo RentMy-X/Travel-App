@@ -1,5 +1,6 @@
 import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { sql } from "@/lib/db";
+import { borderCountries } from "@/lib/borders";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, iso, today, tripDay } from "@/lib/dates";
@@ -112,6 +113,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   const total = road.reduce((a, l) => a + (l.fuel?.route_km ?? 0), 0);
   const unplanned = road.filter((l) => !l.fuel).length;
   const wx = new Map(weather.map((w) => [w.day, w]));
+  const borderOf = (l: (typeof legs)[number]) => (l.mode === "air" ? null : borderCountries(l.fuel?.line));
   // Headwind warnings for riding days in the next few days (saved check, or a new one if it's older than 3 hours).
   const winds = new Map<string, string[]>();
   for (const l of legs) {
@@ -193,6 +195,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   ) : (
                     l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
+                  {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. Day limit halved for time at the border.</Text>}
                   <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>
