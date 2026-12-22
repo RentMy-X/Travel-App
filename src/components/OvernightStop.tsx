@@ -74,15 +74,15 @@ export default function OvernightStop({
             {pending ? <Busy>Saving…</Busy> : "Push later days back a day"}
           </button>
           {spareNights >= 2 ? (
-            <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("keep")}>
+            <button type="button" className="btn w-full" disabled={pending} onClick={() => save("keep")}>
               Keep the end date (one night less at {destination})
             </button>
           ) : (
             <p className="muted text-xs">Keeping the end date isn&apos;t possible: there&apos;s no spare night at {destination} to take off.</p>
           )}
-          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("start")}>Start the trip a day earlier</button>
+          <button type="button" className="btn w-full" disabled={pending} onClick={() => save("start")}>Start the trip a day earlier</button>
           {earlierStays.map((st) => (
-            <button key={st.id} type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("take", st.id)}>
+            <button key={st.id} type="button" className="btn w-full" disabled={pending} onClick={() => save("take", st.id)}>
               One night less at {st.name} (now {st.nights} nights)
             </button>
           ))}
