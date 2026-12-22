@@ -122,7 +122,8 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
         const lons = chunk.map((c) => c.pt[1]);
         const found = await gPlacesInBox(FUEL, [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad]);
         // No town from the station's own address: Geoapify's "city" is often the municipality. nameStops finds the nearest real town.
-        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon, brand: (p.datasource?.raw?.brand as string | undefined) || p.name })));
+        els.push(...found.filter((p) => !isClosed({ ...(p.datasource?.raw ?? {}), name: p.name }))
+          .map((p) => ({ lat: p.lat, lon: p.lon, brand: (p.datasource?.raw?.brand as string | undefined) || p.name })));
       }
     } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
   }
@@ -141,6 +142,7 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
   }
   const els = await overpassAny(`[out:json][timeout:40];(${boxes.join("")});out center tags;`, "fuel station");
   return els.flatMap((el) => {
+    if (isClosed(el.tags ?? {})) return [];
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
     return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"], brand: el.tags?.brand || el.tags?.name }];
@@ -168,7 +170,18 @@ function nearRoute(els: { lat: number; lon: number; city?: string; brand?: strin
  */
 function stopScore(s: Station, pos: number, refuelKm: number): number {
   const along = (s.km - pos) / refuelKm; // 1 = exactly at the planned refuel distance
-  return Math.min(s.cluster ?? 1, 4) * 10 + (s.brand ? 12 : 0) - s.offset_m / 100 + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0);
+  const truck = /truck|diesel depot|depot/i.test(s.brand ?? "");
+  // Being beside the road matters most: every 100 m off the route costs as much as a missing brand would after 600 m.
+  return Math.min(s.cluster ?? 1, 4) * 8 + (s.brand ? 12 : 0) - s.offset_m / 50 - (s.offset_m > 600 ? 15 : 0) - (truck ? 20 : 0)
+    + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0);
+}
+
+/** Map data that marks a station as closed or no longer in use ("Temporarily closed" in the name, disused tags). */
+function isClosed(t: Record<string, unknown>): boolean {
+  const str = (k: string) => (typeof t[k] === "string" ? (t[k] as string) : "");
+  if (Object.keys(t).some((k) => /^(disused|abandoned|was|demolished|razed|closed):/.test(k))) return true;
+  if (/^(off|closed)$/i.test(str("opening_hours").trim())) return true;
+  return /\b(temporarily )?closed\b|\bdisused\b|\bderelict\b/i.test(`${str("name")} ${str("description")} ${str("note")} ${str("operational_status")}`);
 }
 
 /**
