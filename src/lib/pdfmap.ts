@@ -42,7 +42,7 @@ function tile(z: number, x: number, y: number): Promise<Buffer | null> {
  * A map of `w` × `h` points showing every point in `pts` ([lat, lon]).
  * Tiles are drawn at about 1.5 pixels per point so labels stay readable when small.
  */
-export async function staticMap(pts: [number, number][], w: number, h: number): Promise<StaticMap> {
+export async function staticMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap> {
   const scale = 1.5;
   const W = w * scale, H = h * scale;
   const lats = pts.map((p) => p[0]), lons = pts.map((p) => p[1]);
@@ -55,7 +55,7 @@ export async function staticMap(pts: [number, number][], w: number, h: number): 
   const jobs: Promise<void>[] = [];
   for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + W) / TILE); tx++)
     for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + H) / TILE); ty++) {
-      if (ty < 0 || ty >= 2 ** z) continue;
+      if (!withTiles || ty < 0 || ty >= 2 ** z) continue;
       jobs.push(tile(z, tx, ty).then((b) => {
         if (b) tiles.push({ src: b, x: (tx * TILE - left) / scale, y: (ty * TILE - top) / scale, size: TILE / scale });
       }));

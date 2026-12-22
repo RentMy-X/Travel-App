@@ -63,13 +63,40 @@ function stopLine(s: FuelStop): string {
   return `km ${Math.round(s.km)}: ${s.name}${s.warn ? ` (${s.warn})` : ""}`;
 }
 
-async function safeMap(pts: [number, number][], w: number, h: number): Promise<StaticMap | null> {
+async function safeMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap | null> {
   if (pts.length < 1) return null;
-  try { return await staticMap(pts, w, h); } catch { return null; }
+  try {
+    return await staticMap(pts, w, h, withTiles);
+  } catch { return null; }
 }
 
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+function errorPage(id: string, msg: string): Response {
+  const esc = msg.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
+  return new Response(
+    `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:sans-serif;padding:24px;max-width:600px">
+<h2 style="color:#b42318">The trip summary PDF could not be made</h2><p>Reason: ${esc}</p>
+<p>Try again in a minute. If it keeps failing, send Claude a screenshot of this page.</p><p><a href="/trips/${id}" style="color:#ea580c">Back to the trip</a></p></body>`,
+    { status: 500, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  try {
+    return await makePdf(id, true);
+  } catch (e) {
+    console.error("PDF with maps failed", e);
+    try {
+      // Maybe a map image was the problem: make it again with plain map backgrounds.
+      return await makePdf(id, false);
+    } catch (e2) {
+      console.error("PDF failed", e2);
+      return errorPage(id, (e2 as Error)?.message ?? String(e2));
+    }
+  }
+}
+
+async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   const t = await tripWithWeather(+id);
   if (!t) return new Response("Trip not found", { status: 404 });
   const { trip, legs, stays, weather, clothing } = t;
@@ -88,9 +115,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const nightDots = stays.map((s) => ({ p: [s.place.lat, s.place.lon] as [number, number], c: INK }));
 
   const DW = 190, DH = 120;
-  const overview = await safeMap(allPts, 531, 230);
+  const overview = await safeMap(allPts, 531, 230, withTiles);
   const dayMaps = new Map<number, StaticMap | null>();
-  await Promise.all(road.map(async (l) => dayMaps.set(l.id, await safeMap(lineOf(l), DW, DH))));
+  await Promise.all(road.map(async (l) => dayMaps.set(l.id, await safeMap(lineOf(l), DW, DH, withTiles))));
 
   const days = eachDay(start, end);
   const doc = (
@@ -106,7 +133,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
           <Text><Text style={st.bold}>Overnight stops: </Text>{stays.map((s) => `${short(s.place.name)} (${daysBetween(s.check_in, s.check_out)})`).join(", ") || "none"}</Text>
         </View>
         <View style={{ marginTop: 10 }}>
-          <MapBox m={overview} w={531} h={230} lines={allLines} dots={[{ p: [legs[0].from_place.lat, legs[0].from_place.lon], c: INK }, ...nightDots]}
+          <MapBox m={overview} w={531} h={230} lines={allLines} dots={[...(legs[0] ? [{ p: [legs[0].from_place.lat, legs[0].from_place.lon] as [number, number], c: INK }] : []), ...nightDots]}
             labels={[...new Map([legs[0]?.from_place, ...stays.map((s) => s.place)].filter(Boolean).map((p) => [p!.name, { p: [p!.lat, p!.lon] as [number, number], t: short(p!.name) }])).values()]} />
         </View>
 
