@@ -10,6 +10,7 @@ import { geocode, haversineKm } from "@/lib/geo";
 import { nameStops, planFuel, townsNear, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM } from "@/lib/limits";
 import { addDays, daysBetween, today } from "@/lib/dates";
+import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
@@ -802,4 +803,44 @@ export async function saveCheckTemplate(form: FormData) {
 export async function deleteOption(type: string, value: string) {
   await sql`delete from travel.options where type = ${type} and value = ${value}`;
   revalidatePath("/settings");
+}
+
+// ---------- Plan the overnight stops again ----------
+/**
+ * Put a new plan of overnight stops in place (from /api/trips/[id]/replan, accepted by the rider).
+ * Days that match an old day keep their planned route and fuel stops; new days are planned by AutoPlan.
+ */
+export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "legs" | "choices" | "delta" | "destStop">, choice: Choice["key"]): Promise<{ error?: string }> {
+  const c = plan.choices.find((x) => x.key === choice);
+  if (!c || plan.stops.length !== plan.legs.length || !plan.legs.length) return { error: "That plan is out of date. Work it out again." };
+  const [trip] = await sql<{ start: string }[]>`select start_date::text as start from travel.trips where id = ${tripId}`;
+  if (!trip) return { error: "This trip no longer exists." };
+  const old = await sql<{ id: number; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; fuel: unknown; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null }[]>`
+    select id, mode, vehicle_id, support_vehicle_id, fuel, fuel_at, over_ok_km, fuel_error from travel.legs where trip_id = ${tripId} order by seq`;
+  const first = old.find((l) => l.mode !== "air");
+  if (!first) return { error: "This trip has no riding days." };
+  const stops = plan.stops.map((s) => ({ ...s }));
+  if (choice === "stay_longer" && plan.destStop >= 0) stops[plan.destStop].nights += -plan.delta;
+  let day = c.start;
+  await sql.begin(async (tx) => {
+    await tx`delete from travel.stays where trip_id = ${tripId}`;
+    await tx`delete from travel.legs where trip_id = ${tripId}`;
+    for (let k = 0; k < plan.legs.length; k++) {
+      const nl = plan.legs[k];
+      const keep = nl.keepLegId != null ? old.find((l) => String(l.id) === String(nl.keepLegId)) : undefined;
+      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via, fuel, fuel_at, over_ok_km, fuel_error)
+        values (${tripId}, ${k}, ${day}, ${first.mode}, ${first.vehicle_id}, ${first.support_vehicle_id}, ${tx.json(nl.from)}, ${tx.json(nl.to)}, ${tx.json(nl.via)},
+          ${keep?.fuel ? tx.json(keep.fuel as never) : null}, ${keep?.fuel_at ?? null}, ${keep?.over_ok_km ?? null}, ${keep?.fuel_error ?? null})`;
+      const s = stops[k];
+      if (s.nights > 0) {
+        await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep)
+          values (${tripId}, ${k}, ${tx.json(s.place)}, ${day}, ${addDays(day, s.nights)}, ${s.accommodation}, ${s.added}, ${s.keep})`;
+        day = addDays(day, s.nights);
+      }
+    }
+    await tx`update travel.trips set start_date = ${c.start}, end_date = ${day} where id = ${tripId}`;
+  });
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
 }

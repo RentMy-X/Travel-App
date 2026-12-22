@@ -36,7 +36,7 @@ export type Leg = {
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
 };
 
-export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean };
+export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean };
 
 export type WeatherDay = {
   day: string; place: string; tmin: number | null; tmax: number | null; precip_mm: number | null;

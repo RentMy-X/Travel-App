@@ -207,6 +207,12 @@ export async function planFuel(places: Place[], vehicle: Vehicle): Promise<FuelP
   };
 }
 
+/** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
+export async function routeLine(points: Place[]): Promise<{ line: [number, number][]; route_km: number }> {
+  const r = await route(points);
+  return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km) };
+}
+
 export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean };
 
 /**

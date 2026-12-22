@@ -5,6 +5,7 @@ import { useWork } from "@/lib/useWork";
 import { setTripBike } from "@/app/actions";
 import { Busy } from "@/components/Spinner";
 import type { Vehicle } from "@/lib/types";
+import Replan from "@/components/Replan";
 
 /**
  * The trip's one motorcycle, with its limits. Picking another bike shows "Change bike" and Cancel;
@@ -15,6 +16,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
   const current = bike ? String(bike.id) : "";
   const [choice, setChoice] = useState(current);
   const [saved, setSaved] = useState<string | null>(null);
+  const [replan, setReplan] = useState(false);
   const picked = bikes.find((x) => String(x.id) === choice);
   const changing = choice !== current && !!picked;
 
@@ -33,7 +35,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
           <p className="text-sm">Ride the <b>{picked!.name}</b> for the whole trip? All days will be planned again with its limits.</p>
           <div className="flex gap-2">
             <button type="button" className="btn flex-1"
-              onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); })}>
+              onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); setReplan(true); })}>
               Change bike
             </button>
             <button type="button" className="btn-ghost" onClick={() => setChoice(current)}>Cancel</button>
@@ -48,6 +50,9 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
               <dt className="muted">Fuel range</dt><dd>refuel every ~{bike.refuel_km} km, max {bike.max_km} km</dd>
             </dl>
           )}
+          {bike && (replan
+            ? <Replan key={bike.id} tripId={tripId} bikeName={bike.name} onClose={() => setReplan(false)} />
+            : <button type="button" className="btn-ghost btn-small" onClick={() => setReplan(true)}>Plan the stops again</button>)}
         </>
       )}
     </section>
