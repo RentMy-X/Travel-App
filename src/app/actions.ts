@@ -687,8 +687,10 @@ export async function saveVehicle(form: FormData) {
   const active = form.get("active") !== "off";
   const dayRaw = num(form.get("max_day_km"), 0);
   const dayKm = kind === "motorcycle" && dayRaw > 0 ? Math.round(dayRaw) : null;
-  if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm} where id=${id}`;
-  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm})`;
+  const iconColor = ["orange", "red", "blue", "green", "yellow", "black", "grey", "white"].includes(String(form.get("icon_color"))) ? String(form.get("icon_color")) : "orange";
+  const icon = ["superbike", "adventure", "offroad", "classic"].includes(String(form.get("icon"))) ? String(form.get("icon")) : "superbike";
+  if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm}, icon=${icon}, icon_color=${iconColor} where id=${id}`;
+  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor})`;
   revalidatePath("/settings");
   revalidatePath("/trips", "layout");
 }

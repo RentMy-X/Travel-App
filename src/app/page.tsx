@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import CopyTrip from "@/components/CopyTrip";
+import BikeIcon from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
@@ -27,7 +28,7 @@ export default async function Home() {
     select trip_id, from_place, to_place, day::text as day, mode, (fuel->>'route_km')::int as km from travel.legs order by trip_id, seq`;
   const stayRows = await sql<{ trip_id: number; check_in: string; check_out: string }[]>`
     select trip_id, check_in::text as check_in, check_out::text as check_out from travel.stays`;
-  // "1,234 km over 6 riding days, 206 km per riding day, longest day 412 km" once every riding day has its route planned and every night a stop.
+  // "1,234 km over 6 riding days, average 206 km per riding day, longest day 412 km" once every riding day has its route planned and every night a stop.
   const distanceLine = (x: (typeof trips)[number]) => {
     const road = legRows.filter((l) => String(l.trip_id) === String(x.id) && l.mode !== "air");
     const nights = eachDay(x.start_date, x.end_date).slice(0, -1);
@@ -41,7 +42,7 @@ export default async function Home() {
     for (const l of road) perDay.set(l.day, (perDay.get(l.day) ?? 0) + Number(l.km));
     return [
       `${n(km)} km over ${days} riding day${days === 1 ? "" : "s"}`,
-      `${n(km / days)} km per riding day`,
+      `average ${n(km / days)} km per riding day`,
       `longest day ${n(Math.max(...perDay.values()))} km`,
     ];
   };
@@ -62,7 +63,14 @@ export default async function Home() {
   const row = (x: (typeof trips)[number], badge?: React.ReactNode) => (
     <li key={x.id} className="card flex items-center gap-2 active:bg-sand">
       <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
+        {x.bike_id ? (
+          <span className="flex w-11 shrink-0 flex-col items-center self-start" title={MODE_LABEL[x.mode]}>
+            <BikeIcon kind={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon} color={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon_color ?? "orange"} className="h-7 w-11" />
+            {x.support && <span className="text-lg leading-none">🚙</span>}
+          </span>
+        ) : (
+          <span className="w-11 shrink-0 self-start text-center text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
+        )}
         <span className="min-w-0 flex-1">
           <span className="block break-words font-medium">{titles.get(String(x.id))!.title}</span>
           {titles.get(String(x.id))!.route && <span className="block text-sm text-ink/80">{titles.get(String(x.id))!.route}</span>}
