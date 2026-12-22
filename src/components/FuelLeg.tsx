@@ -1,6 +1,8 @@
 "use client";
 
 import FuelStopActions from "./FuelStopActions";
+import { NavigateDay, NavigateTo } from "./Navigate";
+import { dayPoints } from "@/lib/nav";
 import { Busy } from "./Spinner";
 
 import { useEffect, useState } from "react";
@@ -17,7 +19,6 @@ import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
-import { mapsLink } from "@/lib/geo";
 import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
@@ -134,7 +135,10 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           )}
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
           {f.stops.length === 0 ? (
-            <p className="text-sm">No stop needed: the destination is within range. Start with a full tank and refuel when you arrive at {short(leg.to_place.name)}.</p>
+            <div className="flex items-center gap-2">
+              <p className="flex-1 text-sm">No stop needed: the destination is within range. Start with a full tank and refuel when you arrive at {short(leg.to_place.name)}.</p>
+              <NavigateTo place={leg.to_place} label={short(leg.to_place.name)} />
+            </div>
           ) : (
             <ol className="divide-y divide-line text-sm">
               <li className="py-2"><span className="font-medium">0 km</span> · Start full at {short(leg.from_place.name)}</li>
@@ -147,12 +151,16 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
                     {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
                     <FuelStopActions legId={leg.id} index={i} stop={s} fromKm={i ? f.stops[i - 1].km : 0} />
                   </span>
-                  <a href={mapsLink(s)} className="btn-ghost btn-small" target="_blank">Map</a>
+                  <NavigateTo place={s} label={`Fuel: ${s.name.split(" · ").pop()}`} check={{ name: s.name, brand: s.brand }} />
                 </li>
               ))}
-              <li className="py-2"><span className="font-medium">{f.route_km} km</span> · ⛽ Arrive and refuel at {short(leg.to_place.name)} <span className="muted">({f.final_gap_km} km on this tank)</span></li>
+              <li className="flex items-center gap-2 py-2">
+                <span className="flex-1"><span className="font-medium">{f.route_km} km</span> · ⛽ Arrive and refuel at {short(leg.to_place.name)} <span className="muted">({f.final_gap_km} km on this tank)</span></span>
+                <NavigateTo place={leg.to_place} label={short(leg.to_place.name)} />
+              </li>
             </ol>
           )}
+          <NavigateDay points={dayPoints(leg)} />
           <RouteMap line={f.line} stops={f.stops} />
           <p className="muted text-xs">Routing: OSRM. Stations and map: © OpenStreetMap contributors.</p>
         </>
