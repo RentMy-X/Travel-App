@@ -66,7 +66,7 @@ export default async function Home() {
           <section className="space-y-2">
             <h2 className="h2">Happening now</h2>
             <ul className="space-y-2">
-              {now.map((x) => row(x, x.total > 0 ? <span className="muted whitespace-nowrap">{x.packed}/{x.total}</span> : null))}
+              {now.map((x) => row(x))}
             </ul>
           </section>
         )}
@@ -77,7 +77,7 @@ export default async function Home() {
             <p className="muted">No trips planned yet.</p>
           ) : (
             <ul className="space-y-2">
-              {upcoming.map((x) => row(x, x.total > 0 ? <span className="muted whitespace-nowrap">{x.packed}/{x.total}</span> : null))}
+              {upcoming.map((x) => row(x))}
             </ul>
           )}
         </section>
