@@ -5,6 +5,7 @@ import { loadTrip } from "@/lib/trips";
 import { today } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export default async function TripLayout({ params, children }: { params: Promise<{ id: string }>; children: React.ReactNode }) {
   const { id } = await params;

@@ -5,6 +5,7 @@ import { allModesOn, options, vehicles } from "@/lib/trips";
 import type { Place } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export default async function NewTrip() {
   // Queries run one after another: parallel queries on one pooled connection can stall Supabase's pooler.

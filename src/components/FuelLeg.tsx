@@ -66,6 +66,9 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Plan this day"}
         </button>
       </div>
+      {!f && leg.fuel_error && !error && !pending && (
+        <p className="text-sm text-alert">Automatic planning failed: {leg.fuel_error.replace(/^Could not plan fuel stops: /, "")} Tap Plan this day to try again.</p>
+      )}
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         <button type="button" className="text-sm text-sea underline" onClick={() => setEditVia(!editVia)}>{editVia ? "Close via points" : "Edit via points"}</button>
         <button type="button" className="text-sm text-sea underline" onClick={() => setChangeEnd(!changeEnd)}>{changeEnd ? "Close" : "Change where this day ends"}</button>

@@ -7,9 +7,10 @@ import { dayLimits, loadTrip, options, vehicles } from "@/lib/trips";
 import { daysBetween, iso, restDays, tripDay } from "@/lib/dates";
 import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
+import AutoPlan from "@/components/AutoPlan";
 
 // Route + fuel station lookups can take a while when the public servers are busy.
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 export default async function Fuel({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -75,6 +76,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
         Fuel stops follow the main road route between your places (OpenStreetMap). If your GPS route is different, add via points so the
         two match. Stations come from OpenStreetMap and may be incomplete in remote areas, so check before relying on one.
       </p>
+      <AutoPlan tripId={t.trip.id} count={legs.filter((l) => !l.fuel && !l.fuel_error && l.vehicle_id).length} />
       {legs.map((l, i) => (
         <Fragment key={l.id}>
         <FuelLeg firstDay={i === 0} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)
