@@ -1,7 +1,7 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
-import { familiar, newNameFor } from "./names";
+import { familiar, isMunicipality, newNameFor } from "./names";
 
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const R = 6371;
@@ -80,7 +80,8 @@ export async function geocode(q: string, near: [number, number] = [-29, 25]): Pr
   // A familiar old name ("Port Elizabeth") is searched as the town's current name; results show both names.
   const renamed = newNameFor(q);
   if (renamed) q = renamed;
-  return (await geocodeRaw(q, near)).map((p) => ({ ...p, name: familiar(p.name) }));
+  // Never offer a municipality as a place (Jesse, Dec 22): only real towns, villages and places to stay.
+  return (await geocodeRaw(q, near)).filter((p) => !isMunicipality(p.name.split(",")[0])).map((p) => ({ ...p, name: familiar(p.name) }));
 }
 
 async function geocodeRaw(q: string, near: [number, number]): Promise<Place[]> {
@@ -144,7 +145,8 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
 
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
 export async function reverseTown(lat: number, lon: number): Promise<string> {
-  return familiar(await reverseTownRaw(lat, lon));
+  const t = await reverseTownRaw(lat, lon);
+  return isMunicipality(t) ? "" : familiar(t);
 }
 
 async function reverseTownRaw(lat: number, lon: number): Promise<string> {

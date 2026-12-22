@@ -52,7 +52,8 @@ async function repairMunicipalNames(tripId: number, legs: Leg[], stays: Stay[]):
       const close = all.filter((t) => haversineKm([p.lat, p.lon], [t.lat, t.lon]) <= 15);
       const towns = close.length ? close : all.some((t) => t.big) ? all.filter((t) => t.big) : all;
       const t = towns.sort((a, b) => haversineKm([p.lat, p.lon], [a.lat, a.lon]) - haversineKm([p.lat, p.lon], [b.lat, b.lon]))[0];
-      if (t) fixed.set(name, { ...p, name: t.name, lat: t.lat, lon: t.lon });
+      // Never keep a municipality name (Jesse, Dec 22): with no town known at all, call it what it is.
+      fixed.set(name, t ? { ...p, name: t.name, lat: t.lat, lon: t.lon } : { ...p, name: "Stop (no town nearby)" });
     } catch { /* try again next time the trip opens */ }
   }
   const fix = (p: Place) => fixed.get(p.name) ?? p;

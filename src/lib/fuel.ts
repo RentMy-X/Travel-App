@@ -103,7 +103,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
   const out: string[] = [];
   for (const s of stops) {
     // One at a time: Nominatim allows one request a second.
-    out.push(s.city || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Fuel station (town lookup failed, tap Re-plan)");
+    out.push((s.city && !isMunicipality(s.city) ? s.city : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Fuel station (town lookup failed, tap Re-plan)");
   }
   return out.map(familiar);
 }
