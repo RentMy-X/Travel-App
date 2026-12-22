@@ -15,6 +15,7 @@ import MoveTrip from "@/components/MoveTrip";
 import { tripTitles } from "@/lib/title";
 import { distanceParts } from "@/lib/distance";
 import DistanceLine from "@/components/DistanceLine";
+import RenameTrip from "@/components/RenameTrip";
 import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
@@ -69,6 +70,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           </span>
         ) : null}
         <div className="min-w-0 flex-1 space-y-1">
+          <RenameTrip tripId={trip.id} name={trip.name ?? ""} />
           {titles.route && <p className="font-medium">{titles.route}</p>}
           {support && <p className="text-sm text-ink/80">With support vehicle</p>}
           <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />

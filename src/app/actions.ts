@@ -134,11 +134,6 @@ export async function removeTrip(id: number) {
   revalidatePath("/");
 }
 
-export async function renameTrip(id: number, name: string) {
-  await sql`update travel.trips set name = ${name.trim()} where id = ${id}`;
-  revalidatePath(`/trips/${id}`);
-}
-
 export async function refreshWeather(id: number) {
   const t = await loadTrip(id);
   if (!t) return;
@@ -859,3 +854,12 @@ export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "
   return {};
 }
 
+
+/** Rename a trip. Blank goes back to "Unnamed trip"; the route line is worked out from the days as before. */
+export async function renameTrip(tripId: number, name: string): Promise<{ error?: string }> {
+  const n = name.trim().slice(0, 120);
+  await sql`update travel.trips set name = ${n} where id = ${tripId}`;
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
