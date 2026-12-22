@@ -112,6 +112,29 @@ export async function refreshWeather(id: number) {
   revalidatePath(`/trips/${id}`, "layout");
 }
 
+/** Move the whole trip to new dates: every day, stay and rest day keeps its place. Weather and clothing are worked out again. */
+export async function moveTrip(tripId: number, newStart: string): Promise<{ error?: string }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(newStart)) return { error: "Pick a start date." };
+  const [t] = await sql<{ start_date: string }[]>`select start_date::text as start_date from travel.trips where id = ${tripId}`;
+  if (!t) return { error: "That trip no longer exists." };
+  const n = daysBetween(t.start_date, newStart);
+  if (n === 0) return {};
+  await sql.begin(async (tx) => {
+    await tx`update travel.trips set start_date = start_date + ${n}::int, end_date = end_date + ${n}::int where id = ${tripId}`;
+    await tx`update travel.legs set day = day + ${n}::int where trip_id = ${tripId}`;
+    await tx`update travel.stays set check_in = check_in + ${n}::int, check_out = check_out + ${n}::int where trip_id = ${tripId}`;
+    await tx`delete from travel.weather_days where trip_id = ${tripId}`;
+  });
+  try {
+    await refreshWeather(tripId);
+  } catch {
+    /* the Overview fetches weather again when it opens */
+  }
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
 // ---------- Packing ----------
 type Remember = "all" | "like" | "kind" | "none";
 

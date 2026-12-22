@@ -11,6 +11,7 @@ import RestDay from "@/components/RestDay";
 import AddDays from "@/components/AddDays";
 import TripBike from "@/components/TripBike";
 import AutoPlan from "@/components/AutoPlan";
+import MoveTrip from "@/components/MoveTrip";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
@@ -39,7 +40,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   return (
     <>
       <section className="card space-y-1">
-        <p className="text-lg font-semibold">{fmtRange(trip.start_date, trip.end_date)}</p>
+        <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
         <p className="muted">
           {trip.kind} · {DIRECTION_LABEL[trip.direction]} · {MODE_LABEL[trip.mode]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
         </p>
