@@ -10,6 +10,7 @@ import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
 import AddDays from "@/components/AddDays";
 import TripBike from "@/components/TripBike";
+import AutoPlan from "@/components/AutoPlan";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
@@ -46,6 +47,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}
       </section>
 
+      <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
       {bikeLegs.length > 0 && (
         <TripBike tripId={trip.id} bike={tripBike} bikes={bikes.filter((b) => b.active || b.id === tripBike?.id)} dayKm={limitOf({ vehicle_id: tripBike?.id ?? null }).km} />
       )}

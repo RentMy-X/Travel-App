@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import Spinner, { Busy } from "./Spinner";
 import { balanceTowns, moveOvernight } from "@/app/actions";
 import type { TownOption } from "@/lib/fuel";
@@ -14,7 +15,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
   const [error, setError] = useState<string | null>(null);
   // Which action is running; the transition's pending flag says whether it still is.
   const [mode, setMode] = useState<"finding" | "moving">("finding");
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const step = pending ? mode : "idle";
   const half = Math.round((b.aKm + b.bKm) / 2);
   const target = half - b.aKm; // km into the second day

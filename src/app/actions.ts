@@ -210,29 +210,6 @@ async function planOne(legId: number, points: Place[], v: Vehicle): Promise<{ er
   return { error };
 }
 
-/**
- * Plan every riding day of a trip that has no fuel plan yet, one after the other
- * (the pooler can't take parallel queries). Stops starting new days after `budgetMs` so the request doesn't time out;
- * those days keep their Plan this day button.
- */
-/** Plan the days of a trip that have no fuel plan yet and haven't failed already (the Fuel tab calls this on opening). */
-export async function planTripMissing(tripId: number): Promise<void> {
-  await planMissing(tripId, 120_000, true);
-  revalidatePath(`/trips/${tripId}`, "layout");
-}
-
-async function planMissing(tripId: number, budgetMs = 120_000, skipFailed = false): Promise<void> {
-  const t0 = Date.now();
-  const legs = await sql<{ id: number; vehicle_id: number; from_place: Place; to_place: Place; via: Place[] }[]>`
-    select id, vehicle_id, from_place, to_place, via from travel.legs
-    where trip_id = ${tripId} and fuel is null and vehicle_id is not null and mode <> 'air'
-      and (${!skipFailed} or fuel_error is null) order by seq`;
-  for (const l of legs) {
-    if (Date.now() - t0 > budgetMs) break;
-    const [v] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${l.vehicle_id}`;
-    if (v) await planOne(l.id, [l.from_place, ...l.via, l.to_place], v);
-  }
-}
 
 /** Fill in town names that an earlier plan couldn't find, without re-planning the route. */
 export async function repairStopNames(legId: number): Promise<void> {
@@ -248,7 +225,6 @@ export async function repairStopNames(legId: number): Promise<void> {
 
 export async function setLegVehicle(legId: number, vehicleId: number) {
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set vehicle_id = ${vehicleId}, fuel = null where id = ${legId} returning trip_id`;
-  if (row) await planMissing(row.trip_id);
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
@@ -256,14 +232,12 @@ export async function setLegVehicle(legId: number, vehicleId: number) {
 export async function setTripBike(tripId: number, bikeId: number) {
   await sql`update travel.legs set vehicle_id = ${bikeId}, fuel = null, fuel_error = null, over_ok_km = null
     where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
-  await planMissing(tripId);
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
 }
 
 export async function setLegVia(legId: number, via: Place[]) {
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
-  if (row) await planMissing(row.trip_id);
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
@@ -309,7 +283,6 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null where id = ${legAId}`;
     await tx`update travel.legs set from_place = ${tx.json(place)}, via = ${tx.json(kept)}, fuel = null, over_ok_km = null where id = ${legBId}`;
   });
-  await planMissing(a.trip_id);
   revalidatePath(`/trips/${a.trip_id}`, "layout");
   return {};
 }
@@ -326,6 +299,9 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
     select id, seq, day::text as day, from_place, to_place from travel.legs where trip_id = ${cur.trip_id} order by seq`;
   const i = legs.findIndex((l) => l.id === legId);
   const a = legs[i];
+  if (!a) return { error: "That day no longer exists. Reload the page." };
+  if (place.name === a.from_place.name || haversineKm([a.from_place.lat, a.from_place.lon], [place.lat, place.lon]) < 3)
+    return { error: `That's where this day starts. Pick a different town to end the day in, or make it a rest day.` };
   const j = legs.findIndex((l, k) => k > i && l.to_place.name === place.name);
 
   if (j === -1) {
@@ -365,7 +341,6 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${cur.trip_id}) o where s.id = o.id`;
     });
   }
-  await planMissing(cur.trip_id);
   revalidatePath(`/trips/${cur.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -387,6 +362,8 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
   if (daysBetween(day, b.day) < 1) return { error: "That day already has travel. Reload the page." };
   const x = b.from_place;
   const k = legs.findIndex((l, n) => n >= i && l.to_place.name === place.name);
+  if (place.name === x.name || haversineKm([x.lat, x.lon], [place.lat, place.lon]) < 3)
+    return { error: `You're already in ${x.name.split(",")[0]} that day. Pick a different town to ride to, or keep it as a rest day.` };
 
   if (k === -1) {
     // New town: ride there on the rest day and sleep there until the next ride.
@@ -430,7 +407,6 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${cur.trip_id}) o where s.id = o.id`;
     });
   }
-  await planMissing(cur.trip_id);
   revalidatePath(`/trips/${cur.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -464,7 +440,6 @@ export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<
       await tx`update travel.stays set check_in = ${next} where id = ${arrival!.id}`;
     }
   });
-  await planMissing(a.trip_id);
   revalidatePath(`/trips/${a.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -534,7 +509,6 @@ export async function addOvernightStop(
       where s.id = o.id`;
   });
   if (accommodation) await sql`insert into travel.options (type, value) values ('accommodation', ${accommodation}) on conflict do nothing`;
-  await planMissing(leg.trip_id);
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -612,7 +586,6 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
       await tx`update travel.trips set start_date = start_date - ${n}::int where id = ${tripId}`;
     });
   }
-  await planMissing(tripId);
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};

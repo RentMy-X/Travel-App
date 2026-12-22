@@ -76,7 +76,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
         Fuel stops follow the main road route between your places (OpenStreetMap). If your GPS route is different, add via points so the
         two match. Stations come from OpenStreetMap and may be incomplete in remote areas, so check before relying on one.
       </p>
-      <AutoPlan tripId={t.trip.id} count={legs.filter((l) => !l.fuel && !l.fuel_error && l.vehicle_id).length} />
+      <AutoPlan days={legs.filter((l) => !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(start, l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
       {legs.map((l, i) => (
         <Fragment key={l.id}>
         <FuelLeg firstDay={i === 0} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)

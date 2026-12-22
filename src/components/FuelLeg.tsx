@@ -2,7 +2,8 @@
 
 import { Busy } from "./Spinner";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useWork } from "@/lib/useWork";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import PlacePicker from "./PlacePicker";
@@ -10,7 +11,9 @@ import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
-import { acceptOverLimit, planLegFuel, repairStopNames, setLegVehicle, setLegVia } from "@/app/actions";
+import { acceptOverLimit, setLegVehicle, setLegVia } from "@/app/actions";
+import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
+import { useRouter } from "next/navigation";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { tripDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
@@ -21,7 +24,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () =
 export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays }: {
   limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
   const [editVia, setEditVia] = useState(false);
   const [overnight, setOvernight] = useState(false);
@@ -33,19 +36,17 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
   const unnamed = !!f?.stops.some((s) => s.name.startsWith("Fuel station"));
   // Older plans may have stops without a town name: look them up quietly in the background.
   useEffect(() => {
-    if (unnamed) repairStopNames(leg.id).catch(() => {});
+    if (unnamed) repairNames(leg.id);
   }, [unnamed, leg.id]);
 
-  const plan = () =>
-    start(async () => {
-      setError(null);
-      try {
-        const r = await planLegFuel(leg.id);
-        if (r.error) setError(`${r.error} Try again in a minute by tapping the ${f ? "Re-plan" : "Plan this day"} button above.`);
-      } catch {
-        setError("Fuel planning didn't go through. Reload the page and try again.");
-      }
-    });
+  const router = useRouter();
+  const planning = useLegBusy(leg.id);
+  const plan = async () => {
+    setError(null);
+    const r = await planLeg(leg.id);
+    if (r.error) setError(`${r.error} Try again in a minute by tapping the ${f ? "Re-plan" : "Plan this day"} button above.`);
+    router.refresh();
+  };
 
   return (
     <section id={`leg-${leg.id}`} className="card scroll-mt-28 space-y-3">
@@ -66,11 +67,11 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
         ) : (
           <span className="flex-1">{!leg.vehicle_id && <span className="text-sm text-alert">Choose the trip&apos;s bike on the Overview first.</span>}</span>
         )}
-        <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
-          {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Plan this day"}
+        <button type="button" className="btn" onClick={plan} disabled={pending || planning || !leg.vehicle_id}>
+          {planning ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Plan this day"}
         </button>
       </div>
-      {!f && leg.fuel_error && !error && !pending && (
+      {!f && leg.fuel_error && !error && !planning && (
         <p className="text-sm text-alert">Automatic planning failed: {leg.fuel_error.replace(/^Could not plan fuel stops: /, "")} Tap Plan this day to try again.</p>
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-1">

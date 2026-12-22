@@ -1,6 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useState } from "react";
+import { useWork } from "@/lib/useWork";
 import { finishReview, neverPack, setItem } from "@/app/actions";
 import { AddItem } from "./PackList";
 import type { TripItem } from "@/lib/types";
@@ -11,7 +12,7 @@ export default function Review({ tripId, kind, bike, early, reviewed, notes, ite
   const [list, patch] = useOptimistic(items, (s, p: { id: number; unused: boolean }) => s.map((i) => (i.id === p.id ? { ...i, unused: p.unused } : i)));
   const [dropped, setDropped] = useState<number[]>([]);
   const [text, setText] = useState(notes);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
 
   return (
     <>

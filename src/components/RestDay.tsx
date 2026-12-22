@@ -2,7 +2,8 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { restDayTravel } from "@/app/actions";
 import type { LaterEnd } from "./ChangeEnd";
@@ -13,7 +14,7 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const short = (n: string) => n.split(",")[0];
   const hit = place ? stops.find((s) => s.place.name === place.name) : undefined;
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;

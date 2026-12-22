@@ -2,7 +2,8 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { changeDayEnd } from "@/app/actions";
 import type { Place } from "@/lib/types";
@@ -13,7 +14,7 @@ export type LaterEnd = { place: Place; label: string; freed: number; hasStay: bo
 export default function ChangeEnd({ legId, later, onDone }: { legId: number; later: LaterEnd[]; onDone: () => void }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const short = (n: string) => n.split(",")[0];
   const hit = place ? later.find((l) => l.place.name === place.name) : undefined;
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;

@@ -2,7 +2,8 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { addOvernightStop } from "@/app/actions";
 import type { FuelStop, Place } from "@/lib/types";
@@ -23,7 +24,7 @@ export default function OvernightStop({
   const [place, setPlace] = useState<Place | null>(null);
   const [acc, setAcc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
 
   // Towns at fuel stops within the daily limit, furthest first.
   const seen = new Set<string>();
@@ -71,7 +72,7 @@ export default function OvernightStop({
         <div className="space-y-2">
           <p className="text-sm font-medium">What happens to the rest of the trip?</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save("push")}>
-            {pending ? <Busy>Saving and planning fuel…</Busy> : "Push later days back a day"}
+            {pending ? <Busy>Saving…</Busy> : "Push later days back a day"}
           </button>
           {spareNights >= 2 ? (
             <button type="button" className="btn w-full" disabled={pending} onClick={() => save("keep")}>

@@ -2,7 +2,8 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import { makeRestDay } from "@/app/actions";
 
 /** Turn this riding day into a rest day; asks whether later days move back or the destination stay gets a night shorter. */
@@ -10,7 +11,7 @@ export default function MakeRest({ legId, here, destination, spareNights, firstD
   legId: number; here: string; destination: string; spareNights: number; firstDay: boolean; onClose: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const save = (how: "push" | "keep") =>
     start(async () => {
       setError(null);

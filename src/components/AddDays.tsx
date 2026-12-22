@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
@@ -45,7 +46,7 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
   const [after, setAfter] = useState(0);
   const [acc, setAcc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
 
   const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setAcc(null); setError(null); };
   const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : true;

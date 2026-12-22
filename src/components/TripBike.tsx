@@ -1,13 +1,13 @@
 "use client";
 
-import { useTransition } from "react";
+import { useWork } from "@/lib/useWork";
 import { setTripBike } from "@/app/actions";
 import { Busy } from "@/components/Spinner";
 import type { Vehicle } from "@/lib/types";
 
 /** The trip's one motorcycle, with its limits. Changing it re-plans every riding day. */
 export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: number; bike: Vehicle | null; bikes: Vehicle[]; dayKm: number }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   return (
     <section className="card space-y-2">
       <h2 className="h2">Bike</h2>
@@ -20,7 +20,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
         {bikes.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
       </select>
       {pending ? (
-        <p className="muted text-sm"><Busy>Planning all days for this bike…</Busy></p>
+        <p className="muted text-sm"><Busy>Switching bike…</Busy></p>
       ) : bike && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="muted">Max per day</dt><dd>{dayKm} km</dd>
