@@ -67,7 +67,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           return parts.length > 0 && (
             <p className="text-sm">
               <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf(l)).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
-              <Link href={`/trips/${trip.id}/fuel`} className="text-sea underline">Open Fuel</Link>
+              <Link href={`/trips/${trip.id}/fuel`} className="text-sea underline">Open Route planning</Link>
             </p>
           );
         })()}

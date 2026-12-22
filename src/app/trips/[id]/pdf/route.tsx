@@ -176,7 +176,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                       {f.warnings.map((x, i) => <Text key={i} style={{ color: "#b42318" }}>{x}</Text>)}
                     </>
                   ) : (
-                    l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Fuel tab to plan this day.</Text>
+                    l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
                   <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
                 </View>

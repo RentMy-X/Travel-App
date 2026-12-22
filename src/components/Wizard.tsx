@@ -161,7 +161,7 @@ export default function Wizard(props: {
                 </div>
               ))}
               <button type="button" className="btn-ghost w-full" onClick={() => set({ stops: [...d.stops, { place: null, nights: d.stops.every((x) => x.nights === 0) ? 0 : 1 }] })}>＋ Add stop</button>
-              <p className="muted">The last leg goes back to the start. To pass through a place on a longer trip, add it as a via point on the Fuel tab.</p>
+              <p className="muted">The last leg goes back to the start. To pass through a place on a longer trip, add it as a via point on the Route planning tab.</p>
             </>
           ) : (
             <>

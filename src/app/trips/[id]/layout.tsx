@@ -15,9 +15,9 @@ export default async function TripLayout({ params, children }: { params: Promise
   const ended = t.trip.end_date <= today();
   const tabs = [
     { href: "", label: "Overview" },
-    { href: "/pack", label: "Pack" },
-    ...(drives ? [{ href: "/fuel", label: "Fuel" }] : []),
-    { href: "/check", label: "Before you go" },
+    ...(drives ? [{ href: "/fuel", label: "Route planning" }] : []),
+    { href: "/pack", label: "Packing list" },
+    // "Before you go" (/check) is hidden for now (Jesse, Dec 22); the page and its data are kept for later.
     { href: "/review", label: ended || t.trip.status === "reviewed" ? "Review ●" : "Review" },
   ];
   return (

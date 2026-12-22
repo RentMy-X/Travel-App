@@ -140,7 +140,7 @@ export default function AddDays({ tripId, stops, departures, endPlace, firstStop
         <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
       </div>
       {error && <p className="text-alert">{error}</p>}
-      <p className="muted text-xs">New or changed rides need their fuel stops found on the Fuel tab.</p>
+      <p className="muted text-xs">New or changed days are planned on the Route planning tab by themselves.</p>
     </div>
   );
 }
