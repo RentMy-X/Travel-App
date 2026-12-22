@@ -1,7 +1,9 @@
 import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
-import { daysBetween, eachDay, fmtDay, fmtRange, iso, tripDay } from "@/lib/dates";
+import { daysBetween, eachDay, fmtDay, fmtRange, iso, today, tripDay } from "@/lib/dates";
+import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
 import { geoapifyKey } from "@/lib/geoapify";
 import { tripTitles } from "@/lib/title";
@@ -110,6 +112,16 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   const total = road.reduce((a, l) => a + (l.fuel?.route_km ?? 0), 0);
   const unplanned = road.filter((l) => !l.fuel).length;
   const wx = new Map(weather.map((w) => [w.day, w]));
+  // Headwind warnings for riding days in the next few days (saved check, or a new one if it's older than 3 hours).
+  const winds = new Map<string, string[]>();
+  for (const l of legs) {
+    if (l.mode === "air" || !l.fuel?.line?.length || !windDue(l.day, today())) continue;
+    let r = l.wind as WindResult | null;
+    if (!windFresh(r, l)) {
+      try { r = await checkWind(l); await sql`update travel.legs set wind = ${sql.json(r)} where id = ${l.id}`; } catch { r = null; }
+    }
+    if (r) winds.set(String(l.id), r.warnings.map(windText));
+  }
 
   const lineOf = (l: (typeof legs)[number]): [number, number][] =>
     l.fuel?.line?.length ? thin(l.fuel.line) : [[l.from_place.lat, l.from_place.lon], [l.to_place.lat, l.to_place.lon]];
@@ -182,6 +194,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                     l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
                   <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
+                  {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>
               </View>
             );

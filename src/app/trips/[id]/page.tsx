@@ -6,6 +6,8 @@ import { tripWithWeather } from "@/lib/tripview";
 import { dayLimits, daysAway } from "@/lib/trips";
 import { limitState } from "@/lib/limits";
 import { daysBetween, fmtRange, iso, restDays, today, tripDay } from "@/lib/dates";
+import { windDue } from "@/lib/wind";
+import HeadWind from "@/components/HeadWind";
 import { Fragment } from "react";
 import RestDay from "@/components/RestDay";
 import AddDays from "@/components/AddDays";
@@ -111,6 +113,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 <a className="underline" href={mapsLink(l.to_place)}>{short(l.to_place.name)}</a>
                 {l.via.length > 0 && <span className="muted"> via {l.via.map((v) => short(v.name)).join(", ")}</span>}
               </p>
+              {l.fuel && l.mode !== "air" && windDue(l.day, today()) && <HeadWind legId={l.id} sig={`${l.day}:${l.fuel.route_km}`} />}
               {stays.filter((s) => s.check_in === l.day && s.place.name === l.to_place.name).map((s) => (
                 <p key={s.id} className="muted pl-3">🛏️ {daysBetween(s.check_in, s.check_out)} night(s){s.accommodation ? ` · ${s.accommodation}` : ""}</p>
               ))}

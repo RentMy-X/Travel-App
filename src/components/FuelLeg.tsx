@@ -2,6 +2,7 @@
 
 import FuelStopActions from "./FuelStopActions";
 import { NavigateDay, NavigateTo } from "./Navigate";
+import HeadWind from "./HeadWind";
 import { dayPoints } from "@/lib/nav";
 import { Busy } from "./Spinner";
 
@@ -160,6 +161,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
               </li>
             </ol>
           )}
+          <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />
           <NavigateDay points={dayPoints(leg)} />
           <RouteMap line={f.line} stops={f.stops} />
           <p className="muted text-xs">Routing: OSRM. Stations and map: © OpenStreetMap contributors.</p>
