@@ -2,7 +2,7 @@ import Link from "next/link";
 import Header from "@/components/Header";
 import CopyTrip from "@/components/CopyTrip";
 import { sql } from "@/lib/db";
-import { allModesOn } from "@/lib/trips";
+import { allModesOn, vehicles } from "@/lib/trips";
 import { fmtRange, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Trip } from "@/lib/types";
 
@@ -12,14 +12,23 @@ const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcyc
 
 export default async function Home() {
   const all = await allModesOn();
-  const trips = (await sql<(Trip & { packed: number; total: number })[]>`
-    select t.*, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
+  const trips = (await sql<(Trip & { packed: number; total: number; bike_id: number | null; support: boolean })[]>`
+    select t.*,
+           (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
+           exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
            (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total
     from travel.trips t
     where ${all} or t.mode in ('motorcycle', 'moto_support')
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const t = today();
+  // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
+  const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");
+  const extra = (x: { bike_id: number | null; support: boolean }) => {
+    const bike = bikes.length > 1 ? bikes.find((b) => String(b.id) === String(x.bike_id))?.name : undefined;
+    const parts = [bike, x.support ? "with support vehicle" : undefined].filter(Boolean);
+    return parts.length ? ` (${parts.join(" ")})` : "";
+  };
   const now = trips.filter((x) => x.start_date <= t && x.end_date >= t).reverse();
   const upcoming = trips.filter((x) => x.start_date > t).reverse();
   const past = trips.filter((x) => x.end_date < t);
@@ -30,7 +39,7 @@ export default async function Home() {
       <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{x.name}</span>
+          <span className="block truncate font-medium">{x.name}{extra(x)}</span>
           <span className="muted block">{fmtRange(x.start_date, x.end_date)} · {x.kind}</span>
         </span>
         {badge}
