@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { tripTitles } from "@/lib/title";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
@@ -54,7 +55,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
 
     const [t] = await tx<{ id: number }[]>`
       insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities)
-      values (${d.name.trim() || kind}, ${kind}, ${d.direction}, ${d.mode}, ${d.startDate}, ${it.endDate}, ${activities})
+      values (${d.name.trim()}, ${kind}, ${d.direction}, ${d.mode}, ${d.startDate}, ${it.endDate}, ${activities})
       returning id`;
     for (const l of it.legs) {
       await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
@@ -103,9 +104,13 @@ export async function copyTrip(id: number): Promise<{ id?: number; error?: strin
   const lists: Record<string, string> = {};
   for (const t of tables) lists[t] = await cols(t);
   const tripCols = await cols("trips");
+  const [src] = await sql<{ name: string; direction: string }[]>`select name, direction from travel.trips where id = ${id}`;
+  if (!src) return { error: "That trip no longer exists." };
+  const srcLegs = await sql<{ from_place: Place; to_place: Place }[]>`select from_place, to_place from travel.legs where trip_id = ${id} order by seq`;
+  const copyName = `Copy of ${tripTitles(src.name, src.direction, srcLegs).title}`;
   const newId = await sql.begin(async (tx) => {
     const [row] = await tx.unsafe<{ id: number }[]>(
-      `insert into travel.trips (${tripCols}) select ${tripCols.replace('"name"', `'Copy of ' || "name"`)} from travel.trips where id = $1 returning id`, [id]);
+      `insert into travel.trips (${tripCols}) select ${tripCols.replace('"name"', "$2")} from travel.trips where id = $1 returning id`, [id, copyName]);
     if (!row) throw new Error("That trip no longer exists.");
     for (const t of tables) {
       if (!lists[t]) continue;

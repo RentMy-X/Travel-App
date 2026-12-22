@@ -4,6 +4,7 @@ import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, iso, tripDay } from "@/lib/dates";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
 import { geoapifyKey } from "@/lib/geoapify";
+import { tripTitles } from "@/lib/title";
 import type { FuelStop, WeatherDay } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -102,6 +103,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   if (!t) return new Response("Trip not found", { status: 404 });
   const { trip, legs, stays, weather, clothing } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date);
+  const { title, route: routeLine } = tripTitles(trip.name, trip.direction, legs);
   const bikes = await vehicles();
   const bike = bikes.find((b) => b.id === legs.find((l) => l.mode === "motorcycle" || l.mode === "moto_support")?.vehicle_id);
   const road = legs.filter((l) => l.mode !== "air");
@@ -122,9 +124,10 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
 
   const days = eachDay(start, end);
   const doc = (
-    <Document title={trip.name}>
+    <Document title={title}>
       <Page size="A4" style={st.page}>
-        <Text style={st.h1}>{trip.name}</Text>
+        <Text style={st.h1}>{title}</Text>
+        {routeLine ? <Text style={{ fontSize: 11, color: MUTED }}>{routeLine}</Text> : null}
         <Text style={{ fontSize: 11, marginTop: 2 }}>{fmtRange(start, end)} · {days.length} days</Text>
         <View style={{ marginTop: 8, gap: 2 }}>
           {bike && (
@@ -198,12 +201,12 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
         </View>
 
         <Text fixed style={{ position: "absolute", bottom: 16, left: 32, right: 32, fontSize: 7, color: MUTED }}
-          render={({ pageNumber, totalPages }) => `${trip.name} · made ${fmtDay(new Date().toISOString().slice(0, 10), { day: "numeric", month: "short", year: "numeric" })} · page ${pageNumber} of ${totalPages}`} />
+          render={({ pageNumber, totalPages }) => `${title} · made ${fmtDay(new Date().toISOString().slice(0, 10), { day: "numeric", month: "short", year: "numeric" })} · page ${pageNumber} of ${totalPages}`} />
       </Page>
     </Document>
   );
   const buf = await renderToBuffer(doc);
-  const file = `${trip.name.replace(/[^\w\- ]+/g, "").trim() || "trip"}.pdf`;
+  const file = `${title.replace(/[^\w\- ]+/g, "").trim() || "trip"}.pdf`;
   return new Response(new Uint8Array(buf), {
     headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${file}"` },
   });

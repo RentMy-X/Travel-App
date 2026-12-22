@@ -71,7 +71,7 @@ export default function Wizard(props: {
   const submit = () =>
     start(async () => {
       try {
-        const r = await createTrip({ ...d, name: d.name || suggestName() });
+        const r = await createTrip({ ...d, name: d.name.trim() });
         if (r?.error) setError(r.error);
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
@@ -294,7 +294,7 @@ export default function Wizard(props: {
           <h2 className="h1">Check and create</h2>
           <label className="block">
             <span className="label">Trip name</span>
-            <input className="input" placeholder={suggestName()} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+            <input className="input" placeholder={`Optional. Left empty: ${suggestName()}`} value={d.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
           <div className="card space-y-1 text-sm">
             <p>{ASK_PURPOSE && <><b>{d.kind}</b> · </>}{DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>

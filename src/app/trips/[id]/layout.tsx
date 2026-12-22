@@ -1,3 +1,4 @@
+import { tripTitles } from "@/lib/title";
 import { notFound } from "next/navigation";
 import Header from "@/components/Header";
 import Tabs from "@/components/Tabs";
@@ -22,7 +23,7 @@ export default async function TripLayout({ params, children }: { params: Promise
   ];
   return (
     <>
-      <Header back="/" title={t.trip.name} />
+      <Header back="/" title={tripTitles(t.trip.name, t.trip.direction, t.legs).title} />
       <Tabs base={`/trips/${id}`} tabs={tabs} />
       <main className="mx-auto max-w-xl space-y-4 px-4 py-4 pb-16">{children}</main>
     </>

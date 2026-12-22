@@ -5,7 +5,8 @@ import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
 import { fmtRange, iso, today } from "@/lib/dates";
-import { MODE_LABEL, type Trip } from "@/lib/types";
+import { MODE_LABEL, type Place, type Trip } from "@/lib/types";
+import { tripTitles } from "@/lib/title";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,9 @@ export default async function Home() {
     where ${all} or t.mode in ('motorcycle', 'moto_support')
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
+  const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place }[]>`
+    select trip_id, from_place, to_place from travel.legs order by trip_id, seq`;
+  const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
   const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");
@@ -40,15 +44,16 @@ export default async function Home() {
       <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
         <span className="min-w-0 flex-1">
-          <span className="block break-words font-medium">{x.name}</span>
+          <span className="block break-words font-medium">{titles.get(String(x.id))!.title}</span>
+          {titles.get(String(x.id))!.route && <span className="block text-sm text-ink/80">{titles.get(String(x.id))!.route}</span>}
           {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
           <span className="muted block">{fmtRange(x.start_date, x.end_date)}</span>
         </span>
         {badge}
       </Link>
       <span className="flex flex-col items-end gap-4">
-        <CopyTrip id={x.id} name={x.name} />
-        <DeleteTrip id={x.id} name={x.name} dates={fmtRange(x.start_date, x.end_date)} />
+        <CopyTrip id={x.id} name={titles.get(String(x.id))!.title} />
+        <DeleteTrip id={x.id} name={titles.get(String(x.id))!.title} dates={fmtRange(x.start_date, x.end_date)} />
       </span>
     </li>
   );
