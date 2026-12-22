@@ -7,6 +7,9 @@ import { Busy } from "@/components/Spinner";
 import type { Vehicle } from "@/lib/types";
 import Replan from "@/components/Replan";
 
+// "Plan the stops again": hidden for now (Jesse, Dec 22: "leave it for future"). The code stays; set to true to bring it back.
+const SHOW_REPLAN = false;
+
 /**
  * The trip's one motorcycle, with its limits. Picking another bike shows "Change bike" and Cancel;
  * changing it re-plans every riding day. Ids are compared as strings: bigint ids arrive from the database as text.
@@ -35,7 +38,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
           <p className="text-sm">Ride the <b>{picked!.name}</b> for the whole trip? All days will be planned again with its limits.</p>
           <div className="flex gap-2">
             <button type="button" className="btn flex-1"
-              onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); setReplan(true); })}>
+              onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); setReplan(SHOW_REPLAN); })}>
               Change bike
             </button>
             <button type="button" className="btn-ghost" onClick={() => setChoice(current)}>Cancel</button>
@@ -50,7 +53,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
               <dt className="muted">Fuel range</dt><dd>refuel every ~{bike.refuel_km} km, max {bike.max_km} km</dd>
             </dl>
           )}
-          {bike && (replan
+          {SHOW_REPLAN && bike && (replan
             ? <Replan key={bike.id} tripId={tripId} bikeName={bike.name} onClose={() => setReplan(false)} />
             : <button type="button" className="btn-ghost btn-small" onClick={() => setReplan(true)}>Plan the stops again</button>)}
         </>

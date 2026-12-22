@@ -13,6 +13,9 @@ import DistanceLine from "@/components/DistanceLine";
 
 export const dynamic = "force-dynamic";
 
+// Copy a trip: hidden for now (Jesse, Dec 22: "leave it for future"). The code stays; set to true to bring it back.
+const SHOW_COPY = false;
+
 const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcycle: "🏍️", moto_support: "🏍️🚙", mixed: "🔀" };
 
 export default async function Home() {
@@ -68,7 +71,7 @@ export default async function Home() {
         {badge}
       </Link>
       <span className="flex flex-col items-end gap-4">
-        <CopyTrip id={x.id} name={titles.get(String(x.id))!.title} />
+        {SHOW_COPY && <CopyTrip id={x.id} name={titles.get(String(x.id))!.title} />}
         <DeleteTrip id={x.id} name={titles.get(String(x.id))!.title} dates={fmtRange(x.start_date, x.end_date)} />
       </span>
     </li>
