@@ -71,7 +71,7 @@ export default function OvernightStop({
         <div className="space-y-2">
           <p className="text-sm font-medium">What happens to the rest of the trip?</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save("push")}>
-            {pending ? <Busy>Saving…</Busy> : "Push later days back a day"}
+            {pending ? <Busy>Saving and planning fuel…</Busy> : "Push later days back a day"}
           </button>
           {spareNights >= 2 ? (
             <button type="button" className="btn w-full" disabled={pending} onClick={() => save("keep")}>
@@ -86,7 +86,6 @@ export default function OvernightStop({
               One night less at {st.name} (now {st.nights} nights)
             </button>
           ))}
-          <p className="muted text-xs">Both new days need their fuel stops found again afterwards.</p>
         </div>
       )}
       {error && <p className="text-sm text-alert">{error}</p>}

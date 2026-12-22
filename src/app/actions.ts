@@ -458,6 +458,7 @@ export async function addOvernightStop(
   const first = leg.via.filter((v) => fromStart(v) < split);
   const second = leg.via.filter((v) => fromStart(v) >= split);
 
+  let newLegId: number | null = null;
   await sql.begin(async (tx) => {
     if (how === "push") {
       await tx`update travel.legs set day = day + ${n}::int where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
@@ -476,9 +477,10 @@ export async function addOvernightStop(
     }
     await tx`update travel.legs set seq = seq + 1 where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null where id = ${legId}`;
-    await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+    const [nl] = await tx<{ id: number }[]>`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
-        ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
+        ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)}) returning id`;
+    newLegId = nl.id;
     await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added)
       values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added})`;
     await tx`update travel.stays s set seq = o.n from (
@@ -486,6 +488,10 @@ export async function addOvernightStop(
       where s.id = o.id`;
   });
   if (accommodation) await sql`insert into travel.options (type, value) values ('accommodation', ${accommodation}) on conflict do nothing`;
+  // Find fuel stops for both new days straight away, one after the other (the pooler can't take parallel queries).
+  // If the fuel servers fail, the day is left unplanned and shows its Find fuel stops button and the attention box.
+  await planLegFuel(legId);
+  if (newLegId) await planLegFuel(newLegId);
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
   revalidatePath("/");
   return {};
