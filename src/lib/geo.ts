@@ -129,7 +129,7 @@ async function nominatimReverse(lat: number, lon: number): Promise<NearPlace[]> 
   return name ? [{ name: clean(name), lat: +h.lat, lon: +h.lon, big: !a.village && !a.hamlet }] : [];
 }
 
-/** "Keimoes", or "near Kenhardt (12 km)" when the point is outside a town. Prefers real towns over nearby hamlets. */
+/** "Keimoes", or "12 km from Kenhardt" when the point is outside a town. Prefers real towns over nearby hamlets. */
 export function townLabel(places: NearPlace[], lat: number, lon: number): string {
   let best: { name: string; score: number; d: number } | null = null;
   for (const p of places) {
@@ -139,7 +139,7 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
   }
   if (!best) return "";
   const km = Math.round(best.d);
-  return km <= 3 ? best.name : `near ${best.name} (${km} km)`;
+  return km <= 3 ? best.name : `${km} km from ${best.name}`;
 }
 
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */

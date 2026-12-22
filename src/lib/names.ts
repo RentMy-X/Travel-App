@@ -17,11 +17,12 @@ export function familiar(name: string): string {
   if (!name) return name;
   const [head, ...rest] = name.split(",");
   const near = head.match(/^near (.+?)( \(\d+ km\))?$/);
-  const town = (near ? near[1] : head).trim();
+  const from = head.match(/^(\d+ km from )(.+)$/);
+  const town = (near ? near[1] : from ? from[2] : head).trim();
   const old = RENAMED[town];
   if (!old || town.includes("(")) return name;
   const shown = `${old} (${town})`;
-  return [near ? `near ${shown}${near[2] ?? ""}` : shown, ...rest].join(",");
+  return [near ? `near ${shown}${near[2] ?? ""}` : from ? `${from[1]}${shown}` : shown, ...rest].join(",");
 }
 
 /** The current official name for a familiar old one ("port elizabeth" → "Gqeberha"), for searching. */

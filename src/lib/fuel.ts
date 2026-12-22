@@ -152,10 +152,17 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
 function nearRoute(els: { lat: number; lon: number; city?: string; brand?: string }[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
   const out: Station[] = [];
   for (const { lat, lon, city, brand } of els) {
+    // Distance to the road itself (between the ~1 km points), not to the nearest point: a station on the road
+    // could otherwise look up to 500 m off it.
     let best = { km: 0, d: Infinity };
-    for (const s of samples) {
-      const d = haversineKm([lat, lon], s.pt);
-      if (d < best.d) best = { km: s.km, d };
+    const cos = Math.cos((lat * Math.PI) / 180);
+    for (let i = 1; i < samples.length; i++) {
+      const [a, b] = [samples[i - 1], samples[i]];
+      const ax = (a.pt[1] - lon) * cos, ay = a.pt[0] - lat, bx = (b.pt[1] - lon) * cos, by = b.pt[0] - lat;
+      const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+      const d = Math.hypot(ax + t * dx, ay + t * dy) * 111.2;
+      if (d < best.d) best = { km: a.km + t * (b.km - a.km), d };
     }
     if (best.d * 1000 > radiusM) continue;
     // Only the town is shown (filled in later for the chosen stops); the Map button finds the exact spot.
@@ -232,13 +239,13 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     if (r.km - pos <= vehicle.max_km) break;
     const limit = Math.min(pos + vehicle.max_km, pin ? pin.km : Infinity);
     const reachable = uniq.filter((s) => s.km > pos + 5 && s.km <= limit);
-    const onRoad = reachable.filter((s) => s.offset_m <= ON_ROUTE_M);
-    const pickFrom = (list: Station[]) => {
-      const good = list.filter((s) => s.km >= pos + vehicle.refuel_km * 0.6);
-      const pool = good.length ? good : list;
-      return pool.length ? pool.reduce((a, b) => (stopScore(b, pos, vehicle.refuel_km) > stopScore(a, pos, vehicle.refuel_km) ? b : a)) : undefined;
-    };
-    let pick: Station | undefined = pickFrom(onRoad) ?? pickFrom(reachable);
+    // Stopping early only adds stops (Jesse, Dec 22: "I'm going to fill up at home"): look between 60% of the usual
+    // refuel distance and the range first, on the road, then off it. Only if that stretch has nothing, take the
+    // furthest station that can be reached.
+    const window = reachable.filter((s) => s.km >= pos + vehicle.refuel_km * 0.6);
+    const best = (list: Station[]) => (list.length ? list.reduce((a, b) => (stopScore(b, pos, vehicle.refuel_km) > stopScore(a, pos, vehicle.refuel_km) ? b : a)) : undefined);
+    let pick: Station | undefined = best(window.filter((s) => s.offset_m <= ON_ROUTE_M)) ?? best(window)
+      ?? reachable.filter((s) => s.offset_m <= ON_ROUTE_M).pop() ?? reachable[reachable.length - 1];
     let warn: string | undefined;
     if (!pick) {
       pick = uniq.find((s) => s.km > pos + vehicle.max_km);

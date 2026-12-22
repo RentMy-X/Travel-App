@@ -41,7 +41,7 @@ export const googleTo = (p: { lat: number; lon: number }) => `https://www.google
 
 /** The station's own page on Google Maps (to see if it's open): searched by brand and town. */
 export function googleCheck(s: { lat: number; lon: number; brand?: string; name: string }): string {
-  const town = s.name.replace(/^near /, "").replace(/ \(\d+ km\)$/, "").split(" · ").pop()!.split(",")[0];
+  const town = s.name.replace(/^near /, "").replace(/^\d+ km from /, "").replace(/ \(\d+ km\)$/, "").split(" · ").pop()!.split(",")[0];
   const what = s.brand && !/^fuel station$/i.test(s.brand) ? s.brand : "fuel station";
   return `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${what}, ${town}` })}`;
 }

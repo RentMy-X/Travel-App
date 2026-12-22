@@ -46,7 +46,11 @@ async function repairMunicipalNames(tripId: number, legs: Leg[], stays: Stay[]):
   const fixed = new Map<string, Place>();
   for (const [name, p] of bad) {
     try {
-      const towns = (await gTownsAround(p.lat, p.lon, 40000)).filter((t) => t.big);
+      // A municipality's point can lie far from its towns: look up to 80 km out, bigger towns first.
+      // A place within 15 km (even a small one, like Three Sisters for Ubuntu) is what riders know the spot as.
+      const all = await gTownsAround(p.lat, p.lon, 80000);
+      const close = all.filter((t) => haversineKm([p.lat, p.lon], [t.lat, t.lon]) <= 15);
+      const towns = close.length ? close : all.some((t) => t.big) ? all.filter((t) => t.big) : all;
       const t = towns.sort((a, b) => haversineKm([p.lat, p.lon], [a.lat, a.lon]) - haversineKm([p.lat, p.lon], [b.lat, b.lon]))[0];
       if (t) fixed.set(name, { ...p, name: t.name, lat: t.lat, lon: t.lon });
     } catch { /* try again next time the trip opens */ }
