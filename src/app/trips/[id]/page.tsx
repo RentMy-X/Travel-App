@@ -46,6 +46,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         </p>
         {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
         {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}
+        <a href={`/trips/${trip.id}/pdf`} className="btn-ghost btn-small mt-2 inline-block">Download trip summary (PDF)</a>
       </section>
 
       <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />

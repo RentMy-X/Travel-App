@@ -1,0 +1,182 @@
+import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { tripWithWeather } from "@/lib/tripview";
+import { vehicles } from "@/lib/trips";
+import { daysBetween, eachDay, fmtDay, fmtRange, iso, tripDay } from "@/lib/dates";
+import { staticMap, type StaticMap } from "@/lib/pdfmap";
+import type { FuelStop, WeatherDay } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+const ORANGE = "#ea580c", INK = "#111111", MUTED = "#5c5f62", LINE = "#e5e5e5";
+const st = StyleSheet.create({
+  page: { padding: 32, fontSize: 9, fontFamily: "Helvetica", color: INK },
+  h1: { fontSize: 18, fontFamily: "Helvetica-Bold" },
+  h2: { fontSize: 12, fontFamily: "Helvetica-Bold", marginTop: 12, marginBottom: 6, color: ORANGE },
+  muted: { color: MUTED },
+  bold: { fontFamily: "Helvetica-Bold" },
+  day: { flexDirection: "row", gap: 10, borderTopWidth: 1, borderTopColor: LINE, paddingVertical: 8 },
+  row: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 2 },
+  credit: { position: "absolute", right: 2, bottom: 1, fontSize: 5, color: MUTED, backgroundColor: "#ffffffcc", paddingHorizontal: 1 },
+});
+
+const short = (n: string) => n.split(",")[0];
+const thin = (line: [number, number][], max = 400) => line.filter((_, i) => i % Math.ceil(line.length / max) === 0 || i === line.length - 1);
+
+function MapBox({ m, w, h, lines, dots, labels = [] }: { m: StaticMap | null; w: number; h: number; lines: [number, number][][]; dots: { p: [number, number]; c: string }[]; labels?: { p: [number, number]; t: string }[] }) {
+  if (!m) return <View style={{ width: w, height: h, backgroundColor: "#f4f4f4" }} />;
+  return (
+    <View style={{ width: w, height: h, overflow: "hidden", position: "relative", backgroundColor: "#f4f4f4", borderWidth: 0.5, borderColor: LINE }}>
+      {m.tiles.map((t, i) => (
+        <Image key={i} src={t.src} style={{ position: "absolute", left: t.x, top: t.y, width: t.size, height: t.size }} />
+      ))}
+      <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
+        {lines.map((l, i) => (
+          <Polyline key={i} points={l.map(([a, b]) => m.project(a, b).join(",")).join(" ")} stroke={ORANGE} strokeWidth={2} fill="none" />
+        ))}
+        {dots.map((d, i) => {
+          const [x, y] = m.project(d.p[0], d.p[1]);
+          return <Circle key={i} cx={x} cy={y} r={2.5} fill={d.c} stroke="#ffffff" strokeWidth={0.8} />;
+        })}
+      </Svg>
+      {labels.map((l, i) => {
+        const [x, y] = m.project(l.p[0], l.p[1]);
+        return <Text key={i} style={{ position: "absolute", left: x + 4, top: y - 4, fontSize: 6.5, fontFamily: "Helvetica-Bold", backgroundColor: "#ffffffcc", paddingHorizontal: 1 }}>{l.t}</Text>;
+      })}
+      <Text style={st.credit}>© OpenStreetMap</Text>
+    </View>
+  );
+}
+
+function weatherText(w: WeatherDay | undefined): string {
+  if (!w) return "Weather: not available yet.";
+  const parts = [
+    w.tmin != null && w.tmax != null ? `${Math.round(w.tmin)}–${Math.round(w.tmax)} °C` : null,
+    w.rain_chance != null ? `rain chance ${Math.round(w.rain_chance)}%` : null,
+    w.precip_mm != null ? `${Math.round(w.precip_mm * 10) / 10} mm` : null,
+    w.wind_ms != null ? `wind ${Math.round(w.wind_ms * 3.6)} km/h` : null,
+  ].filter(Boolean);
+  return `${w.source === "seasonal" ? "Typical weather (past years)" : "Forecast"} for ${short(w.place)}: ${parts.join(", ")}.`;
+}
+
+function stopLine(s: FuelStop): string {
+  return `km ${Math.round(s.km)}: ${s.name}${s.warn ? ` (${s.warn})` : ""}`;
+}
+
+async function safeMap(pts: [number, number][], w: number, h: number): Promise<StaticMap | null> {
+  if (pts.length < 1) return null;
+  try { return await staticMap(pts, w, h); } catch { return null; }
+}
+
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const t = await tripWithWeather(+id);
+  if (!t) return new Response("Trip not found", { status: 404 });
+  const { trip, legs, stays, weather, clothing } = t;
+  const start = iso(trip.start_date), end = iso(trip.end_date);
+  const bikes = await vehicles();
+  const bike = bikes.find((b) => b.id === legs.find((l) => l.mode === "motorcycle" || l.mode === "moto_support")?.vehicle_id);
+  const road = legs.filter((l) => l.mode !== "air");
+  const total = road.reduce((a, l) => a + (l.fuel?.route_km ?? 0), 0);
+  const unplanned = road.filter((l) => !l.fuel).length;
+  const wx = new Map(weather.map((w) => [w.day, w]));
+
+  const lineOf = (l: (typeof legs)[number]): [number, number][] =>
+    l.fuel?.line?.length ? thin(l.fuel.line) : [[l.from_place.lat, l.from_place.lon], [l.to_place.lat, l.to_place.lon]];
+  const allLines = road.map(lineOf);
+  const allPts = allLines.flat();
+  const nightDots = stays.map((s) => ({ p: [s.place.lat, s.place.lon] as [number, number], c: INK }));
+
+  const DW = 190, DH = 120;
+  const overview = await safeMap(allPts, 531, 230);
+  const dayMaps = new Map<number, StaticMap | null>();
+  await Promise.all(road.map(async (l) => dayMaps.set(l.id, await safeMap(lineOf(l), DW, DH))));
+
+  const days = eachDay(start, end);
+  const doc = (
+    <Document title={trip.name}>
+      <Page size="A4" style={st.page}>
+        <Text style={st.h1}>{trip.name}</Text>
+        <Text style={{ fontSize: 11, marginTop: 2 }}>{fmtRange(start, end)} · {days.length} days</Text>
+        <View style={{ marginTop: 8, gap: 2 }}>
+          {bike && (
+            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ?? "—"} km per day · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
+          )}
+          <Text><Text style={st.bold}>Total riding: </Text>{Math.round(total)} km over {road.length} riding days{unplanned ? ` (${unplanned} day${unplanned > 1 ? "s" : ""} not planned yet)` : ""}</Text>
+          <Text><Text style={st.bold}>Overnight stops: </Text>{stays.map((s) => `${short(s.place.name)} (${daysBetween(s.check_in, s.check_out)})`).join(", ") || "none"}</Text>
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <MapBox m={overview} w={531} h={230} lines={allLines} dots={[{ p: [legs[0].from_place.lat, legs[0].from_place.lon], c: INK }, ...nightDots]}
+            labels={[...new Map([legs[0]?.from_place, ...stays.map((s) => s.place)].filter(Boolean).map((p) => [p!.name, { p: [p!.lat, p!.lon] as [number, number], t: short(p!.name) }])).values()]} />
+        </View>
+
+        <Text style={st.h2}>Day by day</Text>
+        {days.map((d) => {
+          const rides = legs.filter((l) => l.day === d);
+          const w = wx.get(d);
+          if (!rides.length) {
+            const here = stays.find((s) => s.check_in <= d && d < s.check_out);
+            return (
+              <View key={d} style={st.day} wrap={false}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={st.bold}>{tripDay(start, d)}: {here ? `Rest day in ${short(here.place.name)}` : "Rest day"}</Text>
+                  <Text style={st.muted}>{weatherText(w)}</Text>
+                </View>
+              </View>
+            );
+          }
+          return rides.map((l) => {
+            const f = l.fuel;
+            return (
+              <View key={l.id} style={st.day} wrap={false}>
+                {l.mode !== "air" && (
+                  <MapBox m={dayMaps.get(l.id) ?? null} w={DW} h={DH} lines={[lineOf(l)]}
+                    dots={[
+                      { p: [l.from_place.lat, l.from_place.lon], c: INK },
+                      { p: [l.to_place.lat, l.to_place.lon], c: INK },
+                      ...(f?.stops ?? []).map((s) => ({ p: [s.lat, s.lon] as [number, number], c: "#eab308" })),
+                    ]} />
+                )}
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km` : ""}</Text>
+                  {l.via.length > 0 && <Text style={st.muted}>via {l.via.map((v) => short(v.name)).join(", ")}</Text>}
+                  {f ? (
+                    <>
+                      <Text style={{ marginTop: 3 }}>{f.stops.length ? "Fuel stops:" : "No fuel stop needed."}</Text>
+                      {f.stops.map((s, i) => <Text key={i}>  {stopLine(s)}</Text>)}
+                      {f.stops.length > 0 && <Text style={st.muted}>Last {Math.round(f.final_gap_km)} km to {short(l.to_place.name)} after the last stop.</Text>}
+                      {f.warnings.map((x, i) => <Text key={i} style={{ color: "#b42318" }}>{x}</Text>)}
+                    </>
+                  ) : (
+                    l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Fuel tab to plan this day.</Text>
+                  )}
+                  <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
+                </View>
+              </View>
+            );
+          });
+        })}
+
+        <View wrap={false}>
+          <Text style={st.h2}>Clothing rules used for this trip</Text>
+          <View style={[st.row, st.bold]}>
+            <Text style={{ width: 150 }}>Item</Text><Text style={{ width: 50 }}>Qty</Text><Text style={{ flex: 1 }}>Why</Text>
+          </View>
+          {clothing.lines.map((c) => (
+            <View key={c.rule.id} style={st.row}>
+              <Text style={{ width: 150 }}>{c.rule.name}</Text><Text style={{ width: 50 }}>{c.qty}</Text><Text style={{ flex: 1 }}>{c.why}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text fixed style={{ position: "absolute", bottom: 16, left: 32, right: 32, fontSize: 7, color: MUTED }}
+          render={({ pageNumber, totalPages }) => `${trip.name} · made ${fmtDay(new Date().toISOString().slice(0, 10), { day: "numeric", month: "short", year: "numeric" })} · page ${pageNumber} of ${totalPages}`} />
+      </Page>
+    </Document>
+  );
+  const buf = await renderToBuffer(doc);
+  const file = `${trip.name.replace(/[^\w\- ]+/g, "").trim() || "trip"}.pdf`;
+  return new Response(new Uint8Array(buf), {
+    headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${file}"` },
+  });
+}
