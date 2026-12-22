@@ -3,6 +3,7 @@ import SaveButton from "@/components/SaveButton";
 import BikeIcon, { BIKE_COLORS, BIKE_ICONS } from "@/components/BikeIcon";
 import { deleteOption, saveAllModes, saveMaxDayKm, saveVehicle } from "@/app/actions";
 import { allModesOn, maxDayKm, options, vehicles } from "@/lib/trips";
+import { mapServiceStatus } from "@/lib/geoapify";
 
 export default async function Settings() {
   const vs = await vehicles();
@@ -10,6 +11,7 @@ export default async function Settings() {
   const acts = await options("activity");
   const accs = await options("accommodation");
   const dayKm = await maxDayKm();
+  const mapService = await mapServiceStatus();
   const allModes = await allModesOn();
   return (
     <>
@@ -103,6 +105,7 @@ export default async function Settings() {
         </label>
         <SaveButton label="Save" />
       </form>
+      <p className="muted px-1 text-sm">Map service: {mapService}</p>
     </>
   );
 }

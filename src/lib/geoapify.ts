@@ -97,3 +97,16 @@ export async function gReverse(lat: number, lon: number): Promise<{ name: string
 export function gTileUrl(z: number, x: number, y: number, retina = false): string {
   return `https://maps.geoapify.com/v1/tile/osm-bright/${z}/${x}/${y}${retina ? "@2x" : ""}.png?apiKey=${encodeURIComponent(geoapifyKey())}`;
 }
+
+/** Which map service the app is using, for Settings. One tiny geocoding request checks the key; the key itself is never shown. */
+export async function mapServiceStatus(): Promise<string> {
+  if (!geoapifyKey()) return "free servers (no Geoapify key found)";
+  try {
+    const r = await fetch(url("/v1/geocode/search", { text: "Bloemfontein", limit: 1 }), { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (r.status === 401 || r.status === 403) return "free servers (Geoapify key not accepted)";
+    if (!r.ok) return `Geoapify (key found, but Geoapify answered with error ${r.status} just now)`;
+    return "Geoapify";
+  } catch {
+    return "Geoapify (key found, but Geoapify could not be reached just now)";
+  }
+}
