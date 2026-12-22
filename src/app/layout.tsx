@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
+import { ConfirmHost } from "@/components/Confirm";
 
 export const metadata: Metadata = {
   title: "Trips",
@@ -13,7 +14,7 @@ export const viewport: Viewport = { themeColor: "#ea580c", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-ZA">
-      <body className="min-h-dvh pb-28 antialiased">{children}<BottomNav /></body>
+      <body className="min-h-dvh pb-28 antialiased">{children}<BottomNav /><ConfirmHost /></body>
     </html>
   );
 }

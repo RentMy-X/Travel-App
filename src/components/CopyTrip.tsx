@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { copyTrip } from "@/app/actions";
 import { Busy } from "./Spinner";
+import { askConfirm } from "./Confirm";
 
 /** Makes a separate copy of a trip ("Copy of …") and opens it, e.g. to try another bike. */
 export default function CopyTrip({ id, name }: { id: number; name: string }) {
@@ -14,7 +15,7 @@ export default function CopyTrip({ id, name }: { id: number; name: string }) {
     <span className="flex flex-col items-end">
       <button type="button" className="btn-ghost btn-small" disabled={busy}
         onClick={async () => {
-          if (!window.confirm(`Make a copy of "${name}"? The copy is separate: changes to one don't touch the other.`)) return;
+          if (!(await askConfirm({ title: name, question: "Make a copy of this trip?", note: "The copy is separate: changes to one don't touch the other." }))) return;
           setBusy(true); setError(null);
           try {
             const r = await copyTrip(id);

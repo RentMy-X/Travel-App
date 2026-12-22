@@ -12,6 +12,7 @@ import AddDays from "@/components/AddDays";
 import TripBike from "@/components/TripBike";
 import AutoPlan from "@/components/AutoPlan";
 import MoveTrip from "@/components/MoveTrip";
+import { tripTitles } from "@/lib/title";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
@@ -172,7 +173,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
       </section>
 
       <div className="pt-2 text-center">
-        <ActionButton action={deleteTrip.bind(null, trip.id)} confirmText="Delete this trip and its lists?" className="text-sm text-alert underline">
+        <ActionButton action={deleteTrip.bind(null, trip.id)} confirmTitle={tripTitles(trip.name, trip.direction, legs).title} confirmSub={fmtRange(iso(trip.start_date), iso(trip.end_date))} confirmText="Delete this trip?" confirmNote="This can't be undone." className="text-sm text-alert underline">
           Delete trip
         </ActionButton>
       </div>

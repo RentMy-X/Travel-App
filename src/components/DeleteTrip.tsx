@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { removeTrip } from "@/app/actions";
 import { Busy } from "./Spinner";
+import { askConfirm } from "./Confirm";
 
 /** Small red Delete link on a trip card. Asks first, naming the trip and its dates (two trips can share a name). */
 export default function DeleteTrip({ id, name, dates }: { id: number; name: string; dates: string }) {
@@ -12,7 +13,7 @@ export default function DeleteTrip({ id, name, dates }: { id: number; name: stri
   return (
     <button type="button" className="text-xs text-alert underline" disabled={busy}
       onClick={async () => {
-        if (!window.confirm(`Delete this trip?\n\n${name}\n${dates}\n\nIts days, routes, packing list and notes are deleted too. This can't be undone.`)) return;
+        if (!(await askConfirm({ title: name, sub: dates, question: "Delete this trip?", note: "This can't be undone.", danger: true }))) return;
         setBusy(true);
         try { await removeTrip(id); } finally { setBusy(false); router.refresh(); }
       }}>
