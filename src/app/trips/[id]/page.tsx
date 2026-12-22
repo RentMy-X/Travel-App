@@ -13,6 +13,9 @@ import TripBike from "@/components/TripBike";
 import AutoPlan from "@/components/AutoPlan";
 import MoveTrip from "@/components/MoveTrip";
 import { tripTitles } from "@/lib/title";
+import { distanceParts } from "@/lib/distance";
+import DistanceLine from "@/components/DistanceLine";
+import BikeIcon from "@/components/BikeIcon";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
@@ -36,27 +39,13 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
     hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
   }));
 
+  const titles = tripTitles(trip.name, trip.direction, legs);
+  const support = trip.mode === "moto_support" || legs.some((l) => l.mode === "moto_support" || l.support_vehicle_id != null);
+
   const seasonal = weather.some((w) => w.source === "seasonal");
 
   return (
     <>
-      <section className="card space-y-1">
-        <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
-        <p className="muted">
-          {DIRECTION_LABEL[trip.direction]} · {MODE_LABEL[trip.mode]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
-        </p>
-        {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
-        {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}
-        <a href={`/trips/${trip.id}/pdf`} className="btn-ghost btn-small mt-2 inline-block">Download trip summary (PDF)</a>
-      </section>
-
-      <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
-      {bikeLegs.length > 0 && (
-        <TripBike tripId={trip.id} bike={tripBike} bikes={bikes.filter((b) => b.active || b.id === tripBike?.id)} dayKm={limitOf({ vehicle_id: tripBike?.id ?? null }).km} />
-      )}
-
-      <section className="card space-y-3">
-        <h2 className="h2">Itinerary</h2>
         {(() => {
           const road = legs.filter((l) => l.mode !== "air");
           const n = {
@@ -66,12 +55,40 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           };
           const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} unplanned day${n.unplanned > 1 ? "s" : ""}`].filter(Boolean);
           return parts.length > 0 && (
-            <p className="text-sm">
+            <section className={`card text-sm ${n.long ? "border-2 border-alert" : "border-2 border-sun"}`}>
               <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf(l)).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
               <Link href={`/trips/${trip.id}/fuel`} className="text-sea underline">Open Route planning</Link>
-            </p>
+            </section>
           );
         })()}
+      <section className="card flex gap-3">
+        {tripBike ? (
+          <span className="flex w-11 shrink-0 flex-col items-center pt-1" title={MODE_LABEL[trip.mode]}>
+            <BikeIcon kind={tripBike.icon} color={tripBike.icon_color} className="h-7 w-11" />
+            {support && <span className="text-lg leading-none">🚙</span>}
+          </span>
+        ) : null}
+        <div className="min-w-0 flex-1 space-y-1">
+          {titles.route && <p className="font-medium">{titles.route}</p>}
+          {support && <p className="text-sm text-ink/80">With support vehicle</p>}
+          <MoveTrip tripId={trip.id} start={iso(trip.start_date)} end={iso(trip.end_date)} />
+          <DistanceLine parts={distanceParts(legs.map((l) => ({ day: l.day, mode: l.mode, km: l.fuel?.route_km })), stays, iso(trip.start_date), iso(trip.end_date))} className="block text-sm" />
+          <p className="muted">
+            {DIRECTION_LABEL[trip.direction]} · {daysAway(trip)} day{daysAway(trip) > 1 ? "s" : ""}
+          </p>
+          {untilStart > 0 && <p className="text-sm text-sea">Leaving in {untilStart} day{untilStart > 1 ? "s" : ""}</p>}
+          {trip.activities.length > 0 && <p className="text-sm">Activities: {trip.activities.join(", ")}</p>}
+          <a href={`/trips/${trip.id}/pdf`} className="btn-ghost btn-small mt-2 inline-block">Download trip summary (PDF)</a>
+        </div>
+      </section>
+
+      <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
+      {bikeLegs.length > 0 && (
+        <TripBike tripId={trip.id} bike={tripBike} bikes={bikes.filter((b) => b.active || b.id === tripBike?.id)} dayKm={limitOf({ vehicle_id: tripBike?.id ?? null }).km} />
+      )}
+
+      <section className="card space-y-3">
+        <h2 className="h2">Itinerary</h2>
         <ol className="space-y-3 text-sm">
           {legs.map((l, i) => (
             <Fragment key={l.id}>
