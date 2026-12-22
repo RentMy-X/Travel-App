@@ -63,7 +63,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           </select>
         </label>
         <button type="button" className="btn" onClick={plan} disabled={pending || !leg.vehicle_id}>
-          {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Find fuel stops"}
+          {pending ? <Busy>Planning…</Busy> : f ? "Re-plan" : "Plan this day"}
         </button>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1">

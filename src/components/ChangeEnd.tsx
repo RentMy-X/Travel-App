@@ -65,7 +65,7 @@ export default function ChangeEnd({ legId, later, onDone }: { legId: number; lat
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier")}>
             Move later days {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier
           </button>
-          <p className="muted text-xs">The stops in between are dropped. Find fuel stops for this day again afterwards.</p>
+          <p className="muted text-xs">The stops in between are dropped. Tap Plan this day again afterwards.</p>
         </div>
       )}
       {error && <p className="text-sm text-alert">{error}</p>}

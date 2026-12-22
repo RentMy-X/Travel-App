@@ -233,7 +233,7 @@ export async function acceptOverLimit(legId: number, accept: boolean) {
 /** Towns near `targetKm` along a planned day's route, for moving the night before it. */
 export async function balanceTowns(legId: number, targetKm: number): Promise<{ towns: TownOption[]; error?: string }> {
   const [leg] = await sql<{ fuel: { line: [number, number][] } | null }[]>`select fuel from travel.legs where id = ${legId}`;
-  if (!leg?.fuel) return { towns: [], error: "Find fuel stops for that day first." };
+  if (!leg?.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
   try {
     const towns = await townsNear(leg.fuel.line, targetKm);
     return { towns, error: towns.length ? undefined : "No towns found near the halfway point." };
@@ -266,7 +266,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   const r1 = await planLegFuel(legAId);
   const r2 = await planLegFuel(legBId);
   const err = r1.error ?? r2.error;
-  return err ? { error: `The stop moved, but fuel planning failed: ${err} Tap Find fuel stops on both days.` } : {};
+  return err ? { error: `The stop moved, but fuel planning failed: ${err} Tap Plan this day on both days.` } : {};
 }
 
 /**
@@ -489,7 +489,7 @@ export async function addOvernightStop(
   });
   if (accommodation) await sql`insert into travel.options (type, value) values ('accommodation', ${accommodation}) on conflict do nothing`;
   // Find fuel stops for both new days straight away, one after the other (the pooler can't take parallel queries).
-  // If the fuel servers fail, the day is left unplanned and shows its Find fuel stops button and the attention box.
+  // If the fuel servers fail, the day is left unplanned and shows its Plan this day button and the attention box.
   await planLegFuel(legId);
   if (newLegId) await planLegFuel(newLegId);
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
