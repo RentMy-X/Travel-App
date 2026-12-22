@@ -58,7 +58,7 @@ export default function Wizard(props: {
 
   // "Start - End" one way, else "Start - furthest point - Start" (Jesse, Dec 22).
   const suggestName = () => {
-    const short = (p: Place | null | undefined) => p?.name.split(",")[0] ?? "";
+    const short = (p: Place | null | undefined) => (p?.name.split(",")[0] ?? "").replace(/ (Local|Metropolitan|District) Municipality$/, "");
     const from = d.start;
     const places = d.direction === "circular" ? d.stops.map((s) => s.place).filter((p): p is Place => !!p) : d.destination ? [d.destination] : [];
     if (!from || !places.length) return "Trip";
