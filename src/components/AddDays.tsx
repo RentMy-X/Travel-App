@@ -56,7 +56,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
   const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setExtra(0); setStayLonger(false); setAcc(null); setError(null); };
   const isHome = !!home && !!place && place.name === home.name;
   const short = (n: string) => n.split(",")[0];
-  const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : true;
+  const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : kind === "extend" ? !!place || (stayLonger && extra >= 1) : true;
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
   const canEarlier = tripStart > today && addDays(tripStart, -n) >= today;
@@ -66,7 +66,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
       const input: AddDaysInput =
         kind === "nights" ? { kind, legId: legId!, nights: n, grow }
         : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc, grow }
-        : kind === "extend" ? { kind, place, nightsBefore: place ? 1 + extra : n, nightsAfter: place ? after : 0, accommodation: acc }
+        : kind === "extend" ? { kind, place, nightsBefore: place ? 1 + extra : extra, nightsAfter: place ? after : 0, accommodation: acc }
         : { kind, nights: n };
       try {
         const r = await addTripDays(tripId, input);
@@ -127,24 +127,21 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
       {kind === "extend" && (
         <>
           {/* Jesse (Dec 22): one simple line for "ride home"; staying longer first is opt-in, and no nights are asked at home. */}
-          <p className="label">Ride on from {endPlace} to (optional)</p>
+          <p className="label">Ride on from {endPlace} to</p>
           {home && (
             <button type="button" className={`chip ${isHome ? "chip-on" : ""}`} onClick={() => { setPlace(isHome ? null : home); setAfter(0); }}>
               🏠 Home: {short(home.name)}
             </button>
           )}
           <PlacePicker label={home ? "Or another place" : "Place"} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} />
-          {!place ? (
+          {/* Jesse (Dec 22): the arrival night is a given; don't ask for it. Staying longer is opt-in. */}
+          {place && <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)} on {fmtDay(addDays(tripEnd, 1 + extra))}</p>}
+          {stayLonger
+            ? <Count label={`Extra nights in ${endPlace}${place ? " first" : ""}`} value={extra} min={place ? 0 : 1} onChange={setExtra} />
+            : <button type="button" className="text-sm text-sea underline" onClick={() => { setStayLonger(true); if (!place) setExtra(1); }}>Stay longer in {endPlace}{place ? " first" : ""}</button>}
+          {!place && stayLonger && <p className="muted text-xs">You stay {extra} more night{extra > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, extra))}.</p>}
+          {place && (
             <>
-              <Count label={`Extra nights in ${endPlace}`} value={n} min={1} onChange={setN} />
-              <p className="muted text-xs">You stay {n} more night{n > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, n))}.</p>
-            </>
-          ) : (
-            <>
-              <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)} on {fmtDay(addDays(tripEnd, 1 + extra))}</p>
-              {stayLonger
-                ? <Count label={`Extra nights in ${endPlace} first`} value={extra} min={0} onChange={setExtra} />
-                : <button type="button" className="text-sm text-sea underline" onClick={() => setStayLonger(true)}>Stay longer in {endPlace} first</button>}
               {!isHome && (
                 <>
                   <Count label={`How many nights in ${short(place.name)}?`} value={after} min={0} onChange={setAfter} />
