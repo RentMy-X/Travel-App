@@ -1,6 +1,7 @@
 import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
+import { familiar, isMunicipality } from "./names";
 import { FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number };
@@ -104,7 +105,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
     // One at a time: Nominatim allows one request a second.
     out.push(s.city || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Fuel station (town lookup failed, tap Re-plan)");
   }
-  return out;
+  return out.map(familiar);
 }
 
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
@@ -120,7 +121,8 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
         const lats = chunk.map((c) => c.pt[0]);
         const lons = chunk.map((c) => c.pt[1]);
         const found = await gPlacesInBox(FUEL, [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad]);
-        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon, city: p.city || p.town || p.village })));
+        // No town from the station's own address: Geoapify's "city" is often the municipality. nameStops finds the nearest real town.
+        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon })));
       }
     } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
   }
@@ -235,7 +237,7 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
         const towns = await gPlacesInBox(TOWNS, box);
         const fuelPts = await gPlacesInBox(FUEL, box);
         els = [
-          ...towns.filter((t) => t.name).map((t) => ({ lat: t.lat, lon: t.lon, tags: { name: t.name!, place: (t.categories ?? []).includes("populated_place.village") ? "village" : "town" } })),
+          ...towns.filter((t) => t.name && !isMunicipality(t.name)).map((t) => ({ lat: t.lat, lon: t.lon, tags: { name: t.name!, place: (t.categories ?? []).includes("populated_place.village") ? "village" : "town" } })),
           ...fuelPts.map((f) => ({ lat: f.lat, lon: f.lon, tags: { amenity: "fuel" } })),
         ];
       } catch (e) { console.error("Geoapify towns near failed, using Overpass", e); els = null; }
@@ -254,7 +256,7 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
       if (best.d > 8) continue;
       const hasFuel = fuel.some((f) => haversineKm(pt, f) <= 3);
       const score = Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (el.tags.place === "village" ? 15 : 0) + best.d;
-      out.push({ name: el.tags["name:en"] || el.tags.name, lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, score });
+      out.push({ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, score });
     }
     const seen = new Set<string>();
     return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, 3)

@@ -5,6 +5,7 @@
  */
 import { fetchJson } from "./http";
 import type { Place } from "./types";
+import { bestName, familiar, isMunicipality } from "./names";
 
 export const geoapifyKey = () => process.env.GEOAPIFY_API_KEY?.trim() || "";
 const API = "https://api.geoapify.com";
@@ -26,7 +27,7 @@ export async function gRoute(points: Place[]): Promise<{ line: [number, number][
   return { line, km: f.properties.distance / 1000 };
 }
 
-type PlaceFeature = { properties: { name?: string; city?: string; town?: string; village?: string; lat: number; lon: number; categories?: string[] } };
+type PlaceFeature = { properties: { name?: string; city?: string; town?: string; village?: string; lat: number; lon: number; categories?: string[]; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string> } };
 
 /** Points of the given Geoapify categories inside a box (south, west, north, east). Up to 500. */
 export async function gPlacesInBox(categories: string, box: [number, number, number, number]): Promise<PlaceFeature["properties"][]> {
@@ -35,7 +36,8 @@ export async function gPlacesInBox(categories: string, box: [number, number, num
     url("/v2/places", { categories, filter: `rect:${w.toFixed(4)},${s.toFixed(4)},${e.toFixed(4)},${n.toFixed(4)}`, limit: 500, lang: "en" }),
     { timeoutMs: 15000 },
   );
-  return (j.features ?? []).map((f) => f.properties);
+  // English, then Afrikaans names where the map data has them (Jesse, Dec 22: the local names are often unfamiliar).
+  return (j.features ?? []).map((f) => ({ ...f.properties, name: bestName(f.properties) }));
 }
 
 export const FUEL = "service.vehicle.fuel";
@@ -49,14 +51,17 @@ export async function gTownsAround(lat: number, lon: number, radiusM: number): P
   );
   return (j.features ?? [])
     .map((f) => f.properties)
-    .filter((p) => p.name)
-    .map((p) => ({ name: p.name!, lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") }));
+    .map((p) => ({ ...p, name: bestName(p) }))
+    .filter((p) => p.name && !isMunicipality(p.name))
+    .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") }));
 }
 
 type GeoResult = {
   name?: string; formatted?: string; city?: string; town?: string; village?: string; suburb?: string; county?: string; state?: string; country?: string;
-  lat: number; lon: number; result_type?: string; category?: string;
+  lat: number; lon: number; result_type?: string; category?: string; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string>;
 };
+// Geoapify's "city" is sometimes the municipality (for example "Umsobomvu" for Colesberg): never show that as the town.
+const townOf = (r: GeoResult) => [r.town, r.village, r.city, r.suburb].find((x) => x && !isMunicipality(x)) ?? "";
 
 const STAY: Record<string, string> = {
   "accommodation.hotel": "Hotel", "accommodation.guest_house": "Guest house", "accommodation.motel": "Motel", "accommodation.hostel": "Backpackers",
@@ -75,9 +80,9 @@ export async function gSearch(q: string, near: [number, number]): Promise<Place[
     if (["street", "postcode", "building"].includes(r.result_type ?? "")) continue;
     const cat = r.category ?? "";
     const kind = STAY[cat] ?? STAY[cat.split(".")[0]] ?? "";
-    const base = r.name || r.city || r.town || r.village || r.suburb || r.formatted?.split(",")[0] || "";
+    const base = [bestName(r), townOf(r), r.formatted?.split(",")[0]].find((x) => x && !isMunicipality(x)) || "";
     if (!base) continue;
-    const town = r.city || r.town || r.village || "";
+    const town = townOf(r);
     const label = [base, kind, town && town !== base ? town : "", r.state || r.country || ""].filter(Boolean).join(", ");
     out.push({ name: label, lat: +r.lat.toFixed(5), lon: +r.lon.toFixed(5) });
   }
@@ -88,8 +93,8 @@ export async function gSearch(q: string, near: [number, number]): Promise<Place[
 export async function gReverse(lat: number, lon: number): Promise<{ name: string; lat: number; lon: number; big: boolean }[]> {
   const j = await fetchJson<{ results: GeoResult[] }>(url("/v1/geocode/reverse", { lat, lon, type: "city", format: "json", lang: "en" }), { timeoutMs: 8000 });
   return (j.results ?? []).flatMap((r) => {
-    const name = r.city || r.town || r.village || r.name;
-    return name ? [{ name, lat: r.lat, lon: r.lon, big: !!r.city }] : [];
+    const name = townOf(r) || (r.name && !isMunicipality(r.name) ? bestName(r) : "");
+    return name ? [{ name: familiar(name), lat: r.lat, lon: r.lon, big: !!r.city && !r.town && !r.village }] : [];
   });
 }
 

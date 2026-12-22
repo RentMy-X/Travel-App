@@ -1,6 +1,9 @@
 import { sql } from "./db";
 import { daysBetween, iso } from "./dates";
-import type { ClothingRule, Leg, Mode, PackingItem, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
+import { isMunicipality } from "./names";
+import { geoapifyKey, gTownsAround } from "./geoapify";
+import { haversineKm } from "./geo";
+import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
 
 /**
  * On a trip of more than one day, a stop without a night is not a day of its own: it becomes a via point
@@ -30,6 +33,40 @@ async function mergeNoNightStops(tripId: number, legs: Leg[], stays: Stay[]): Pr
  * A "ride" that starts and ends in the same town (and has no via points) is a rest day: remove the ride and
  * join the two stays there into one. The day itself stays in the trip, as a rest day. Returns true if anything changed.
  */
+/**
+ * Geoapify sometimes gave a municipality instead of a town ("Ubuntu Local Municipality", Dec 22). Put the nearest real town
+ * in its place on every day and stay, and re-plan days whose fuel stops carry such names. Returns true if anything changed.
+ */
+async function repairMunicipalNames(tripId: number, legs: Leg[], stays: Stay[]): Promise<boolean> {
+  const bad = new Map<string, Place>();
+  for (const l of legs) for (const p of [l.from_place, l.to_place, ...l.via]) if (isMunicipality(p.name)) bad.set(p.name, p);
+  const badFuel = legs.filter((l) => l.fuel?.stops.some((s) => isMunicipality(s.name)));
+  if (!bad.size && !badFuel.length) return false;
+  if (!geoapifyKey()) return false;
+  const fixed = new Map<string, Place>();
+  for (const [name, p] of bad) {
+    try {
+      const towns = (await gTownsAround(p.lat, p.lon, 40000)).filter((t) => t.big);
+      const t = towns.sort((a, b) => haversineKm([p.lat, p.lon], [a.lat, a.lon]) - haversineKm([p.lat, p.lon], [b.lat, b.lon]))[0];
+      if (t) fixed.set(name, { ...p, name: t.name, lat: t.lat, lon: t.lon });
+    } catch { /* try again next time the trip opens */ }
+  }
+  const fix = (p: Place) => fixed.get(p.name) ?? p;
+  const touched = legs.filter((l) => badFuel.includes(l) || [l.from_place, l.to_place, ...l.via].some((p) => fixed.has(p.name)));
+  if (!touched.length) return false;
+  await sql.begin(async (tx) => {
+    for (const l of touched) {
+      // The day's ends moved to the real town, or its fuel stops had municipality names: plan it again.
+      await tx`update travel.legs set from_place = ${tx.json(fix(l.from_place))}, to_place = ${tx.json(fix(l.to_place))}, via = ${tx.json(l.via.map(fix))},
+        fuel = null, fuel_error = null where id = ${l.id} and trip_id = ${tripId}`;
+    }
+    for (const s of stays) if (fixed.has(s.place.name)) await tx`update travel.stays set place = ${tx.json(fix(s.place))} where id = ${s.id}`;
+  });
+  for (const l of touched) { l.from_place = fix(l.from_place); l.to_place = fix(l.to_place); l.via = l.via.map(fix); l.fuel = null; l.fuel_error = null; }
+  for (const s of stays) s.place = fix(s.place);
+  return true;
+}
+
 async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Promise<boolean> {
   let changed = false;
   for (const l of [...legs]) {
@@ -65,6 +102,7 @@ export async function loadTrip(id: number) {
     check_in: iso(s.check_in),
     check_out: iso(s.check_out),
   }));
+  await repairMunicipalNames(id, legs, stays);
   if (trip.start_date !== trip.end_date) {
     await mergeNoNightStops(id, legs, stays);
     await sameTownToRestDay(id, legs, stays);

@@ -1,6 +1,7 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
+import { familiar, newNameFor } from "./names";
 
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const R = 6371;
@@ -76,6 +77,13 @@ async function nominatim(q: string): Promise<Hit[]> {
  * `near` is roughly where Jesse is (from his internet connection), else the middle of South Africa.
  */
 export async function geocode(q: string, near: [number, number] = [-29, 25]): Promise<Place[]> {
+  // A familiar old name ("Port Elizabeth") is searched as the town's current name; results show both names.
+  const renamed = newNameFor(q);
+  if (renamed) q = renamed;
+  return (await geocodeRaw(q, near)).map((p) => ({ ...p, name: familiar(p.name) }));
+}
+
+async function geocodeRaw(q: string, near: [number, number]): Promise<Place[]> {
   if (geoapifyKey()) {
     try {
       const g = await gSearch(q, near);
@@ -136,6 +144,10 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
 
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
 export async function reverseTown(lat: number, lon: number): Promise<string> {
+  return familiar(await reverseTownRaw(lat, lon));
+}
+
+async function reverseTownRaw(lat: number, lon: number): Promise<string> {
   if (geoapifyKey()) {
     try {
       const t = townLabel(await gTownsAround(lat, lon, 40000), lat, lon) || townLabel(await gReverse(lat, lon), lat, lon);
