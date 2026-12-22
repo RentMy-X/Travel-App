@@ -41,7 +41,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
       setError(null);
       try {
         const r = await planLegFuel(leg.id);
-        if (r.error) setError(`${r.error} Try again in a minute by tapping the ${f ? "Re-plan" : "Find fuel stops"} button above.`);
+        if (r.error) setError(`${r.error} Try again in a minute by tapping the ${f ? "Re-plan" : "Plan this day"} button above.`);
       } catch {
         setError("Fuel planning didn't go through. Reload the page and try again.");
       }
