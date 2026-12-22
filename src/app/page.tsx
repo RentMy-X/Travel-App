@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import CopyTrip from "@/components/CopyTrip";
+import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
 import { fmtRange, iso, today } from "@/lib/dates";
@@ -45,7 +46,10 @@ export default async function Home() {
         </span>
         {badge}
       </Link>
-      <CopyTrip id={x.id} name={x.name} />
+      <span className="flex flex-col items-end gap-4">
+        <CopyTrip id={x.id} name={x.name} />
+        <DeleteTrip id={x.id} name={x.name} dates={fmtRange(x.start_date, x.end_date)} />
+      </span>
     </li>
   );
 

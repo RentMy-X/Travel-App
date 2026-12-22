@@ -122,6 +122,12 @@ export async function deleteTrip(id: number) {
   redirect("/");
 }
 
+/** Delete a trip from My Trips (stays on the page). Everything of the trip goes with it. */
+export async function removeTrip(id: number) {
+  await sql`delete from travel.trips where id = ${id}`;
+  revalidatePath("/");
+}
+
 export async function renameTrip(id: number, name: string) {
   await sql`update travel.trips set name = ${name.trim()} where id = ${id}`;
   revalidatePath(`/trips/${id}`);
