@@ -62,3 +62,17 @@ export default function BikeIcon({ kind, color, className = "h-6 w-10" }: { kind
     </svg>
   );
 }
+
+/** The support vehicle, drawn like the bikes. Always blue (Jesse, Dec 22). */
+export function VanIcon({ className = "h-6 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 40" className={className} role="img" aria-label="Support vehicle" style={{ color: "#2563eb" }}>
+      <path d="M2 9 Q2 6 5 6 L42 6 Q45 6 47 8.5 L54 17 L60 19 Q62 20 62 23 L62 28 Q62 30 60 30 L4 30 Q2 30 2 28 Z" fill="currentColor" />
+      <path d="M43 9.5 L50.5 18 L43 18 Z" fill="#fff" />
+      <rect x={30} y={9.5} width={10} height={8.5} rx={1} fill="#fff" />
+      <rect x={17} y={9.5} width={10} height={8.5} rx={1} fill="#fff" />
+      <circle cx={13} cy={30} r={10} fill="#fff" /><circle cx={51} cy={30} r={10} fill="#fff" />
+      <Wheel cx={13} /><Wheel cx={51} />
+    </svg>
+  );
+}

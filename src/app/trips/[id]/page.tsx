@@ -15,7 +15,7 @@ import MoveTrip from "@/components/MoveTrip";
 import { tripTitles } from "@/lib/title";
 import { distanceParts } from "@/lib/distance";
 import DistanceLine from "@/components/DistanceLine";
-import BikeIcon from "@/components/BikeIcon";
+import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import { options, vehicles } from "@/lib/trips";
 import { weatherEmoji, FORECAST_DAYS } from "@/lib/weather";
 import { DIRECTION_LABEL, MODE_LABEL } from "@/lib/types";
@@ -65,7 +65,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         {tripBike ? (
           <span className="flex w-11 shrink-0 flex-col items-center pt-1" title={MODE_LABEL[trip.mode]}>
             <BikeIcon kind={tripBike.icon} color={tripBike.icon_color} className="h-7 w-11" />
-            {support && <span className="text-lg leading-none">🚙</span>}
+            {support && <VanIcon className="mt-1 h-7 w-11" />}
           </span>
         ) : null}
         <div className="min-w-0 flex-1 space-y-1">

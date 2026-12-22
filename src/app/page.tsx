@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import CopyTrip from "@/components/CopyTrip";
-import BikeIcon from "@/components/BikeIcon";
+import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
@@ -53,7 +53,7 @@ export default async function Home() {
         {x.bike_id ? (
           <span className="flex w-11 shrink-0 flex-col items-center self-start" title={MODE_LABEL[x.mode]}>
             <BikeIcon kind={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon} color={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon_color ?? "orange"} className="h-7 w-11" />
-            {x.support && <span className="text-lg leading-none">🚙</span>}
+            {x.support && <VanIcon className="mt-1 h-7 w-11" />}
           </span>
         ) : (
           <span className="w-11 shrink-0 self-start text-center text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
