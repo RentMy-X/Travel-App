@@ -26,6 +26,34 @@ async function mergeNoNightStops(tripId: number, legs: Leg[], stays: Stay[]): Pr
   return changed;
 }
 
+/**
+ * A "ride" that starts and ends in the same town (and has no via points) is a rest day: remove the ride and
+ * join the two stays there into one. The day itself stays in the trip, as a rest day. Returns true if anything changed.
+ */
+async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Promise<boolean> {
+  let changed = false;
+  for (const l of [...legs]) {
+    if (l.from_place.name !== l.to_place.name || l.via.length) continue;
+    const before = stays.find((x) => x.check_out === l.day && x.place.name === l.from_place.name);
+    const after = stays.find((x) => x.check_in === l.day && x.place.name === l.to_place.name);
+    if (!before || !after) continue;
+    await sql.begin(async (tx) => {
+      await tx`delete from travel.legs where id = ${l.id}`;
+      await tx`update travel.stays set check_out = ${after.check_out} where id = ${before.id}`;
+      await tx`delete from travel.stays where id = ${after.id}`;
+      await tx`update travel.legs x set seq = o.n from (
+        select id, row_number() over (order by seq) - 1 as n from travel.legs where trip_id = ${tripId}) o where x.id = o.id`;
+      await tx`update travel.stays x set seq = o.n from (
+        select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${tripId}) o where x.id = o.id`;
+    });
+    legs.splice(legs.indexOf(l), 1);
+    before.check_out = after.check_out;
+    stays.splice(stays.indexOf(after), 1);
+    changed = true;
+  }
+  return changed;
+}
+
 export async function loadTrip(id: number) {
   const [trip] = await sql<Trip[]>`select * from travel.trips where id = ${id}`;
   if (!trip) return null;
@@ -37,7 +65,10 @@ export async function loadTrip(id: number) {
     check_in: iso(s.check_in),
     check_out: iso(s.check_out),
   }));
-  if (trip.start_date !== trip.end_date) await mergeNoNightStops(id, legs, stays);
+  if (trip.start_date !== trip.end_date) {
+    await mergeNoNightStops(id, legs, stays);
+    await sameTownToRestDay(id, legs, stays);
+  }
   return { trip, legs, stays };
 }
 
