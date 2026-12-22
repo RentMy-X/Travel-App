@@ -1,3 +1,5 @@
+import { geoapifyKey, gTileUrl } from "./geoapify";
+
 /** Small static maps for the trip PDF: OpenStreetMap tiles under the route line. Tiles that fail are left blank. */
 
 export type MapTile = { src: Buffer; x: number; y: number; size: number };
@@ -25,7 +27,8 @@ function tile(z: number, x: number, y: number): Promise<Buffer | null> {
   if (!cache.has(key)) {
     cache.set(key, limited(async () => {
       try {
-        const r = await fetch(`https://tile.openstreetmap.org/${key}.png`, {
+        const [tz, tx, ty] = key.split("/").map(Number);
+        const r = await fetch(geoapifyKey() ? gTileUrl(tz, tx, ty) : `https://tile.openstreetmap.org/${key}.png`, {
           headers: { "User-Agent": "travel-planner-app/1.0 (personal trip planner)" },
           signal: AbortSignal.timeout(8000),
         });

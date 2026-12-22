@@ -3,6 +3,7 @@ import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, iso, tripDay } from "@/lib/dates";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
+import { geoapifyKey } from "@/lib/geoapify";
 import type { FuelStop, WeatherDay } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ function MapBox({ m, w, h, lines, dots, labels = [] }: { m: StaticMap | null; w:
         const [x, y] = m.project(l.p[0], l.p[1]);
         return <Text key={i} style={{ position: "absolute", left: x + 4, top: y - 4, fontSize: 6.5, fontFamily: "Helvetica-Bold", backgroundColor: "#ffffffcc", paddingHorizontal: 1 }}>{l.t}</Text>;
       })}
-      <Text style={st.credit}>© OpenStreetMap</Text>
+      <Text style={st.credit}>{geoapifyKey() ? "© OpenStreetMap contributors · Geoapify" : "© OpenStreetMap"}</Text>
     </View>
   );
 }

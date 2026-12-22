@@ -1,11 +1,15 @@
 import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
+import { FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number };
 
-/** Driving route via the public OSRM server (OpenStreetMap data). Returns [lat, lon] points. */
+/** Route: Geoapify motorcycle routing when there's a key, else (or if it fails) the public OSRM server. [lat, lon] points. */
 async function route(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
+  if (geoapifyKey()) {
+    try { return await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); }
+  }
   const coords = points.map((p) => `${p.lon},${p.lat}`).join(";");
   const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
   const j = await fetchJson<{ code: string; routes: { distance: number; geometry: { coordinates: [number, number][] } }[] }>(url, { timeoutMs: 20000 });
@@ -80,7 +84,12 @@ async function overpassAny(q: string, what: string, timeoutMs = 45000): Promise<
 export async function nameStops(stops: { lat: number; lon: number; city?: string }[]): Promise<string[]> {
   const todo = stops.filter((s) => !s.city);
   let places: { name: string; lat: number; lon: number; big: boolean }[] = [];
-  if (todo.length) {
+  if (todo.length && geoapifyKey()) {
+    try {
+      for (const s of todo) places.push(...(await gTownsAround(s.lat, s.lon, 30000)));
+    } catch (e) { console.error("Geoapify towns failed", e); places = []; }
+  }
+  if (todo.length && !places.length) {
     const q = `[out:json][timeout:25];(${todo.map((s) => `node[place~"^(city|town|village)$"](around:30000,${s.lat.toFixed(4)},${s.lon.toFixed(4)});`).join("")});out tags;`;
     try {
       places = (await overpassAny(q, "map", 25000))
@@ -101,6 +110,25 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
 async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
+  let els: { lat: number; lon: number; city?: string }[] | null = null;
+  if (geoapifyKey()) {
+    try {
+      els = [];
+      // Boxes of about 60 km of route each, one after the other (stays well inside the free plan's rate limit).
+      for (let i = 0; i < samples.length; i += 60) {
+        const chunk = samples.slice(i, i + 61);
+        const lats = chunk.map((c) => c.pt[0]);
+        const lons = chunk.map((c) => c.pt[1]);
+        const found = await gPlacesInBox(FUEL, [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad]);
+        els.push(...found.map((p) => ({ lat: p.lat, lon: p.lon, city: p.city || p.town || p.village })));
+      }
+    } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
+  }
+  if (!els) els = await overpassStations(samples, pad);
+  return nearRoute(els, samples, radiusM);
+}
+
+async function overpassStations(samples: { pt: [number, number]; km: number }[], pad: number): Promise<{ lat: number; lon: number; city?: string }[]> {
   const boxes: string[] = [];
   for (let i = 0; i < samples.length; i += 25) {
     const chunk = samples.slice(i, i + 26);
@@ -110,11 +138,16 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
     boxes.push(`node[amenity=fuel](${bb});way[amenity=fuel](${bb});`);
   }
   const els = await overpassAny(`[out:json][timeout:40];(${boxes.join("")});out center tags;`, "fuel station");
-  const out: Station[] = [];
-  for (const el of els) {
+  return els.flatMap((el) => {
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
-    if (lat == null || lon == null) continue;
+    return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"] }];
+  });
+}
+
+function nearRoute(els: { lat: number; lon: number; city?: string }[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
+  const out: Station[] = [];
+  for (const { lat, lon, city } of els) {
     let best = { km: 0, d: Infinity };
     for (const s of samples) {
       const d = haversineKm([lat, lon], s.pt);
@@ -122,7 +155,7 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
     }
     if (best.d * 1000 > radiusM) continue;
     // Only the town is shown (filled in later for the chosen stops); the Map button finds the exact spot.
-    out.push({ name: el.tags?.["addr:city"] ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
+    out.push({ name: city ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000) });
   }
   return out.sort((a, b) => a.km - b.km);
 }
@@ -189,7 +222,19 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
   const bb = [Math.min(...lats) - 0.1, Math.min(...lons) - 0.1, Math.max(...lats) + 0.1, Math.max(...lons) + 0.1].map((x) => x.toFixed(4)).join(",");
   const q = `[out:json][timeout:25];(node[place~"^(city|town|village)$"](${bb});node[amenity=fuel](${bb});way[amenity=fuel](${bb}););out center tags;`;
   {
-    const els = await overpassAny(q, "map");
+    let els: OverpassEl[] | null = null;
+    if (geoapifyKey()) {
+      try {
+        const box: [number, number, number, number] = [Math.min(...lats) - 0.1, Math.min(...lons) - 0.1, Math.max(...lats) + 0.1, Math.max(...lons) + 0.1];
+        const towns = await gPlacesInBox(TOWNS, box);
+        const fuelPts = await gPlacesInBox(FUEL, box);
+        els = [
+          ...towns.filter((t) => t.name).map((t) => ({ lat: t.lat, lon: t.lon, tags: { name: t.name!, place: (t.categories ?? []).includes("populated_place.village") ? "village" : "town" } })),
+          ...fuelPts.map((f) => ({ lat: f.lat, lon: f.lon, tags: { amenity: "fuel" } })),
+        ];
+      } catch (e) { console.error("Geoapify towns near failed, using Overpass", e); els = null; }
+    }
+    if (!els) els = await overpassAny(q, "map");
     const fuel = els.filter((e) => e.tags?.amenity === "fuel").map((e) => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon] as [number, number]).filter(([a, b]) => a != null && b != null);
     const out: (TownOption & { score: number })[] = [];
     for (const el of els) {

@@ -1,5 +1,6 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
+import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
 
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const R = 6371;
@@ -75,6 +76,12 @@ async function nominatim(q: string): Promise<Hit[]> {
  * `near` is roughly where Jesse is (from his internet connection), else the middle of South Africa.
  */
 export async function geocode(q: string, near: [number, number] = [-29, 25]): Promise<Place[]> {
+  if (geoapifyKey()) {
+    try {
+      const g = await gSearch(q, near);
+      if (g.length) return g;
+    } catch (e) { console.error("Geoapify search failed, using Photon/Nominatim", e); }
+  }
   // External web services (not the database), so asking them together is fine.
   const res = await Promise.allSettled([photon(q, near, "place"), photon(q, near, "tourism"), photon(q, near, "leisure:resort"), nominatim(q)]);
   const all = res.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
@@ -129,6 +136,12 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
 
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
 export async function reverseTown(lat: number, lon: number): Promise<string> {
+  if (geoapifyKey()) {
+    try {
+      const t = townLabel(await gTownsAround(lat, lon, 40000), lat, lon) || townLabel(await gReverse(lat, lon), lat, lon);
+      if (t) return t;
+    } catch { /* try the free services */ }
+  }
   try {
     const t = townLabel(await photonReverse(lat, lon), lat, lon);
     if (t) return t;
