@@ -65,18 +65,18 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
                 {" · "}
                 {kind === "long" && <span className="font-bold text-alert">Long day: {l.fuel!.route_km} km, {l.fuel!.route_km - lim(l)} km over your {lim(l)} km limit</span>}
                 {kind === "short" && <span className="font-medium text-sun">Short day: {l.fuel!.route_km} km{balances.has(l.id) ? " (see the suggestion)" : ""}</span>}
-                {kind === "unplanned" && <span className="muted">Unplanned day: no fuel plan yet</span>}
+                {kind === "unplanned" && <span className="muted">Attention needed</span>}
               </li>
             ))}
           </ul>
-          <p className="muted mt-2 text-xs">Each day uses its bike&apos;s daily limit. A short day is under half of it.</p>
+          {attention.some((a) => a.kind !== "unplanned") && <p className="muted mt-2 text-xs">Each day uses its bike&apos;s daily limit. A short day is under half of it.</p>}
         </div>
       )}
       <p className="muted">
         Fuel stops follow the main road route between your places (OpenStreetMap). If your GPS route is different, add via points so the
         two match. Stations come from OpenStreetMap and may be incomplete in remote areas, so check before relying on one.
       </p>
-      <AutoPlan days={legs.filter((l) => !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(start, l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
+      <AutoPlan days={legs.filter((l) => !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: tripDay(start, l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
       {legs.map((l, i) => (
         <Fragment key={l.id}>
         <FuelLeg firstDay={i === 0} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)

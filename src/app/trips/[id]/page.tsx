@@ -53,7 +53,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             short: road.filter((l) => l.fuel && l.fuel.route_km < lim(l) / 2).length,
             unplanned: road.filter((l) => !l.fuel).length,
           };
-          const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} unplanned day${n.unplanned > 1 ? "s" : ""}`].filter(Boolean);
+          const parts = [n.long && `${n.long} long day${n.long > 1 ? "s" : ""}`, n.short && `${n.short} short day${n.short > 1 ? "s" : ""}`, n.unplanned && `${n.unplanned} day${n.unplanned > 1 ? "s need" : " needs"} attention`].filter(Boolean);
           return parts.length > 0 && (
             <section className={`card text-sm ${n.long ? "border-2 border-alert" : "border-2 border-sun"}`}>
               <span className={n.long ? "font-bold text-alert" : ""}>{parts.join(" · ")}</span> ({(() => { const b = road.map((l) => limitOf(l)).find((x) => x.bike); return b ? `${b.bike!.name}: ${b.km} km/day` : `limit ${limitOf({ vehicle_id: null }).km} km/day`; })()}).{" "}
@@ -82,7 +82,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         </div>
       </section>
 
-      <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && !l.fuel_error && l.vehicle_id).map((l) => ({ id: l.id, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
+      <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: tripDay(iso(trip.start_date), l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
       {bikeLegs.length > 0 && (
         <TripBike tripId={trip.id} bike={tripBike} bikes={bikes.filter((b) => b.active || b.id === tripBike?.id)} dayKm={limitOf({ vehicle_id: tripBike?.id ?? null }).km} />
       )}
@@ -97,7 +97,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 <span><span className="font-medium">{tripDay(iso(trip.start_date), l.day)}{l.fuel ? ` · ${l.fuel.route_km} km` : ""}</span> · {MODE_LABEL[l.mode]}</span>
                 {l.mode !== "air" && (() => {
                   const st = limitState(l, lim(l));
-                  const tag = !l.fuel ? ["Unplanned day", "bg-line text-muted"]
+                  const tag = !l.fuel ? ["Attention needed", "bg-line text-muted"]
                     : st === "over" || st === "far" ? [`Long day · ${l.fuel.route_km - lim(l)} km over`, "bg-alert text-white"]
                     : st === "accepted" ? ["Long day · accepted", "bg-sand text-ink"]
                     : l.fuel.route_km < lim(l) / 2 ? ["Short day", "bg-sun-light text-sun"] : null;
