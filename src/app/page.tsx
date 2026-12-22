@@ -4,7 +4,7 @@ import CopyTrip from "@/components/CopyTrip";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, vehicles } from "@/lib/trips";
-import { fmtRange, iso, today } from "@/lib/dates";
+import { eachDay, fmtRange, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Place, type Trip } from "@/lib/types";
 import { tripTitles } from "@/lib/title";
 
@@ -23,8 +23,22 @@ export default async function Home() {
     where ${all} or t.mode in ('motorcycle', 'moto_support')
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support'))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
-  const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place }[]>`
-    select trip_id, from_place, to_place from travel.legs order by trip_id, seq`;
+  const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place; day: string; mode: string; km: number | null }[]>`
+    select trip_id, from_place, to_place, day::text as day, mode, (fuel->>'route_km')::int as km from travel.legs order by trip_id, seq`;
+  const stayRows = await sql<{ trip_id: number; check_in: string; check_out: string }[]>`
+    select trip_id, check_in::text as check_in, check_out::text as check_out from travel.stays`;
+  // "1,234 km over 6 riding days, 206 km per day" once every riding day has its route planned and every night a stop.
+  const distanceLine = (x: (typeof trips)[number]) => {
+    const road = legRows.filter((l) => String(l.trip_id) === String(x.id) && l.mode !== "air");
+    const nights = eachDay(x.start_date, x.end_date).slice(0, -1);
+    const stays = stayRows.filter((s) => String(s.trip_id) === String(x.id));
+    const planned = road.length > 0 && road.every((l) => l.km != null) && nights.every((d) => stays.some((s) => s.check_in <= d && d < s.check_out));
+    if (!planned) return "Trip planning not completed yet";
+    const km = road.reduce((a, l) => a + Number(l.km), 0);
+    const days = new Set(road.map((l) => l.day)).size;
+    const n = (v: number) => Math.round(v).toLocaleString("en-US");
+    return `${n(km)} km over ${days} riding day${days === 1 ? "" : "s"}, ${n(km / days)} km per day`;
+  };
   const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
@@ -48,6 +62,7 @@ export default async function Home() {
           {titles.get(String(x.id))!.route && <span className="block text-sm text-ink/80">{titles.get(String(x.id))!.route}</span>}
           {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
           <span className="muted block">{fmtRange(x.start_date, x.end_date)}</span>
+          <span className="muted block text-sm">{distanceLine(x)}</span>
         </span>
         {badge}
       </Link>
