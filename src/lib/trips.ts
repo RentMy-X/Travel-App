@@ -151,6 +151,8 @@ export async function laundryDays(): Promise<number> {
  * Daily limit for each day of a trip: the bike's own limit, else the general one.
  * Returns a function from a day (leg) to its limit, plus the bike's name and id when the limit is the bike's.
  */
+/** Taken off the daily limit on a border day (Jesse, Dec 22; was half the limit). */
+export const BORDER_KM = 100;
 export type DayLimit = { km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number };
 export async function dayLimits(): Promise<(leg: { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][] } | null }) => DayLimit> {
   const general = await maxDayKm();
@@ -160,12 +162,12 @@ export async function dayLimits(): Promise<(leg: { vehicle_id: number | null; mo
   return (leg) => {
     const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
     const base: DayLimit = b ? { km: b.max_day_km!, bike: { id: b.id, name: b.name } } : { km: general, bike: null };
-    // Jesse (Dec 22): a day that crosses a border (Africa) gets half the limit, for time lost at the border post.
+    // Jesse (Dec 22): a day that crosses a border (Africa) gets 100 km less (once), for time lost at the border post.
     const line = leg.mode === "air" ? null : leg.fuel?.line;
     if (!line?.length) return base;
     if (!borders.has(line)) borders.set(line, borderCountries(line));
     const border = borders.get(line);
-    return border ? { ...base, km: Math.round(base.km / 2), border, fullKm: base.km } : base;
+    return border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
   };
 }
 
