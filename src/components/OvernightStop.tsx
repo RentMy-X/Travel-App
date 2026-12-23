@@ -2,7 +2,7 @@
 
 import { Busy } from "./Spinner";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { addOvernightStop } from "@/app/actions";
@@ -32,6 +32,19 @@ export default function OvernightStop({
     .map((s) => ({ km: s.km, town: stopTown(s) }))
     .filter((t): t is { km: number; town: Place } => !!t.town && !seen.has(t.town.name) && !!seen.add(t.town.name))
     .slice(0, 4);
+  // Every town on the route within the limit (Jesse, Dec 23: only fuel-stop towns were offered, so a 600 km bike
+  // that refuels at ~300 km was only offered Delareyville, not Vryburg or Kuruman). Furthest first; fuel-stop towns until loaded.
+  const [route, setRoute] = useState<{ name: string; lat: number; lon: number; km: number; fuel: boolean }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
+      .then(async (r) => { const j = await r.json(); if (live && r.ok) setRoute(j.towns); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [legId]);
+  const offer = route?.length
+    ? [...route].filter((t) => t.km <= dayKm).reverse().slice(0, 6).map((t) => ({ km: t.km, fuel: t.fuel, town: { name: t.name, lat: t.lat, lon: t.lon } as Place }))
+    : towns.map((t) => ({ ...t, fuel: true }));
 
   const save = (how: "push" | "keep" | "start" | "take", takeId: number | null = null) =>
     start(async () => {
@@ -46,12 +59,13 @@ export default function OvernightStop({
 
   return (
     <div className="space-y-3 rounded-xl bg-sand p-3 text-ink">
-      {towns.length > 0 && !place && (
+      {!place && (
         <div className="space-y-1">
-          <p className="label">Towns with fuel within your limit</p>
+          <p className="label">Towns on your route within {dayKm} km, furthest first</p>
+          {!route && <p className="muted text-sm"><Busy>Finding towns along the route…</Busy></p>}
           <div className="flex flex-wrap gap-2">
-            {towns.map((t) => (
-              <button key={t.town.name} type="button" className="chip" onClick={() => setPlace(t.town)}>{t.town.name} · {t.km} km</button>
+            {offer.map((t) => (
+              <button key={t.town.name} type="button" className="chip" onClick={() => setPlace(t.town)}>{t.town.name} · {t.km} km{t.fuel ? " ⛽" : ""}</button>
             ))}
           </div>
         </div>
