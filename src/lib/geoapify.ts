@@ -5,7 +5,7 @@
  */
 import { fetchJson } from "./http";
 import type { Place } from "./types";
-import { bestName, familiar, isMunicipality } from "./names";
+import { bestName, familiar, isMunicipality, region } from "./names";
 
 export const geoapifyKey = () => process.env.GEOAPIFY_API_KEY?.trim() || "";
 const API = "https://api.geoapify.com";
@@ -83,7 +83,7 @@ export async function gSearch(q: string, near: [number, number]): Promise<Place[
     const base = [bestName(r), townOf(r), r.formatted?.split(",")[0]].find((x) => x && !isMunicipality(x)) || "";
     if (!base) continue;
     const town = townOf(r);
-    const label = [base, kind, town && town !== base ? town : "", r.state || r.country || ""].filter(Boolean).join(", ");
+    const label = [base, kind, town && town !== base ? town : "", ...region(base, r.state, r.country)].filter(Boolean).join(", ");
     out.push({ name: label, lat: +r.lat.toFixed(5), lon: +r.lon.toFixed(5) });
   }
   return out;

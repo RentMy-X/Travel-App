@@ -39,3 +39,8 @@ export function bestName(p: { name?: string; datasource?: { raw?: Record<string,
   const pick = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   return pick(p.name_international?.en) ?? pick(raw["name:en"]) ?? pick(p.name_international?.af) ?? pick(raw["name:af"]) ?? p.name;
 }
+
+/** Province (where known, never a municipality) and country for a search result (Jesse, Dec 23): "Maseru, Maseru District, Lesotho". */
+export function region(base: string, state?: string, country?: string): string[] {
+  return [state && state !== base && !isMunicipality(state) ? state : "", country && country !== base ? country : ""].filter(Boolean);
+}

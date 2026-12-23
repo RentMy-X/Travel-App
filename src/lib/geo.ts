@@ -1,7 +1,7 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
-import { familiar, isMunicipality, newNameFor } from "./names";
+import { familiar, isMunicipality, newNameFor, region } from "./names";
 
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const R = 6371;
@@ -43,7 +43,7 @@ function photonLabel(f: PhotonHit, any = false): Hit | null {
   if (kind == null || !p.name) return null;
   const base = clean(p.name);
   const town = clean(p.city || p.town || p.village || "");
-  const label = [base, kind, town && town !== base ? town : "", p.state || p.country || ""].filter(Boolean).join(", ");
+  const label = [base, kind, town && town !== base ? town : "", ...region(base, p.state, p.country)].filter(Boolean).join(", ");
   return { name: label, lat: +f.geometry.coordinates[1].toFixed(5), lon: +f.geometry.coordinates[0].toFixed(5), country: (p.countrycode ?? "").toLowerCase() };
 }
 
@@ -64,9 +64,8 @@ async function nominatim(q: string): Promise<Hit[]> {
     if (kind == null) return [];
     const a = Object.fromEntries(Object.entries(h.address ?? {}).map(([k, v]) => [k, clean(v)]));
     const town = a.city || a.town || a.village || a.hamlet || a.suburb || "";
-    const region = a.state || a.country || "";
     const base = clean(h.name || town || h.display_name.split(",")[0]);
-    const label = [base, kind, town && town !== base ? town : "", region].filter(Boolean).join(", ");
+    const label = [base, kind, town && town !== base ? town : "", ...region(base, a.state, a.country)].filter(Boolean).join(", ");
     return [{ name: label, lat: +(+h.lat).toFixed(5), lon: +(+h.lon).toFixed(5), country: (a.country_code ?? "").toLowerCase() }];
   });
 }
