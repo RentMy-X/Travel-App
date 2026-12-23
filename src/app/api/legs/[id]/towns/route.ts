@@ -2,6 +2,8 @@ import { sql } from "@/lib/db";
 import { dayLimits, loadTrip } from "@/lib/trips";
 import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
+import { borderCountries } from "@/lib/borders";
+import { TWISTY } from "@/lib/limits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -18,7 +20,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const legs = t!.legs.filter((l) => l.mode !== "air");
   const i = legs.findIndex((l) => String(l.id) === String(id));
   if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
-  const limit = (await dayLimits())(legs[i]).km;
+  const dl = (await dayLimits())(legs[i]);
+  // Towns before the border are judged without the 100 km border reduction, towns past it with it (Jesse, Dec 23).
+  // An accepted twisty-day reduction applies to both.
+  const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;
+  const borderLimit = dl.km;
+  const limit = dl.border && dl.fullKm ? Math.round(dl.fullKm * twistOff) : dl.km;
   try {
     // This day's road, then the next days' until the bike's reach is covered.
     const parts: { line: [number, number][]; route_km: number }[] = [];
@@ -37,11 +44,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const seen = new Map<string, TownOption>();
     for (const f of [0.55, 0.7, 0.85, 0.97]) {
       for (const town of await townsNear(line, reach * f)) {
-        if (town.km * scale <= limit + 5 && !seen.has(town.name)) seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
+        if (seen.has(town.name) || town.km * scale > limit + 5) continue;
+        if (limit > borderLimit && town.km * scale > borderLimit + 5 && crossesBefore(line, town.km)) continue;
+        seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
       }
     }
-    return Response.json({ limit, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
+    return Response.json({ limit, borderLimit: limit > borderLimit ? borderLimit : undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
   } catch (e) {
     return Response.json({ error: `Towns along the route could not be looked up (${(e as Error).message}).` }, { status: 502 });
   }
+}
+
+/** Whether the route crosses a border before `km` (straight-line km along the line). */
+function crossesBefore(line: [number, number][], km: number): boolean {
+  let c = 0, k = 1;
+  for (; k < line.length && c < km; k++) c += haversineKm(line[k - 1], line[k]);
+  return !!borderCountries(line.slice(0, k));
 }

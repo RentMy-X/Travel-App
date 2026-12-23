@@ -20,11 +20,12 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;
   const [towns, setTowns] = useState<{ name: string; lat: number; lon: number; km: number; fuel: boolean }[] | null>(null);
   const [limit, setLimit] = useState<number | null>(null);
+  const [borderLimit, setBorderLimit] = useState<number | null>(null);
   const [townError, setTownError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
-      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setTownError(j.error); else { setTowns(j.towns); setLimit(j.limit); } })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setTownError(j.error); else { setTowns(j.towns); setLimit(j.limit); setBorderLimit(j.borderLimit ?? null); } })
       .catch(() => live && setTownError("Towns along the route could not be looked up right now."));
     return () => { live = false; };
   }, [legId]);
@@ -55,7 +56,7 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
       )}
       {!place && (
         <div className="space-y-1">
-          <p className="label">Towns on your route{limit ? ` within ${limit} km` : ""}</p>
+          <p className="label">Towns on your route{limit ? ` within ${limit} km${borderLimit ? ` (${borderLimit} km once over the border)` : ""}` : ""}</p>
           {!towns && !townError && <p className="muted text-sm"><Busy>Finding towns along the route…</Busy></p>}
           {townError && <p className="muted text-sm">{townError} You can still search for a place below.</p>}
           {towns && towns.length === 0 && <p className="muted text-sm">No towns found within reach. Search for a place below.</p>}
