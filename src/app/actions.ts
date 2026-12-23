@@ -376,6 +376,13 @@ export async function setLegVia(legId: number, via: Place[]) {
 }
 
 /** Accept (or stop accepting) a day that is a little over the daily limit. */
+/** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
+export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {
+  const [l] = await sql<{ trip_id: number }[]>`
+    update travel.legs set twisty_choice = ${choice}, twisty_for = ${choice ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
+  if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
+}
+
 export async function acceptOverLimit(legId: number, accept: boolean) {
   const [lg] = await sql<{ vehicle_id: number | null }[]>`select vehicle_id from travel.legs where id = ${legId}`;
   const dayKm = (await dayLimits())(lg ?? { vehicle_id: null }).km;

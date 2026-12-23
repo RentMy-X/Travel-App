@@ -1,4 +1,5 @@
 import { borderCountries } from "./borders";
+import { TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
 import { daysBetween, iso } from "./dates";
 import { isMunicipality } from "./names";
@@ -153,8 +154,13 @@ export async function laundryDays(): Promise<number> {
  */
 /** Taken off the daily limit on a border day (Jesse, Dec 22; was half the limit). */
 export const BORDER_KM = 100;
-export type DayLimit = { km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number };
-export async function dayLimits(): Promise<(leg: { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][] } | null }) => DayLimit> {
+export type DayLimit = {
+  km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number;
+  /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
+  twisty?: { level: "part" | "full"; share: number; suggestKm: number; beforeKm: number; choice: "accept" | "keep" | null };
+};
+type LimitLeg = { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number } | null; twisty_choice?: string | null; twisty_for?: number | null };
+export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
     select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
@@ -167,7 +173,13 @@ export async function dayLimits(): Promise<(leg: { vehicle_id: number | null; mo
     if (!line?.length) return base;
     if (!borders.has(line)) borders.set(line, borderCountries(line));
     const border = borders.get(line);
-    return border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    const lim: DayLimit = border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    // Twisty day (Jesse, Dec 23): suggested, applied only once the rider accepts, after the border deduction.
+    const tw = leg.mode === "air" || !leg.fuel?.route_km ? null : twistyLevel({ route_km: leg.fuel.route_km, twisty_km: leg.fuel.twisty_km });
+    if (!tw) return lim;
+    const suggestKm = Math.round(lim.km * (1 - TWISTY[tw.level].off));
+    const choice = leg.twisty_for != null && Number(leg.twisty_for) === leg.fuel!.route_km && (leg.twisty_choice === "accept" || leg.twisty_choice === "keep") ? leg.twisty_choice : null;
+    return { ...lim, km: choice === "accept" ? suggestKm : lim.km, twisty: { ...tw, suggestKm, beforeKm: lim.km, choice } };
   };
 }
 

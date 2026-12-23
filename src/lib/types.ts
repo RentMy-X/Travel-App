@@ -38,6 +38,8 @@ export type Leg = {
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
   /** Last headwind check (see lib/wind.ts), only for days in the next few days. */
   wind?: unknown;
+  /** The rider's answer to the twisty-day suggestion, for the route length it was given for. */
+  twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean };
@@ -53,6 +55,8 @@ export type FuelPlan = {
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
   /** Set when a second map service gave a much shorter route than the usual one (see fuel.ts route). */
   route_note?: string;
+  /** Km of twisty road (see fuel.ts twistyKm); missing on plans made before Dec 23. */
+  twisty_km?: number;
 };
 
 export type TripItem = {

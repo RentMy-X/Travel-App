@@ -36,6 +36,27 @@ async function route(points: Place[]): Promise<{ line: [number, number][]; km: n
   return g;
 }
 
+/**
+ * Kilometres of twisty road on a route (Jesse, Dec 23), from the full-detail route line: along each 5 km stretch,
+ * the road is twisty when it is at least 25% longer than the straight line between the stretch's ends. Checked on
+ * real roads: N1 Joburg-Bloemfontein 1%, N2 George-Port Elizabeth 6%, Clarence Drive 13%, Meiringspoort 28%,
+ * Maseru-Mokhotlong 36%, Swartberg Pass 49%, Long Tom Pass 58%. Must run on the full line, not the stored 1 km one.
+ */
+function twistyKm(line: [number, number][]): number {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + haversineKm(line[i - 1], line[i]));
+  const total = cum[cum.length - 1];
+  let tw = 0, j = 0, k = 0;
+  for (let a = 0; a + 5 <= total; a += 1) {
+    while (j < cum.length - 1 && cum[j] < a) j++;
+    if (k < j) k = j;
+    while (k < cum.length - 1 && cum[k] < a + 5) k++;
+    const chord = haversineKm(line[j], line[k]);
+    if (chord > 0.05 && (cum[k] - cum[j]) / chord >= 1.25) tw++;
+  }
+  return tw;
+}
+
 /** Points roughly every `stepKm` along the line, each with its distance from the start. */
 function sample(line: [number, number][], stepKm: number): { pt: [number, number]; km: number }[] {
   const out = [{ pt: line[0], km: 0 }];
@@ -284,6 +305,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   return {
     route_km: Math.round(r.km),
     ...(r.note ? { route_note: r.note } : {}),
+    twisty_km: twistyKm(r.line),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,
     max_km: vehicle.max_km,

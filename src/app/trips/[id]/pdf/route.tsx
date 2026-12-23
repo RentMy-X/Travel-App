@@ -196,6 +196,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                     l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
+                  {l.mode !== "air" && l.twisty_choice === "accept" && Number(l.twisty_for) === l.fuel?.route_km && <Text>Twisty, mountainous day: you lowered the day limit for it.</Text>}
                   {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. Day limit 100 km lower for time at the border.</Text>}
                   <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}

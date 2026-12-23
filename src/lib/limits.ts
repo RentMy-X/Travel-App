@@ -14,3 +14,15 @@ export function limitState(leg: Pick<Leg, "mode" | "fuel" | "over_ok_km">, dayKm
 /** On the route: within this many metres of the road. Jesse (Dec 22): a detour of 1.5 km or less (750 m each way)
  * counts as beside the road, like Kroonstad Ultra City on the N1; only further out is a stop labelled with its detour. */
 export const ON_ROUTE_M = 750;
+
+/**
+ * Twisty or mountainous days (Jesse, Dec 23): the app suggests a lower limit, which the rider accepts or not:
+ * 30% off when part of the day is twisty, 60% off when most of it is. Cut-offs (Claude's, checked on real roads):
+ * "partly" from 12% of the day's km on twisty road, "fully" from 30% (Maseru-Mokhotlong is 36%).
+ */
+export const TWISTY = { part: { share: 0.12, off: 0.3 }, full: { share: 0.3, off: 0.6 } } as const;
+export function twistyLevel(fuel: { route_km: number; twisty_km?: number } | null | undefined): { level: "part" | "full"; share: number } | null {
+  if (!fuel?.twisty_km || !fuel.route_km) return null;
+  const share = fuel.twisty_km / fuel.route_km;
+  return share >= TWISTY.full.share ? { level: "full", share } : share >= TWISTY.part.share ? { level: "part", share } : null;
+}

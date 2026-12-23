@@ -15,7 +15,8 @@ import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
-import { acceptOverLimit, setLegVehicle, setLegVia } from "@/app/actions";
+import { acceptOverLimit, setLegVehicle, setLegVia, setTwisty } from "@/app/actions";
+import type { DayLimit } from "@/lib/trips";
 import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
 import { ACCEPT_OVER_KM, ON_ROUTE_M, limitState } from "@/lib/limits";
@@ -24,8 +25,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd, border, fullKm }: {
-  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; border?: string[]; fullKm?: number; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd, border, fullKm, twisty }: {
+  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; border?: string[]; fullKm?: number; twisty?: DayLimit["twisty"]; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +108,21 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           {f.route_note && <p className="rounded-lg bg-sun-light p-2 text-sm">🧭 {f.route_note}</p>}
           {border && (
             <p className="rounded-lg bg-sand p-2 text-sm">🛂 Border crossing ({border.join(" → ")}): this day&apos;s limit is {dayKm} km{fullKm ? `, 100 km less than your normal ${fullKm} km` : ""}, for time at the border.</p>
+          )}
+          {twisty && !twisty.choice && (
+            <div className="space-y-2 rounded-lg border border-sun bg-sun-light p-3 text-sm">
+              <p>⛰️ This day has {twisty.level === "full" ? "a lot of" : "some"} twisty mountain road (about {Math.round(twisty.share * 100)}% of the {f.route_km} km), so it will be slower. Lower the limit from {twisty.beforeKm} to {twisty.suggestKm} km ({twisty.level === "full" ? "60" : "30"}% less)?</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn btn-small" disabled={pending} onClick={() => start(() => setTwisty(leg.id, "accept"))}>Lower to {twisty.suggestKm} km</button>
+                <button type="button" className="btn-ghost btn-small" disabled={pending} onClick={() => start(() => setTwisty(leg.id, "keep"))}>Keep {twisty.beforeKm} km</button>
+              </div>
+            </div>
+          )}
+          {twisty?.choice && (
+            <p className="rounded-lg bg-sand p-2 text-sm">
+              ⛰️ Twisty day: {twisty.choice === "accept" ? `limit lowered from ${twisty.beforeKm} to ${twisty.suggestKm} km.` : `you kept the ${twisty.beforeKm} km limit.`}{" "}
+              <button type="button" className="text-sea underline" disabled={pending} onClick={() => start(() => setTwisty(leg.id, null))}>Change</button>
+            </p>
           )}
           {balance && <BalanceDays b={balance} />}
           {limitState(leg, dayKm) === "accepted" && (
