@@ -22,6 +22,25 @@ function inRing(ring: number[][], x: number, y: number): boolean {
   return inside;
 }
 
+/** How far (km) a point lies inside a country's outline: the distance to its nearest border line. */
+function depthKm(name: string, lat: number, lon: number): number {
+  const c = COUNTRIES.find((x) => x.name === name);
+  if (!c) return 0;
+  const kx = 111.32 * Math.cos((lat * Math.PI) / 180), ky = 110.57;
+  let best = Infinity;
+  for (const p of c.polys) {
+    const ring = p[0];
+    for (let i = 1; i < ring.length; i++) {
+      const ax = (ring[i - 1][0] - lon) * kx, ay = (ring[i - 1][1] - lat) * ky;
+      const bx = (ring[i][0] - lon) * kx, by = (ring[i][1] - lat) * ky;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return best;
+}
+
 /** The African country a point lies in, or null (sea, or outside Africa). */
 export function countryAt(lat: number, lon: number): string | null {
   for (const c of COUNTRIES) {
@@ -34,24 +53,29 @@ export function countryAt(lat: number, lon: number): string | null {
 
 /**
  * The countries a route passes through, in order, when it crosses at least one border; otherwise null.
- * Short stretches (under 2 km) in another country are ignored, as outlines are only accurate to a few hundred
- * metres, except where the day starts or ends (a town just over the border, like Maseru).
+ * Only a real crossing counts (Jesse, Dec 23: not a road that runs along the border). Outlines are only accurate
+ * to a few hundred metres, so a stretch in another country counts only if the road gets at least 3 km inside it,
+ * or the day starts or ends at least 1 km inside it (a town just over the border, like Maseru).
  */
 export function borderCountries(line: [number, number][] | undefined | null): string[] | null {
   if (!line || line.length < 2) return null;
-  const runs: { c: string | null; km: number; edge: boolean }[] = [];
+  const runs: { c: string | null; km: number; edge: boolean; depth: number; endDepth: number }[] = [];
   let carry = 1; // sample about every 1 km
-  const add = (c: string | null, km: number, edge = false) => {
+  const home = countryAt(line[0][0], line[0][1]);
+  const add = (c: string | null, km: number, pt: [number, number], edge = false) => {
+    // Depth only matters away from the home country (and is costly), so it is measured only there.
+    const d = c && c !== home ? depthKm(c, pt[0], pt[1]) : 99;
     const last = runs[runs.length - 1];
-    if (last && last.c === c) { last.km += km; last.edge ||= edge; } else runs.push({ c, km, edge });
+    if (last && last.c === c) { last.km += km; last.depth = Math.max(last.depth, d); if (edge) { last.edge = true; last.endDepth = d; } }
+    else runs.push({ c, km, edge, depth: d, endDepth: edge ? d : 0 });
   };
-  add(countryAt(line[0][0], line[0][1]), 0, true);
+  add(home, 0, line[0], true);
   for (let i = 1; i < line.length; i++) {
     const d = haversineKm(line[i - 1], line[i]);
     carry += d;
-    if (carry >= 1 || i === line.length - 1) { add(countryAt(line[i][0], line[i][1]), carry, i === line.length - 1); carry = 0; }
+    if (carry >= 1 || i === line.length - 1) { add(countryAt(line[i][0], line[i][1]), carry, line[i], i === line.length - 1); carry = 0; }
   }
-  const kept = runs.filter((r) => !!r.c && (r.km >= 2 || (r.edge && r.km >= 0.5)));
+  const kept = runs.filter((r) => !!r.c && (r.c === home || r.depth >= 3 || (r.edge && r.endDepth >= 1)));
   const seq: string[] = [];
   for (const r of kept) if (seq[seq.length - 1] !== r.c) seq.push(r.c!);
   // 100 km off once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
