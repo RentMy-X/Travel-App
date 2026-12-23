@@ -13,8 +13,10 @@ export function useLegBusy(id: number): boolean {
 }
 
 /** Plan one day's fuel. Always settles: with nothing, or with an error to show. */
-export async function planLeg(id: number): Promise<{ error?: string }> {
-  if (busy.has(id)) return {};
+export async function planLeg(id: number, wait = false): Promise<{ error?: string }> {
+  // A day already being planned: with wait, plan it again once that is done (its end may have changed meanwhile).
+  if (busy.has(id) && !wait) return {};
+  while (busy.has(id)) await new Promise((r) => setTimeout(r, 500));
   busy.add(id); emit();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 200_000);
