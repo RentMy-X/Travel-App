@@ -23,7 +23,7 @@ async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: nu
 /**
  * When the usual map service sends a day a long way round and the direct route is clearly shorter, the rider
  * decides (Jesse, Dec 23): "short" (more direct, may be rougher), "long" (the usual service's route), or not yet
- * decided (uses the short one, marked as undecided).
+ * decided (Jesse, Dec 23: uses the usual longer route until the rider chooses; many riders prefer it).
  */
 export type RouteChoice = "short" | "long" | null;
 async function route(points: Place[], choice: RouteChoice = null): Promise<{ line: [number, number][]; km: number; note?: string; alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean } }> {
@@ -37,8 +37,8 @@ async function route(points: Place[], choice: RouteChoice = null): Promise<{ lin
     const o = await osrm(points);
     if (o.km < g.km * 0.85) {
       const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice };
-      if (choice === "long") return { ...g, alt: { ...alt, chosen: "long" } };
-      return { ...o, alt: { ...alt, chosen: "short" }, note: `The usual map service sent this day a long way round (${Math.round(g.km)} km), so it uses a more direct route of ${Math.round(o.km)} km. It may include gravel or a small border post: check it on Google Maps before you go.` };
+      if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long" } };
+      return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). It may include gravel, off-roading or a smaller border post: check it on Google Maps before you go.` };
     }
   } catch (e) { console.error("OSRM check failed", e); }
   return g;

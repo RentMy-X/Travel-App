@@ -107,13 +107,13 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           </p>
           {f.route_alt ? (
             <div className={`space-y-2 rounded-lg p-3 text-sm ${f.route_alt.decided ? "bg-sand" : "border border-sun bg-sun-light"}`}>
-              <p>🧭 There are two ways to ride this day: a shorter, more direct route of <b>{f.route_alt.short_km} km</b> that may include gravel or a small border post, or the usual longer route of <b>{f.route_alt.long_km} km</b>.{" "}
-                {f.route_alt.decided ? `You chose the ${f.route_alt.chosen === "short" ? "shorter" : "longer"} route.` : "The plan uses the shorter one for now: please choose."}</p>
+              <p>🧭 There are two ways to ride this day: the usual route of <b>{f.route_alt.long_km} km</b>, or a shorter route of <b>{f.route_alt.short_km} km</b> that may include gravel, off-roading or a smaller border post.{" "}
+                {f.route_alt.decided ? `You chose the ${f.route_alt.chosen === "short" ? "shorter" : "longer"} route.` : "The plan uses the usual, longer route until you choose."}</p>
               <div className="flex flex-wrap gap-2">
-                {(["short", "long"] as const).filter((c) => !f.route_alt!.decided || c !== f.route_alt!.chosen).map((c) => (
-                  <button key={c} type="button" className={!f.route_alt!.decided && c === "short" ? "btn btn-small" : "btn-ghost btn-small"} disabled={pending}
+                {(["long", "short"] as const).filter((c) => !f.route_alt!.decided || c !== f.route_alt!.chosen).map((c) => (
+                  <button key={c} type="button" className={!f.route_alt!.decided && c === "long" ? "btn btn-small" : "btn-ghost btn-small"} disabled={pending}
                     onClick={() => start(async () => { const r = await setRouteChoice(leg.id, c); if (r?.error) setError(r.error); })}>
-                    {c === "short" ? `${f.route_alt!.decided ? "Switch to the" : "Take the"} shorter route (${f.route_alt!.short_km} km)` : `${f.route_alt!.decided ? "Switch to the" : "Take the"} longer route (${f.route_alt!.long_km} km)`}
+                    {c === "short" ? `${f.route_alt!.decided ? "Switch to the" : "Take the"} shorter route (${f.route_alt!.short_km} km)` : `${f.route_alt!.decided ? "Switch to the" : "Keep the"} usual route (${f.route_alt!.long_km} km)`}
                   </button>
                 ))}
               </div>
