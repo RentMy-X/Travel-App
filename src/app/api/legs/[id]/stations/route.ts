@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
-import { fuelContext } from "@/app/actions";
+import { fuelContext, nextDayTank } from "@/app/actions";
 import { planFuel, stationsInReach } from "@/lib/fuel";
 import type { FuelPlan } from "@/lib/types";
 
@@ -40,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const pins = body.action === "choose" ? [...keepPins, { lat: body.station.lat, lon: body.station.lon }] : keepPins;
   let plan: FuelPlan;
   try {
-    plan = await planFuel(c.points, c.vehicle, { skipped, pins, route: c.route });
+    plan = await planFuel(c.points, c.vehicle, { skipped, pins, route: c.route, startUsed: c.startUsed });
   } catch (e) {
     return Response.json({ error: `The day could not be planned again (${(e as Error).message}). Nothing was changed.` }, { status: 502 });
   }
@@ -50,6 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Fuel station"})`;
   await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null, fuel_pins = ${sql.json(pins)} where id = ${id}`;
+  await nextDayTank(+id, plan);
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return Response.json({});
 }

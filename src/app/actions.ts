@@ -302,10 +302,31 @@ export async function addCheck(tripId: number, text: string, remember: boolean) 
 }
 
 // ---------- Fuel ----------
+/**
+ * Km already on the tank when this day starts: the previous riding day's last stretch if it ended where no fuel was
+ * found (Jesse, Dec 23), else 0 (full tank).
+ */
+async function tankAtStart(legId: number): Promise<number> {
+  const [p] = await sql<{ fuel: FuelPlan | null }[]>`
+    select p.fuel from travel.legs l join travel.legs p on p.trip_id = l.trip_id and p.seq < l.seq and p.mode <> 'air'
+    where l.id = ${legId} order by p.seq desc limit 1`;
+  return p?.fuel?.dest_fuel === false ? p.fuel.final_gap_km : 0;
+}
+
+/** After a day is planned: if the next day was planned for a different tank at its start, plan it again. */
+export async function nextDayTank(legId: number, plan: FuelPlan) {
+  const used = plan.dest_fuel === false ? plan.final_gap_km : 0;
+  await sql`
+    update travel.legs n set fuel = null
+    from travel.legs l
+    where l.id = ${legId} and n.id = (select x.id from travel.legs x where x.trip_id = l.trip_id and x.seq > l.seq and x.mode <> 'air' order by x.seq limit 1)
+      and n.fuel is not null and coalesce((n.fuel->>'start_used')::int, 0) <> ${Math.max(0, Math.min(used, plan.max_km - 20))}`;
+}
+
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
-  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route });
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed });
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
@@ -319,7 +340,8 @@ export async function fuelContext(legId: number) {
   if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
-  return { tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null };
+  const startUsed = await tankAtStart(legId);
+  return { startUsed, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {
@@ -335,6 +357,7 @@ async function planOne(legId: number, points: Place[], v: Vehicle, opts: FuelOpt
     try {
       const plan = await planFuel(points, v, opts);
       await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null where id = ${legId}`;
+      await nextDayTank(legId, plan);
       return {};
     } catch (e) {
       msg = (e as Error).message;

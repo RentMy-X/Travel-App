@@ -245,6 +245,7 @@ export type FuelOpts = {
   skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
   pins?: { lat: number; lon: number }[]; // stations the rider chose: always used
   route?: RouteChoice; // the rider's choice between a shorter, rougher route and the usual longer one
+  startUsed?: number; // km already ridden on this tank when the day starts (the night's stop had no fuel)
 };
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
 
@@ -276,7 +277,8 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
 
   const stops: FuelStop[] = [];
   const warnings: string[] = [];
-  let pos = 0;
+  const startUsed = Math.max(0, Math.min(opts.startUsed ?? 0, vehicle.max_km - 20));
+  let pos = -startUsed;
   for (;;) {
     const pin = pins.find((p) => p.km > pos + 1);
     if (pin && pin.km <= pos + vehicle.max_km) {
@@ -307,8 +309,31 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(pick.km - pos), warn, off_route: pick.offset_m > ON_ROUTE_M, brand: pick.brand });
     pos = pick.km;
   }
+  // Fuel where the day ends (Jesse, Dec 23): a station within about 5 km of the end. If there is none, don't count on
+  // filling up there: fill up at the last station before it, so the range also covers the start of the next day.
+  // A failed lookup is "unknown", never "no fuel".
+  const end = r.line[r.line.length - 1];
+  let destFuel: boolean | undefined = uniq.some((s) => s.km >= r.km - 6 && haversineKm(end, [s.lat, s.lon]) <= 5);
+  if (!destFuel) {
+    try { destFuel = (await stationsAlong([{ pt: end, km: r.km }], 5000)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150))).length > 0; }
+    catch (e) { console.error("Fuel lookup at the destination failed", e); destFuel = undefined; }
+  }
+  let extra: FuelStop | undefined;
+  if (destFuel === false && r.km - pos > 30) {
+    const before = uniq.filter((s) => s.km > pos + 5 && s.km < r.km - 5);
+    const last = before.filter((s) => s.offset_m <= ON_ROUTE_M).pop() ?? before.pop();
+    if (last) {
+      extra = { km: Math.round(last.km), name: last.name, lat: last.lat, lon: last.lon, offset_m: last.offset_m, gap_km: Math.round(last.km - pos), off_route: last.offset_m > ON_ROUTE_M, brand: last.brand, for_next_day: true };
+      stops.push(extra);
+      pos = last.km;
+    }
+  }
   const names = await nameStops(stops.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
   stops.forEach((s, i) => (s.name = names[i]));
+  const endName = places[places.length - 1].name.split(",")[0];
+  const dest_note = destFuel !== false ? undefined
+    : extra ? `No fuel found at ${endName}: fill up ${where(extra.name)} (${Math.round(r.km - extra.km)} km before), so the tank also covers the start of the next day.`
+    : `No fuel found at ${endName}, and none on the way after your last fill-up: you arrive with ${Math.round(r.km - pos)} km on this tank. Carry extra fuel or check for fuel there.`;
   // Thin the line for storage (about every 1 km).
   const line = sample(r.line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
   return {
@@ -321,9 +346,18 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     max_km: vehicle.max_km,
     stops,
     final_gap_km: Math.round(r.km - pos),
+    ...(destFuel !== undefined ? { dest_fuel: destFuel } : {}),
+    ...(dest_note ? { dest_note } : {}),
+    ...(startUsed ? { start_used: Math.round(startUsed) } : {}),
     warnings,
     line,
   };
+}
+
+/** "in Mokhotlong" / "at the station 22 km from X" from a stop name ("Shell · near Mokhotlong"). */
+function where(stopName: string): string {
+  const t = stopName.split(" · ").pop() ?? "";
+  return /^\d+ km from /.test(t) ? `at the station ${t}` : t.startsWith("Stop") || t.startsWith("Fuel station") ? "at the last station before it" : `in ${t.replace(/^near /, "")}`;
 }
 
 export type StationChoice = { lat: number; lon: number; km: number; gap_km: number; offset_m: number; brand?: string; town: string; cluster: number };

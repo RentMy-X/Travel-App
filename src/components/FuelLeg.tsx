@@ -168,10 +168,13 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
               )}
             </div>
           )}
+          {!!f.start_used && <p className="rounded-lg bg-sand p-2 text-sm">⛽ No fuel at {short(leg.from_place.name)}: you leave with about {f.start_used} km already on this tank, so the first stop is planned for that.</p>}
+          {f.dest_note && <p className="rounded-lg bg-sun-light p-2 text-sm text-sun">⛽ {f.dest_note}</p>}
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
           {f.stops.length === 0 ? (
             <div className="flex items-center gap-2">
-              <p className="flex-1 text-sm">No stop needed: the destination is within range. Start with a full tank and refuel when you arrive at {short(leg.to_place.name)}.</p>
+              <p className="flex-1 text-sm">No stop needed: the destination is within range.{" "}
+                {f.start_used ? "" : "Start with a full tank. "}{f.dest_fuel === false ? "" : `Refuel when you arrive at ${short(leg.to_place.name)}.`}</p>
               <NavigateTo place={leg.to_place} label={short(leg.to_place.name)} />
             </div>
           ) : (
@@ -184,13 +187,14 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
                     <span className="muted block">{s.gap_km} km since last fill-up{s.pinned ? " · your choice" : ""}</span>
                     {s.off_route && s.offset_m > ON_ROUTE_M && <span className="block font-medium text-sun">Off route: about {Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour (nothing on the route in range)</span>}
                     {s.warn && <span className="block text-sun">⚠️ beyond range</span>}
+                    {s.for_next_day && <span className="block text-sun">Fill up here: no fuel found at {short(leg.to_place.name)}</span>}
                     <FuelStopActions legId={leg.id} index={i} stop={s} fromKm={i ? f.stops[i - 1].km : 0} />
                   </span>
                   <NavigateTo place={s} label={`Fuel: ${s.name.split(" · ").pop()}`} check={{ name: s.name, brand: s.brand }} />
                 </li>
               ))}
               <li className="flex items-center gap-2 py-2">
-                <span className="flex-1"><span className="font-medium">{f.route_km} km</span> · ⛽ Arrive and refuel at {short(leg.to_place.name)} <span className="muted">({f.final_gap_km} km on this tank)</span></span>
+                <span className="flex-1"><span className="font-medium">{f.route_km} km</span> · {f.dest_fuel === false ? `Arrive at ${short(leg.to_place.name)} (no fuel found there)` : `⛽ Arrive and refuel at ${short(leg.to_place.name)}`} <span className="muted">({f.final_gap_km} km on this tank)</span></span>
                 <NavigateTo place={leg.to_place} label={short(leg.to_place.name)} />
               </li>
             </ol>
