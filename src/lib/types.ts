@@ -55,6 +55,8 @@ export type FuelPlan = {
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
   /** Set when a second map service gave a much shorter route than the usual one (see fuel.ts route). */
   route_note?: string;
+  /** Two routes found (shorter and rougher vs the usual longer one): which one the plan uses, and whether the rider chose. */
+  route_alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean };
   /** Km of twisty road (see fuel.ts twistyKm); missing on plans made before Dec 23. */
   twisty_km?: number;
 };

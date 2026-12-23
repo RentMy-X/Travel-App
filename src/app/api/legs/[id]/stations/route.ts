@@ -40,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const pins = body.action === "choose" ? [...keepPins, { lat: body.station.lat, lon: body.station.lon }] : keepPins;
   let plan: FuelPlan;
   try {
-    plan = await planFuel(c.points, c.vehicle, { skipped, pins });
+    plan = await planFuel(c.points, c.vehicle, { skipped, pins, route: c.route });
   } catch (e) {
     return Response.json({ error: `The day could not be planned again (${(e as Error).message}). Nothing was changed.` }, { status: 502 });
   }

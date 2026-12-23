@@ -15,7 +15,7 @@ import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
-import { acceptOverLimit, setLegVehicle, setLegVia, setTwisty } from "@/app/actions";
+import { acceptOverLimit, setLegVehicle, setLegVia, setRouteChoice, setTwisty } from "@/app/actions";
 import type { DayLimit } from "@/lib/trips";
 import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
@@ -105,7 +105,21 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
-          {f.route_note && <p className="rounded-lg bg-sun-light p-2 text-sm">🧭 {f.route_note}</p>}
+          {f.route_alt ? (
+            <div className={`space-y-2 rounded-lg p-3 text-sm ${f.route_alt.decided ? "bg-sand" : "border border-sun bg-sun-light"}`}>
+              <p>🧭 There are two ways to ride this day: a shorter, more direct route of <b>{f.route_alt.short_km} km</b> that may include gravel or a small border post, or the usual longer route of <b>{f.route_alt.long_km} km</b>.{" "}
+                {f.route_alt.decided ? `You chose the ${f.route_alt.chosen === "short" ? "shorter" : "longer"} route.` : "The plan uses the shorter one for now: please choose."}</p>
+              <div className="flex flex-wrap gap-2">
+                {(["short", "long"] as const).filter((c) => !f.route_alt!.decided || c !== f.route_alt!.chosen).map((c) => (
+                  <button key={c} type="button" className={!f.route_alt!.decided && c === "short" ? "btn btn-small" : "btn-ghost btn-small"} disabled={pending}
+                    onClick={() => start(async () => { const r = await setRouteChoice(leg.id, c); if (r?.error) setError(r.error); })}>
+                    {c === "short" ? `${f.route_alt!.decided ? "Switch to the" : "Take the"} shorter route (${f.route_alt!.short_km} km)` : `${f.route_alt!.decided ? "Switch to the" : "Take the"} longer route (${f.route_alt!.long_km} km)`}
+                  </button>
+                ))}
+              </div>
+              {f.route_alt.chosen === "short" && <p className="muted text-xs">Check the shorter route on Google Maps before you go.</p>}
+            </div>
+          ) : f.route_note && <p className="rounded-lg bg-sun-light p-2 text-sm">🧭 {f.route_note}</p>}
           {border && (
             <p className="rounded-lg bg-sand p-2 text-sm">🛂 Border crossing ({border.join(" → ")}): {fullKm ? `the limit drops from your normal ${fullKm} km to ${Math.max(50, fullKm - 100)} km` : `this day's limit is ${dayKm} km`}, for time at the border.</p>
           )}

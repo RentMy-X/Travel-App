@@ -20,7 +20,13 @@ async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: nu
  * Keetmanshoop: 722 km instead of 231 km through Klein Menasse, Jesse Dec 22). When its route is much longer than
  * the straight line, OSRM is asked too and the clearly shorter one is used, with a note for the rider.
  */
-async function route(points: Place[]): Promise<{ line: [number, number][]; km: number; note?: string }> {
+/**
+ * When the usual map service sends a day a long way round and the direct route is clearly shorter, the rider
+ * decides (Jesse, Dec 23): "short" (more direct, may be rougher), "long" (the usual service's route), or not yet
+ * decided (uses the short one, marked as undecided).
+ */
+export type RouteChoice = "short" | "long" | null;
+async function route(points: Place[], choice: RouteChoice = null): Promise<{ line: [number, number][]; km: number; note?: string; alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean } }> {
   if (!geoapifyKey()) return osrm(points);
   let g: { line: [number, number][]; km: number };
   try { g = await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); return osrm(points); }
@@ -30,7 +36,9 @@ async function route(points: Place[]): Promise<{ line: [number, number][]; km: n
   try {
     const o = await osrm(points);
     if (o.km < g.km * 0.85) {
-      return { ...o, note: `The usual map service sent this day a long way round (${Math.round(g.km)} km), so it uses a more direct route of ${Math.round(o.km)} km. It may include gravel or a small border post: check it on Google Maps before you go.` };
+      const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice };
+      if (choice === "long") return { ...g, alt: { ...alt, chosen: "long" } };
+      return { ...o, alt: { ...alt, chosen: "short" }, note: `The usual map service sent this day a long way round (${Math.round(g.km)} km), so it uses a more direct route of ${Math.round(o.km)} km. It may include gravel or a small border post: check it on Google Maps before you go.` };
     }
   } catch (e) { console.error("OSRM check failed", e); }
   return g;
@@ -236,12 +244,13 @@ import { ON_ROUTE_M } from "./limits";
 export type FuelOpts = {
   skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
   pins?: { lat: number; lon: number }[]; // stations the rider chose: always used
+  route?: RouteChoice; // the rider's choice between a shorter, rougher route and the usual longer one
 };
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
 
 /** The day's road and every usable station along it (closed and skipped ones left out), merged per spot. */
 async function stationsOnRoute(places: Place[], opts: FuelOpts) {
-  const r = await route(places);
+  const r = await route(places, opts.route ?? null);
   const samples = sample(r.line, 1);
   const stations = (await stationsAlong(samples, 1500)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
   // Merge stations at the same spot (both sides of the road, or a node and a way).
@@ -305,6 +314,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   return {
     route_km: Math.round(r.km),
     ...(r.note ? { route_note: r.note } : {}),
+    ...(r.alt ? { route_alt: r.alt } : {}),
     twisty_km: twistyKm(r.line),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,

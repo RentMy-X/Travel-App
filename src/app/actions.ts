@@ -305,20 +305,21 @@ export async function addCheck(tripId: number, text: string, remember: boolean) 
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
-  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins });
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route });
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
 
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
-  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[] }[]>`
-    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins from travel.legs where id = ${legId}`;
+  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean }[]>`
+    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice,
+      route_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_route from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
   if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
-  return { tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel };
+  return { tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {
@@ -377,6 +378,17 @@ export async function setLegVia(legId: number, via: Place[]) {
 
 /** Accept (or stop accepting) a day that is a little over the daily limit. */
 /** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
+/** The rider's pick between the shorter, rougher route and the usual longer one (Jesse, Dec 23); the day is planned again. */
+export async function setRouteChoice(legId: number, choice: "short" | "long") {
+  const [l] = await sql<{ trip_id: number }[]>`
+    update travel.legs set route_choice = ${choice}, route_for = ${sql`concat_ws('|', from_place->>'name', via::text, to_place->>'name')`}
+    where id = ${legId} returning trip_id`;
+  if (!l) return { error: "That day no longer exists. Reload the page." };
+  const r = await planLegFuel(legId);
+  revalidatePath(`/trips/${l.trip_id}`, "layout");
+  return r;
+}
+
 export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set twisty_choice = ${choice}, twisty_for = ${choice ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
