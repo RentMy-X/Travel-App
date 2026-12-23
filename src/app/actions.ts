@@ -124,7 +124,7 @@ export async function copyTrip(id: number): Promise<{ id?: number; error?: strin
 }
 
 /**
- * Reset (Jesse, Dec 22): start the trip's planning over as a new version, keeping this one. The new version keeps
+ * Reset (Jesse, Dec 22; versions shown on the Overview, newest on My Trips): start the trip's planning over as a new version, keeping this one. The new version keeps
  * the start, the end and the furthest point from the start: two days (there, one night, back) for a trip that comes
  * back, or one ride for a one-way trip. Same start date, bike and support vehicle; packing items carry over except
  * clothing, which is worked out again for the new days. My Trips shows the newest version only.
