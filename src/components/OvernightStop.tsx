@@ -99,7 +99,7 @@ export default function OvernightStop({
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save("start")}>Start the trip a day earlier</button>
           {earlierStays.map((st) => (
             <button key={st.id} type="button" className="btn w-full" disabled={pending} onClick={() => save("take", st.id)}>
-              One night less at {st.name} (now {st.nights} nights)
+              One night less at {st.name} (currently {st.nights} nights)
             </button>
           ))}
         </div>

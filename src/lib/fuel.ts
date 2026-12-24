@@ -346,7 +346,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     max_km: vehicle.max_km,
     stops,
     final_gap_km: Math.round(r.km - pos),
-    ...(destFuel !== undefined ? { dest_fuel: destFuel } : {}),
+    dest_fuel: destFuel ?? null,
     ...(dest_note ? { dest_note } : {}),
     ...(startUsed ? { start_used: Math.round(startUsed) } : {}),
     warnings,

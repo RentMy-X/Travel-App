@@ -169,17 +169,18 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
             </div>
           )}
           {!!f.start_used && <p className="rounded-lg bg-sand p-2 text-sm">⛽ No fuel at {short(leg.from_place.name)}: you leave with about {f.start_used} km already on this tank, so the first stop is planned for that.</p>}
+          {f.dest_fuel === null && <p className="rounded-lg bg-sand p-2 text-sm">⛽ Fuel at {short(leg.to_place.name)} couldn&apos;t be checked (the map service didn&apos;t answer). Tap Re-plan later to check again.</p>}
           {f.dest_note && <p className="rounded-lg bg-sun-light p-2 text-sm text-sun">⛽ {f.dest_note}</p>}
           {f.warnings.map((w, i) => <p key={i} className="rounded-lg bg-sun-light p-2 text-sm text-sun">⚠️ {w}</p>)}
           {f.stops.length === 0 ? (
             <div className="flex items-center gap-2">
               <p className="flex-1 text-sm">No stop needed: the destination is within range.{" "}
-                {f.start_used ? "" : "Start with a full tank. "}{f.dest_fuel === false ? "" : `Refuel when you arrive at ${short(leg.to_place.name)}.`}</p>
+                {f.start_used ? "" : "Start with a full tank. "}{f.dest_fuel === false || f.dest_fuel === null ? "" : `Refuel when you arrive at ${short(leg.to_place.name)}.`}</p>
               <NavigateTo place={leg.to_place} label={short(leg.to_place.name)} />
             </div>
           ) : (
             <ol className="divide-y divide-line text-sm">
-              <li className="py-2"><span className="font-medium">0 km</span> · Start full at {short(leg.from_place.name)}</li>
+              <li className="py-2"><span className="font-medium">0 km</span> · {f.start_used ? `Leave ${short(leg.from_place.name)} with about ${f.start_used} km already on this tank (no fuel there)` : `Start full at ${short(leg.from_place.name)}`}</li>
               {f.stops.map((s, i) => (
                 <li key={i} className="flex items-center gap-2 py-2">
                   <span className="flex-1">

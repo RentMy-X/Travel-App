@@ -52,8 +52,8 @@ export type WeatherDay = {
 export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean };
 export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
-  /** Fuel found within ~5 km of the day's end (missing = lookup failed or old plan); the note when there is none. */
-  dest_fuel?: boolean; dest_note?: string;
+  /** Fuel found within ~5 km of the day's end (null = the lookup failed; missing = old plan); the note when there is none. */
+  dest_fuel?: boolean | null; dest_note?: string;
   /** Km already on the tank when the day started, because the night's stop had no fuel. */
   start_used?: number;
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
