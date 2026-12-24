@@ -68,7 +68,7 @@ export default function Wizard(props: {
       el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
-    if (step === "dates" && !datesOk) { setHint("Check the dates first"); return; }
+    if (step === "dates" && !datesOk) { setHint(d.startDate ? "Check the dates first" : "Choose the date you leave first"); return; }
     setHint(null);
     next();
   };
