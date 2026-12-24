@@ -17,6 +17,7 @@ import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
 import { acceptOverLimit, setFerryChoice, setFerryTime, setLegVehicle, setLegVia, setRouteChoice, setTwisty } from "@/app/actions";
 import type { DayLimit } from "@/lib/trips";
+import { ferryName } from "@/lib/ferry";
 import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
 import { ACCEPT_OVER_KM, ON_ROUTE_M, limitState } from "@/lib/limits";
@@ -111,7 +112,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
             const times = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
             return (
               <div className={`space-y-2 rounded-lg p-3 text-sm ${fe.decided && (fe.chosen === "road" || (ferryLimit?.time && ferryLimit.time !== "unknown")) ? "bg-sand" : "border border-sun bg-sun-light"}`}>
-                <p>⛴️ {fe.only ? "This day needs a ferry" : "This day can take a ferry"}{fe.text ? ` (${fe.text})` : ""}: about {fe.sea_km} km at sea, {sail} sailing plus waiting. With the ferry you ride {fe.ride_km} km{fe.road_km ? `; the road route without it is ${fe.road_km} km` : ""}.{" "}
+                <p>⛴️ {fe.only ? "This day needs a ferry" : "This day can take a ferry"}{ferryName(fe.text) ? ` (${ferryName(fe.text)})` : ""}: about {fe.sea_km} km at sea, {sail} sailing plus waiting. With the ferry you ride {fe.ride_km} km{fe.road_km ? `; the road route without it is ${fe.road_km} km` : ""}.{" "}
                   {fe.only ? "There is no road route without a ferry." : fe.decided ? `You chose ${fe.chosen === "ferry" ? "the ferry" : "the road route"}.` : "The plan uses the road route until you choose."}</p>
                 {!fe.only && (
                   <div className="flex flex-wrap gap-2">

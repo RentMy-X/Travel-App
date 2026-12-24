@@ -2,7 +2,7 @@
 
 import { Busy } from "./Spinner";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
@@ -75,7 +75,11 @@ export default function Wizard(props: {
 
 
 
-  const submit = () =>
+  // One save at a time: a second tap while the first is still saving would make the trip twice.
+  const saving = useRef(false);
+  const submit = () => {
+    if (saving.current) return;
+    saving.current = true;
     start(async () => {
       try {
         const r = await createTrip({ ...d, name: d.name.trim() });
@@ -83,8 +87,11 @@ export default function Wizard(props: {
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
         setError("The trip couldn't be saved. If the app was just updated, reload the page and try again.");
+      } finally {
+        saving.current = false;
       }
     });
+  };
 
   return (
     <main className="mx-auto max-w-xl px-4 pb-40 pt-4">

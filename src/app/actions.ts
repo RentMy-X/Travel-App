@@ -48,6 +48,16 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   const kind = d.kind.trim();
   const activities = [...new Set(d.activities.map((a) => a.trim()).filter(Boolean))];
 
+  // The same trip sent twice (a second tap while the first was still saving, Jesse Dec 24 made two "Unnamed trip"s
+  // 11 s apart): open the one just made instead of making another.
+  const first = it.legs[0];
+  const [dup] = await sql<{ id: number }[]>`
+    select t.id from travel.trips t join travel.legs l on l.trip_id = t.id and l.seq = 0
+    where t.created_at > now() - interval '3 minutes' and t.name = ${d.name.trim()} and t.mode = ${d.mode} and t.start_date = ${d.startDate}
+      and t.end_date = ${it.endDate} and l.from_place->>'name' = ${first.from_place.name} and l.to_place->>'name' = ${first.to_place.name}
+    order by t.id limit 1`;
+  if (dup) redirect(`/trips/${dup.id}`);
+
   const tripId = await sql.begin(async (tx) => {
     // Remember new choices for next time.
     await tx`insert into travel.options (type, value) values ('kind', ${kind}) on conflict do nothing`;

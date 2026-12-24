@@ -1,6 +1,7 @@
 import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { sql } from "@/lib/db";
 import { borderCountries } from "@/lib/borders";
+import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, iso, today, tripDay } from "@/lib/dates";
@@ -195,7 +196,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   ) : (
                     l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
-                  {l.fuel?.ferry?.chosen === "ferry" && <Text>Ferry{l.fuel.ferry.text ? ` (${l.fuel.ferry.text})` : ""}: about {l.fuel.ferry.sea_km} km at sea, {l.fuel.ferry.sail_min} min sailing plus waiting. Check the ferry times.</Text>}
+                  {l.fuel?.ferry?.chosen === "ferry" && <Text>Ferry{ferryName(l.fuel.ferry.text) ? ` (${ferryName(l.fuel.ferry.text)})` : ""}: about {l.fuel.ferry.sea_km} km at sea, {l.fuel.ferry.sail_min} min sailing plus waiting. Check the ferry times.</Text>}
                   {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{l.fuel.dest_note}</Text>}
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
                   {l.mode !== "air" && l.twisty_choice === "accept" && Number(l.twisty_for) === l.fuel?.route_km && <Text>Twisty, mountainous day: you lowered the day limit for it.</Text>}
