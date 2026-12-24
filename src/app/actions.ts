@@ -326,22 +326,23 @@ export async function nextDayTank(legId: number, plan: FuelPlan) {
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
-  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed });
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry });
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
 
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
-  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean }[]>`
-    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice,
+  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
+    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
+      ferry_choice_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_ferry,
       route_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_route from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
   if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
   const startUsed = await tankAtStart(legId);
-  return { startUsed, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null };
+  return { startUsed, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {
@@ -410,6 +411,24 @@ export async function setRouteChoice(legId: number, choice: "short" | "long") {
   const r = await planLegFuel(legId);
   revalidatePath(`/trips/${l.trip_id}`, "layout");
   return r;
+}
+
+/** Ferry or road for a day (Jesse, Dec 24); the day is planned again. */
+export async function setFerryChoice(legId: number, choice: "ferry" | "road") {
+  const [l] = await sql<{ trip_id: number }[]>`
+    update travel.legs set ferry_choice = ${choice}, ferry_choice_for = ${sql`concat_ws('|', from_place->>'name', via::text, to_place->>'name')`}
+    where id = ${legId} returning trip_id`;
+  if (!l) return { error: "That day no longer exists. Reload the page." };
+  const r = await planLegFuel(legId);
+  revalidatePath(`/trips/${l.trip_id}`, "layout");
+  return r;
+}
+
+/** How much of the day the ferry takes, waiting included (sets that day's limit), for the route it was given for. */
+export async function setFerryTime(legId: number, time: "2h" | "half" | "most" | "unknown" | null) {
+  const [l] = await sql<{ trip_id: number }[]>`
+    update travel.legs set ferry_time = ${time}, ferry_time_for = ${time ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
+  if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
 }
 
 export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {

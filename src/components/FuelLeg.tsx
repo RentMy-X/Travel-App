@@ -15,7 +15,7 @@ import OvernightStop from "./OvernightStop";
 import BalanceDays, { type Balance } from "./BalanceDays";
 import ChangeEnd, { type LaterEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
-import { acceptOverLimit, setLegVehicle, setLegVia, setRouteChoice, setTwisty } from "@/app/actions";
+import { acceptOverLimit, setFerryChoice, setFerryTime, setLegVehicle, setLegVia, setRouteChoice, setTwisty } from "@/app/actions";
 import type { DayLimit } from "@/lib/trips";
 import { planLeg, repairNames, useLegBusy } from "@/lib/planClient";
 import { useRouter } from "next/navigation";
@@ -25,8 +25,8 @@ import type { Leg, Place, Vehicle } from "@/lib/types";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-64 rounded-xl bg-line" /> });
 
-export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd, border, fullKm, twisty }: {
-  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; border?: string[]; fullKm?: number; twisty?: DayLimit["twisty"]; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
+export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, accommodations, startDate, balance, later, firstDay, earlierStays, finalEnd, border, fullKm, twisty, ferryLimit }: {
+  limitBike: { id: number; name: string } | null; earlierStays: { id: number; name: string; nights: number }[]; firstDay: boolean; finalEnd?: string; border?: string[]; fullKm?: number; twisty?: DayLimit["twisty"]; ferryLimit?: DayLimit["ferry"]; later: LaterEnd[]; balance?: Balance; startDate: string; leg: Leg; vehicles: Vehicle[]; dayKm: number; spareNights: number; accommodations: string[];
 }) {
   const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +105,41 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <p className="text-sm">
             <b>{f.route_km} km</b> with the {f.vehicle}: plan to refuel about every {f.refuel_km} km, never more than {f.max_km} km.
           </p>
+          {f.ferry && (() => {
+            const fe = f.ferry;
+            const sail = fe.sail_min >= 60 ? `${Math.floor(fe.sail_min / 60)} h ${fe.sail_min % 60 ? `${fe.sail_min % 60} min` : ""}`.trim() : `${fe.sail_min} min`;
+            const times = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
+            return (
+              <div className={`space-y-2 rounded-lg p-3 text-sm ${fe.decided && (fe.chosen === "road" || (ferryLimit?.time && ferryLimit.time !== "unknown")) ? "bg-sand" : "border border-sun bg-sun-light"}`}>
+                <p>⛴️ {fe.only ? "This day needs a ferry" : "This day can take a ferry"}{fe.text ? ` (${fe.text})` : ""}: about {fe.sea_km} km at sea, {sail} sailing plus waiting. With the ferry you ride {fe.ride_km} km{fe.road_km ? `; the road route without it is ${fe.road_km} km` : ""}.{" "}
+                  {fe.only ? "There is no road route without a ferry." : fe.decided ? `You chose ${fe.chosen === "ferry" ? "the ferry" : "the road route"}.` : "The plan uses the road route until you choose."}</p>
+                {!fe.only && (
+                  <div className="flex flex-wrap gap-2">
+                    {(["road", "ferry"] as const).filter((c) => !fe.decided || c !== fe.chosen).map((c) => (
+                      <button key={c} type="button" className={!fe.decided && c === "road" ? "btn btn-small" : "btn-ghost btn-small"} disabled={pending}
+                        onClick={() => start(async () => { const r = await setFerryChoice(leg.id, c); if (r?.error) setError(r.error); })}>
+                        {c === "road" ? `${fe.decided ? "Switch to the" : "Keep the"} road route (${fe.road_km} km)` : `${fe.decided ? "Switch to the" : "Take the"} ferry (${fe.ride_km} km riding)`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {fe.chosen === "ferry" && ferryLimit && (
+                  <div className="space-y-1">
+                    <p className="font-medium">How much of the day will the ferry take, waiting included? Check the ferry times: the app can&apos;t look them up.</p>
+                    <div className="flex flex-wrap gap-2">
+                      {times.map(([k, label]) => (
+                        <button key={k} type="button" className={`chip ${ferryLimit.time === k ? "chip-on" : ""}`} disabled={pending}
+                          onClick={() => start(() => setFerryTime(leg.id, ferryLimit.time === k ? null : k))}>{label}</button>
+                      ))}
+                    </div>
+                    {(ferryLimit.time === "2h" || ferryLimit.time === "half") && <p>The day&apos;s limit drops from {ferryLimit.beforeKm} to {Math.round(ferryLimit.beforeKm * (ferryLimit.time === "2h" ? 0.75 : 0.5))} km.</p>}
+                    {ferryLimit.time === "most" && <p>Stop for the night at the harbour, before or after the crossing: use &quot;Change where this day ends&quot; or &quot;Add an overnight stop&quot;.</p>}
+                    {(!ferryLimit.time || ferryLimit.time === "unknown") && <p className="text-sun">Check the ferry times. The limit stays at {ferryLimit.beforeKm} km until you answer.</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           {f.route_alt ? (
             <div className={`space-y-2 rounded-lg p-3 text-sm ${f.route_alt.decided ? "bg-sand" : "border border-sun bg-sun-light"}`}>
               <p>🧭 There are two ways to ride this day: the usual route of <b>{f.route_alt.long_km} km</b>, or a shorter route of <b>{f.route_alt.short_km} km</b> that may include gravel, off-roading or a smaller border post.{" "}

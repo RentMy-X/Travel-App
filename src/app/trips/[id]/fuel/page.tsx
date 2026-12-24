@@ -79,7 +79,7 @@ export default async function Fuel({ params }: { params: Promise<{ id: string }>
       <AutoPlan days={legs.filter((l) => !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: tripDay(start, l.day).split(" · ")[0], sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
       {legs.map((l, i) => (
         <Fragment key={l.id}>
-        <FuelLeg firstDay={i === 0} border={limitOf(l).border} fullKm={limitOf(l).fullKm} twisty={limitOf(l).twisty} finalEnd={i === legs.length - 1 ? l.to_place.name.split(",")[0] : undefined} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)
+        <FuelLeg firstDay={i === 0} border={limitOf(l).border} fullKm={limitOf(l).fullKm} twisty={limitOf(l).twisty} ferryLimit={limitOf(l).ferry} finalEnd={i === legs.length - 1 ? l.to_place.name.split(",")[0] : undefined} earlierStays={t.stays.filter((s) => s.check_out <= l.day && daysBetween(s.check_in, s.check_out) >= 2)
           .map((s) => ({ id: s.id, name: s.place.name.split(",")[0], nights: daysBetween(s.check_in, s.check_out) }))} startDate={start} later={laterEnds(i)} balance={balances.get(l.id)} key={`${l.id}-${l.day}-${l.to_place.name}`} dayKm={lim(l)} limitBike={limitOf(l).bike} accommodations={accs} spareNights={spare(l.day, l.to_place.name)} leg={{ ...l, fuel_at: l.fuel_at ? new Date(l.fuel_at).toISOString() : null }}
           vehicles={vs.filter((v) => v.active && v.kind === (l.mode === "car" ? "car" : "motorcycle"))} />
         {restDays(l.day, legs[i + 1]?.day).map((d) => (

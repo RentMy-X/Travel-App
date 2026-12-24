@@ -15,16 +15,35 @@ function url(path: string, params: Record<string, string | number>): string {
   return `${API}${path}?${q}`;
 }
 
-/** Motorcycle route through the given places. Returns [lat, lon] points and km. */
-export async function gRoute(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
-  const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number } }[] }>(
-    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle" }),
+/** Ferry crossings on a route: where they are on the line (point indexes), their km, minutes and Geoapify's text. */
+export type FerryPart = { from: number; to: number; km: number; min: number; text?: string };
+
+/**
+ * Motorcycle route through the given places. Returns [lat, lon] points, km, and its ferry crossings (Geoapify marks
+ * each step that is a ferry). With avoidFerries, Geoapify takes another way where there is one (Jesse, Dec 24).
+ */
+export async function gRoute(points: Place[], avoidFerries = false): Promise<{ line: [number, number][]; km: number; ferries: FerryPart[] }> {
+  type Step = { from_index: number; to_index: number; distance: number; time: number; ferry?: boolean; instruction?: { text?: string; type?: string } };
+  const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number; legs?: { steps?: Step[] }[] } }[] }>(
+    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}) }),
     { timeoutMs: 20000 },
   );
   const f = j.features?.[0];
   if (!f) throw new Error("Geoapify found no route between these places");
   const line = f.geometry.coordinates.flat().map(([lon, lat]) => [lat, lon] as [number, number]);
-  return { line, km: f.properties.distance / 1000 };
+  // Step indexes count from the start of their own leg; the line joins the legs' points one after the other.
+  const ferries: FerryPart[] = [];
+  let offset = 0;
+  (f.properties.legs ?? []).forEach((leg, i) => {
+    for (const s of leg.steps ?? []) {
+      if (!s.ferry && s.instruction?.type !== "FerryEnter") continue;
+      const part = { from: offset + s.from_index, to: offset + s.to_index, km: s.distance / 1000, min: Math.round(s.time / 60), text: s.instruction?.text };
+      const last = ferries[ferries.length - 1];
+      if (last && last.to >= part.from) { last.to = part.to; last.km += part.km; last.min += part.min; } else ferries.push(part);
+    }
+    offset += f.geometry.coordinates[i]?.length ?? 0;
+  });
+  return { line, km: f.properties.distance / 1000, ferries: ferries.filter((x) => x.km > 0.3) };
 }
 
 type PlaceFeature = { properties: { name?: string; city?: string; town?: string; village?: string; lat: number; lon: number; categories?: string[]; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string> } };

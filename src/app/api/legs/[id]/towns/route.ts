@@ -25,7 +25,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // An accepted twisty-day reduction applies to both.
   const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;
   const borderLimit = dl.km;
-  const limit = dl.border && dl.fullKm ? Math.round(dl.fullKm * twistOff) : dl.km;
+  const ferryShare = dl.ferry?.time === "2h" ? 0.75 : dl.ferry?.time === "half" ? 0.5 : 1;
+  const limit = dl.border && dl.fullKm ? Math.round(Math.round(dl.fullKm * ferryShare) * twistOff) : dl.km;
   try {
     // This day's road, then the next days' until the bike's reach is covered.
     const parts: { line: [number, number][]; route_km: number }[] = [];

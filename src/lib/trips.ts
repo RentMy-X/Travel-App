@@ -157,9 +157,12 @@ export const BORDER_KM = 100;
 export type DayLimit = {
   km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number;
   /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
+  /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
+  ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
   twisty?: { level: "part" | "full"; share: number; suggestKm: number; beforeKm: number; choice: "accept" | "keep" | null };
 };
-type LimitLeg = { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number } | null; twisty_choice?: string | null; twisty_for?: number | null };
+type LimitLeg = { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+  ferry_time?: string | null; ferry_time_for?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
@@ -173,7 +176,14 @@ export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
     if (!line?.length) return base;
     if (!borders.has(line)) borders.set(line, borderCountries(line));
     const border = borders.get(line);
-    const lim: DayLimit = border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    let lim: DayLimit = border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    // Ferry day (Jesse, Dec 24): the rider says how much of the day the ferry takes, waiting included. After the
+    // border deduction, before the twisty one. Only for the route the answer was given for.
+    if (leg.fuel?.ferry?.chosen === "ferry") {
+      const t = leg.ferry_time_for != null && Number(leg.ferry_time_for) === leg.fuel.route_km ? leg.ferry_time ?? null : null;
+      const share = t === "2h" ? 0.75 : t === "half" ? 0.5 : 1;
+      lim = { ...lim, km: Math.round(lim.km * share), ferry: { time: (["2h", "half", "most", "unknown"] as const).find((x) => x === t) ?? null, beforeKm: lim.km } };
+    }
     // Twisty day (Jesse, Dec 23): suggested, applied only once the rider accepts, after the border deduction.
     const tw = leg.mode === "air" || !leg.fuel?.route_km ? null : twistyLevel({ route_km: leg.fuel.route_km, twisty_km: leg.fuel.twisty_km });
     if (!tw) return lim;

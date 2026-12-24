@@ -2,7 +2,7 @@ import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
-import { FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
+import { type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
 
@@ -26,10 +26,38 @@ async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: nu
  * decided (Jesse, Dec 23: uses the usual longer route until the rider chooses; many riders prefer it).
  */
 export type RouteChoice = "short" | "long" | null;
-async function route(points: Place[], choice: RouteChoice = null): Promise<{ line: [number, number][]; km: number; note?: string; alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean } }> {
+/** Ferry or road (Jesse, Dec 24): the road route is used unless the rider picks the ferry or there is no other way. */
+export type FerryChoice = "ferry" | "road" | null;
+export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
+type Routed = { line: [number, number][]; km: number; note?: string; alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean };
+  ferry?: FerryInfo; sea?: [number, number][] };
+
+/** Km along the line of each ferry crossing, [from, to]. */
+function seaKm(line: [number, number][], parts: FerryPart[]): [number, number][] {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + haversineKm(line[i - 1], line[i]));
+  return parts.map((p) => [cum[Math.min(p.from, cum.length - 1)], cum[Math.min(p.to, cum.length - 1)]]);
+}
+
+async function route(points: Place[], choice: RouteChoice = null, ferryChoice: FerryChoice = null): Promise<Routed> {
   if (!geoapifyKey()) return osrm(points);
-  let g: { line: [number, number][]; km: number };
+  let g: Awaited<ReturnType<typeof gRoute>>;
   try { g = await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); return osrm(points); }
+  if (g.ferries.length) {
+    // A ferry on the usual route: ask for a road route too. The road is the default; the ferry only if the rider picks
+    // it or there is no road (the avoid-ferries route still takes one, or none is found).
+    let road: Awaited<ReturnType<typeof gRoute>> | null = null;
+    try { road = await gRoute(points, true); } catch (e) { console.error("Geoapify route without ferries failed", e); }
+    const hasRoad = !!road && !road.ferries.length;
+    const sea = g.ferries.reduce((t, f) => t + f.km, 0);
+    const info: FerryInfo = {
+      sea_km: Math.round(sea), sail_min: g.ferries.reduce((t, f) => t + f.min, 0), text: g.ferries.map((f) => f.text).filter(Boolean).join("; ") || undefined,
+      ride_km: Math.round(g.km - sea), road_km: hasRoad ? Math.round(road!.km) : undefined, only: !hasRoad,
+      chosen: hasRoad && ferryChoice !== "ferry" ? "road" : "ferry", decided: !hasRoad || !!ferryChoice,
+    };
+    if (info.chosen === "road") return { line: road!.line, km: road!.km, ferry: info };
+    return { line: g.line, km: g.km, ferry: info, sea: seaKm(g.line, g.ferries) };
+  }
   let crow = 0;
   for (let i = 1; i < points.length; i++) crow += haversineKm([points[i - 1].lat, points[i - 1].lon], [points[i].lat, points[i].lon]);
   if (g.km < crow * 1.5 + 40) return g;
@@ -246,14 +274,23 @@ export type FuelOpts = {
   pins?: { lat: number; lon: number }[]; // stations the rider chose: always used
   route?: RouteChoice; // the rider's choice between a shorter, rougher route and the usual longer one
   startUsed?: number; // km already ridden on this tank when the day starts (the night's stop had no fuel)
+  ferry?: FerryChoice; // the rider's choice between a ferry and the road route
 };
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
 
 /** The day's road and every usable station along it (closed and skipped ones left out), merged per spot. */
 async function stationsOnRoute(places: Place[], opts: FuelOpts) {
-  const r = await route(places, opts.route ?? null);
+  const r = await route(places, opts.route ?? null, opts.ferry ?? null);
   const samples = sample(r.line, 1);
   const stations = (await stationsAlong(samples, 1500)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
+  // On a ferry the bike isn't ridden (Jesse, Dec 24): distances count riding km only, so km at sea use no fuel.
+  const sea = r.sea ?? [];
+  const ride = (k: number) => k - sea.reduce((t, [a, b]) => t + Math.max(0, Math.min(k, b) - a), 0);
+  if (sea.length) {
+    for (const s of stations) s.km = ride(s.km);
+    for (const s of samples) s.km = ride(s.km);
+    r.km = ride(r.km);
+  }
   // Merge stations at the same spot (both sides of the road, or a node and a way).
   const uniq: Station[] = [];
   for (const s of stations) if (!uniq.some((u) => Math.abs(u.km - s.km) < 0.3 && haversineKm([u.lat, u.lon], [s.lat, s.lon]) < 0.4)) uniq.push(s);
@@ -340,6 +377,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     route_km: Math.round(r.km),
     ...(r.note ? { route_note: r.note } : {}),
     ...(r.alt ? { route_alt: r.alt } : {}),
+    ...(r.ferry ? { ferry: r.ferry } : {}),
     twisty_km: twistyKm(r.line),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,

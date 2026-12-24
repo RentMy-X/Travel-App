@@ -133,6 +133,9 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
                 {l.mode !== "air" && limitOf(l).border && (
                   <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-medium text-ink">🛂 Border day · limit {lim(l)} km</span>
                 )}
+                {l.mode !== "air" && l.fuel?.ferry && (() => { const fe = l.fuel!.ferry!; const t = limitOf(l).ferry?.time;
+                  const txt = !fe.decided ? "Ferry or road?" : fe.chosen === "ferry" && (!t || t === "unknown") ? "Check the ferry times" : fe.chosen === "ferry" ? "Ferry day" : null;
+                  return txt && <Link href={`/trips/${trip.id}/fuel#leg-${l.id}`} className="rounded-full bg-sun-light px-2 py-0.5 text-xs font-medium text-sun">⛴️ {txt}</Link>; })()}
                 {l.mode !== "air" && l.fuel?.route_alt && !l.fuel.route_alt.decided && (
                   <Link href={`/trips/${trip.id}/fuel#leg-${l.id}`} className="rounded-full bg-sun-light px-2 py-0.5 text-xs font-medium text-sun">🧭 Choose a route</Link>
                 )}
