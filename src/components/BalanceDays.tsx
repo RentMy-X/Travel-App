@@ -64,7 +64,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
           {towns.map((t) => (
             <li key={t.name}>
               <button type="button" className="w-full rounded-lg border border-line bg-white p-2 text-left active:bg-sand" disabled={step !== "idle"} onClick={() => use(t)}>
-                <span className="font-medium">Sleep in {t.name}</span>{t.fuel ? " ⛽" : <span className="muted"> (no fuel station found)</span>}
+                <span className="font-medium">Sleep in {t.name}</span>{t.fuel ? " ⛽" : <span className="muted"> (no Refueling Point found)</span>}
                 <span className="muted block">{b.labelA.split(" · ")[0]} about {b.aKm + t.km} km, {b.labelB.split(" · ")[0]} about {b.bKm - t.km} km</span>
               </button>
             </li>

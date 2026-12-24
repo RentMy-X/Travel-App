@@ -28,7 +28,7 @@ export default function FuelStopActions({ legId, index, stop, fromKm }: {
     } finally { setMode("idle"); }
   };
   const open = async () => {
-    setMode("busy"); setBusyText("Finding stations within reach…"); setError(null);
+    setMode("busy"); setBusyText("Finding Refueling Points within reach…"); setError(null);
     try {
       const r = await fetch(`/api/legs/${legId}/stations?from=${fromKm}`, { signal: AbortSignal.timeout(110000) });
       const j = await r.json();
@@ -48,13 +48,13 @@ export default function FuelStopActions({ legId, index, stop, fromKm }: {
       )}
       {mode === "list" && list && (
         <div className="space-y-1 rounded-xl bg-sand p-2">
-          <p className="label">Stations within reach of the last fill-up</p>
-          {list.length === 0 && <p className="text-xs">No other stations within reach.</p>}
+          <p className="label">Refueling Points within reach of the last fill-up</p>
+          {list.length === 0 && <p className="text-xs">No other Refueling Points within reach.</p>}
           {list.map((s) => (
             <button key={`${s.lat},${s.lon}`} type="button" className="block w-full rounded-lg bg-paper p-2 text-left text-xs"
-              onClick={() => send("choose", { lat: s.lat, lon: s.lon }, "Using this station and planning the rest of the day…")}>
-              <b>{s.brand || "Fuel station"}</b> · {s.town}
-              <span className="muted block">{s.gap_km} km from the last fill-up · {s.offset_m <= ON_ROUTE_M ? "on the route" : `off the route, about ${Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour`}{s.cluster > 1 ? ` · ${s.cluster} stations here` : ""}</span>
+              onClick={() => send("choose", { lat: s.lat, lon: s.lon }, "Using this Refueling Point and planning the rest of the day…")}>
+              <b>{s.brand || "Refueling Point"}</b> · {s.town}
+              <span className="muted block">{s.gap_km} km from the last fill-up · {s.offset_m <= ON_ROUTE_M ? "on the route" : `off the route, about ${Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour`}{s.cluster > 1 ? ` · ${s.cluster} Refueling Points here` : ""}</span>
             </button>
           ))}
           <button type="button" className="btn-ghost btn-small" onClick={() => setMode("idle")}>Cancel</button>

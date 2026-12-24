@@ -108,9 +108,9 @@ export default async function Settings() {
         <SaveButton label="Save" />
       </form>
       <section className="card space-y-2">
-        <h2 className="h2">Skipped fuel stations</h2>
+        <h2 className="h2">Skipped Refueling Points</h2>
         {skipped.length === 0 ? (
-          <p className="muted text-sm">None. Tap &quot;Skip this stop&quot; under a fuel stop on Route planning, and that station is never suggested again.</p>
+          <p className="muted text-sm">None. Tap &quot;Skip this stop&quot; under a fuel stop on Route planning, and that Refueling Point is never suggested again.</p>
         ) : (
           <ul className="divide-y divide-line text-sm">
             {skipped.map((k) => (

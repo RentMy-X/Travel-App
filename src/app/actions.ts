@@ -373,7 +373,7 @@ async function planOne(legId: number, points: Place[], v: Vehicle, opts: FuelOpt
 export async function repairStopNames(legId: number): Promise<void> {
   const [leg] = await sql<{ trip_id: number; fuel: FuelPlan | null }[]>`select trip_id, fuel from travel.legs where id = ${legId}`;
   const stops = leg?.fuel?.stops ?? [];
-  const bad = stops.filter((s) => s.name.startsWith("Fuel station"));
+  const bad = stops.filter((s) => /^(Fuel station|Refueling Point) \(/.test(s.name));
   if (!bad.length) return;
   const names = await nameStops(bad.map((s) => ({ lat: s.lat, lon: s.lon })));
   bad.forEach((s, i) => (s.name = names[i]));

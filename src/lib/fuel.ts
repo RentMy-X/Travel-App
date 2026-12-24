@@ -150,7 +150,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
   const out: string[] = [];
   for (const s of stops) {
     // One at a time: Nominatim allows one request a second.
-    out.push((s.city && !isMunicipality(s.city) ? s.city : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Fuel station (town lookup failed, tap Re-plan)");
+    out.push((s.city && !isMunicipality(s.city) ? s.city : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Refueling Point (town lookup failed, tap Re-plan)");
   }
   return out.map(familiar);
 }
@@ -187,7 +187,7 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
     const bb = [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad].map((x) => x.toFixed(4)).join(",");
     boxes.push(`node[amenity=fuel](${bb});way[amenity=fuel](${bb});`);
   }
-  const els = await overpassAny(`[out:json][timeout:40];(${boxes.join("")});out center tags;`, "fuel station");
+  const els = await overpassAny(`[out:json][timeout:40];(${boxes.join("")});out center tags;`, "Refueling Point");
   return els.flatMap((el) => {
     if (isClosed(el.tags ?? {})) return [];
     const lat = el.lat ?? el.center?.lat;
@@ -300,10 +300,10 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     if (!pick) {
       pick = uniq.find((s) => s.km > pos + vehicle.max_km);
       if (!pick) {
-        warnings.push(`No fuel station found in the last ${Math.round(r.km - pos)} km. Carry extra fuel.`);
+        warnings.push(`No Refueling Point found in the last ${Math.round(r.km - pos)} km. Carry extra fuel.`);
         break;
       }
-      warn = `${Math.round(pick.km - pos)} km since last fill-up: beyond the ${vehicle.max_km} km range. Carry extra fuel or check for stations OSM doesn't know about.`;
+      warn = `${Math.round(pick.km - pos)} km since last fill-up: beyond the ${vehicle.max_km} km range. Carry extra fuel or check for Refueling Points OSM doesn't know about.`;
       warnings.push(warn);
     }
     stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(pick.km - pos), warn, off_route: pick.offset_m > ON_ROUTE_M, brand: pick.brand });
@@ -357,7 +357,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
 /** "in Mokhotlong" / "at the station 22 km from X" from a stop name ("Shell · near Mokhotlong"). */
 function where(stopName: string): string {
   const t = stopName.split(" · ").pop() ?? "";
-  return /^\d+ km from /.test(t) ? `at the station ${t}` : t.startsWith("Stop") || t.startsWith("Fuel station") ? "at the last station before it" : `in ${t.replace(/^near /, "")}`;
+  return /^\d+ km from /.test(t) ? `at the Refueling Point ${t}` : t.startsWith("Stop") || /^(Fuel station|Refueling Point)/.test(t) ? "at the last Refueling Point before it" : `in ${t.replace(/^near /, "")}`;
 }
 
 export type StationChoice = { lat: number; lon: number; km: number; gap_km: number; offset_m: number; brand?: string; town: string; cluster: number };

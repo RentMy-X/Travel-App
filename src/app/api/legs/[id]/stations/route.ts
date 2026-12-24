@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     return Response.json({ max_km: c.vehicle.max_km, stations: await stationsInReach(c.points, c.vehicle, from, { skipped: c.skipped }) });
   } catch (e) {
-    return Response.json({ error: `Stations could not be looked up (${(e as Error).message}). Try again in a minute.` }, { status: 502 });
+    return Response.json({ error: `Refueling Points could not be looked up (${(e as Error).message}). Try again in a minute.` }, { status: 502 });
   }
 }
 
@@ -44,11 +44,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (e) {
     return Response.json({ error: `The day could not be planned again (${(e as Error).message}). Nothing was changed.` }, { status: 502 });
   }
-  const beyond = (p: FuelPlan | null) => (p?.stops.filter((s) => s.warn).length ?? 0) + (p?.warnings.filter((w) => w.startsWith("No fuel station")).length ?? 0);
+  const beyond = (p: FuelPlan | null) => (p?.stops.filter((s) => s.warn).length ?? 0) + (p?.warnings.filter((w) => /^No (fuel station|Refueling Point) found/.test(w)).length ?? 0);
   if (body.action === "skip" && beyond(plan) > beyond(old)) {
-    return Response.json({ error: `There's no other station within the ${c.vehicle.max_km} km range here, so ${replaced?.name ?? "this stop"} stays.` }, { status: 409 });
+    return Response.json({ error: `There's no other Refueling Point within the ${c.vehicle.max_km} km range here, so ${replaced?.name ?? "this stop"} stays.` }, { status: 409 });
   }
-  if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Fuel station"})`;
+  if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Refueling Point"})`;
   await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null, fuel_pins = ${sql.json(pins)} where id = ${id}`;
   await nextDayTank(+id, plan);
   revalidatePath(`/trips/${c.tripId}`, "layout");

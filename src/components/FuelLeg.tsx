@@ -37,7 +37,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
   const [via, setVia] = useState<(Place | null)[]>(leg.via);
   const short = (n: string) => n.split(",")[0];
   const f = leg.fuel;
-  const unnamed = !!f?.stops.some((s) => s.name.startsWith("Fuel station"));
+  const unnamed = !!f?.stops.some((s) => /^(Fuel station|Refueling Point) \(/.test(s.name));
   // Older plans may have stops without a town name: look them up quietly in the background.
   useEffect(() => {
     if (unnamed) repairNames(leg.id);
@@ -203,7 +203,7 @@ export default function FuelLeg({ leg, vehicles, dayKm, limitBike, spareNights, 
           <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />
           <NavigateDay points={dayPoints(leg)} />
           <RouteMap line={f.line} stops={f.stops} />
-          <p className="muted text-xs">Routing: OSRM. Stations and map: © OpenStreetMap contributors.</p>
+          <p className="muted text-xs">Routing: OSRM. Refueling Points and map: © OpenStreetMap contributors.</p>
         </>
       )}
     </section>
