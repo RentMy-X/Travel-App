@@ -49,12 +49,29 @@ export default function Wizard(props: {
   const steps: Step[] = [...(ASK_PURPOSE ? ["kind" as Step] : []), "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
     ...(it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
   const idx = steps.indexOf(step);
-  const go = (s: Step) => { setError(null); setStep(s); window.scrollTo(0, 0); };
+  const go = (s: Step) => { setError(null); setHint(null); setStep(s); window.scrollTo(0, 0); };
   const next = () => go(steps[Math.min(idx + 1, steps.length - 1)]);
   const back = () => go(steps[Math.max(idx - 1, 0)]);
 
   const placesOk = d.start && (d.direction === "circular" ? d.stops.some((s) => s.place) && d.stops.every((s) => s.place) : !!d.destination);
   const datesOk = !!it;
+  // What is still missing on the "Where?" step (Jesse, Dec 24: a faded Next said nothing), and the field to go to.
+  const missing: [string, string] | null = !d.start ? ["Choose a start first", "pick-start"]
+    : d.direction === "circular" ? (() => { const i = d.stops.findIndex((x) => !x.place); return i < 0 ? null : [d.stops.length > 1 ? `Choose stop ${i + 1} first` : "Choose a stop first", `pick-stop-${i}`] as [string, string]; })()
+    : !d.destination ? ["Choose a destination first", "pick-destination"] : null;
+  const [hint, setHint] = useState<string | null>(null);
+  const tryNext = () => {
+    if (step === "places" && missing) {
+      setHint(missing[0]);
+      const el = document.getElementById(missing[1]);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.querySelector("input")?.focus({ preventScroll: true });
+      return;
+    }
+    if (step === "dates" && !datesOk) { setHint("Check the dates first"); return; }
+    setHint(null);
+    next();
+  };
 
 
 
@@ -129,7 +146,7 @@ export default function Wizard(props: {
       {step === "places" && (
         <section className="space-y-4">
           <h2 className="h1">Where?</h2>
-          <PlacePicker label="Start" value={d.start} onChange={(p) => set({ start: p })} recent={props.recent} />
+          <div id="pick-start"><PlacePicker label="Start" value={d.start} onChange={(p) => { setHint(null); set({ start: p }); }} recent={props.recent} /></div>
           {d.direction === "circular" ? (
             <>
               {(() => {
@@ -143,12 +160,12 @@ export default function Wizard(props: {
                 );
               })()}
               {d.stops.map((s, i) => (
-                <div key={i} className="card space-y-3">
+                <div key={i} id={`pick-stop-${i}`} className="card space-y-3">
                   <PlacePicker
                     label={`Stop ${i + 1}`}
                     value={s.place}
                     recent={props.recent}
-                    onChange={(p) => set({ stops: d.stops.map((x, j) => (j === i ? { ...x, place: p } : x)) })}
+                    onChange={(p) => { setHint(null); set({ stops: d.stops.map((x, j) => (j === i ? { ...x, place: p } : x)) }); }}
                     onRemove={d.stops.length > 1 ? () => set({ stops: d.stops.filter((_, j) => j !== i) }) : undefined}
                   />
                   {!d.stops.every((x) => x.nights === 0) && (
@@ -165,7 +182,7 @@ export default function Wizard(props: {
             </>
           ) : (
             <>
-              <PlacePicker label="Destination" value={d.destination} onChange={(p) => set({ destination: p })} recent={props.recent} />
+              <div id="pick-destination"><PlacePicker label="Destination" value={d.destination} onChange={(p) => { setHint(null); set({ destination: p }); }} recent={props.recent} /></div>
               {d.via.map((v, i) => (
                 <PlacePicker key={i} label={`Via ${i + 1}`} value={v.name ? v : null}
                   onChange={(p) => set({ via: p ? d.via.map((x, j) => (j === i ? p : x)) : d.via })}
@@ -298,13 +315,14 @@ export default function Wizard(props: {
 
       {/* Sits just above the app's bottom bar. */}
       <nav className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-[1000] border-t border-line bg-paper/95 backdrop-blur">
+        {hint && <p className="mx-auto max-w-xl px-4 pt-2 text-sm font-medium text-alert">{hint}</p>}
         <div className="mx-auto flex max-w-xl gap-2 px-4 py-3">
           {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}
           {step === "confirm" ? (
             <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? <Busy>Creating… (fetching weather)</Busy> : "Create trip"}</button>
           ) : step !== "kind" && step !== "direction" ? (
-            <button type="button" className="btn flex-[2]" onClick={next}
-              disabled={(step === "places" && !placesOk) || (step === "dates" && !datesOk)}>Next</button>
+            <button type="button" className={`btn flex-[2] ${(step === "places" && !placesOk) || (step === "dates" && !datesOk) ? "opacity-50" : ""}`} onClick={tryNext}
+              aria-disabled={(step === "places" && !placesOk) || (step === "dates" && !datesOk)}>Next</button>
           ) : null}
         </div>
       </nav>
