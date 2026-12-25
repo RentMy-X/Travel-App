@@ -48,7 +48,7 @@ export default function DayNotes({ leg, limit, base }: { leg: Leg; limit: DayLim
   }
   const via = (t?: string[]) => (t?.length ? ` via ${t.join(" and ")}` : "");
   if (alt?.decided && alt.kind === "shorter") notes.push({
-    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter road${via(alt.short_via)}, ${alt.short_km} km.` : `You take the road${via(alt.long_via)}, ${alt.long_km} km.`,
+    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter road${via(alt.short_via)}, ${alt.short_km} km. It may include gravel or dirt road, off-road riding${alt.short_border ? " or a smaller border post" : ""}, so check it on Google Maps before you go.` : `You take the road${via(alt.long_via)}, ${alt.long_km} km.`,
     action: alt.chosen === "short" ? change("alt", `Take the road${via(alt.long_via)} (${alt.long_km} km)`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter road${via(alt.short_via)} (${alt.short_km} km)`, () => setRouteChoice(leg.id, "short")),
   });
   else if (alt?.decided) notes.push({

@@ -111,7 +111,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       const via = (t?: string[], d = "") => (t?.length ? `Via ${t.join(" and ")}` : d);
       return (
         <section className="problem">
-          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. Check the road on Google Maps if you&apos;re not sure what it&apos;s like.</p></div>
+          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. The shorter road may include gravel or dirt road, off-road riding{a.short_border ? " or a smaller border post" : ""}.</p></div>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${a.short_km} km`)}</button>
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${a.long_km} km`)}</button>
           {err}
