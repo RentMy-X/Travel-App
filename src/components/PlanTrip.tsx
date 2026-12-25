@@ -13,13 +13,26 @@ import Option from "./Option";
 import PlacePicker from "./PlacePicker";
 import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
+import StopFor, { type StopKind } from "./StopFor";
+import { visitShare } from "@/lib/visits";
 
 const TITLES = ["Where are you riding?", "How far, and when?", "Who and what comes along?"];
 const SHAPES: [TripPlan["shape"], string][] = [["return", "Return"], ["loop", "Loop"], ["oneway", "One way"]];
 const town = (p: Place | null | undefined) => (p ? p.name.split(",")[0] : "");
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const DRAFT = "plan-trip-draft";
-const emptyStop = (): PlanStop => ({ place: null, nights: 1 });
+const emptyStop = (nights = 1): PlanStop => ({ place: null, nights });
+
+/** What the rider does at a stop: ride through, visit, or sleep there, and then how many nights. */
+function StopTime({ stop, onChange }: { stop: PlanStop; onChange: (p: Partial<PlanStop>) => void }) {
+  const kind: StopKind = stop.nights > 0 ? "sleep" : stop.visit ?? "through";
+  return (
+    <>
+      <StopFor town={town(stop.place)} value={kind} onChange={(k) => onChange({ nights: k === "sleep" ? Math.max(1, stop.nights) : 0, visit: k === "2h" || k === "half" ? k : undefined })} />
+      {stop.nights > 0 && <Stepper label="Nights" min={1} value={stop.nights} onChange={(nights) => onChange({ nights })} />}
+    </>
+  );
+}
 
 function Stepper({ label, value, min = 0, zero, onChange }: { label: string; value: number; min?: number; zero?: string; onChange: (n: number) => void }) {
   return (
@@ -42,7 +55,7 @@ function Stops({ id, list, recent, min = 0, onChange }: { id: string; list: Plan
       {list.map((s, i) => (
         <div key={i} id={`${id}-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
           <PlacePicker label={`Stop ${i + 1}`} value={s.place} recent={recent} onChange={(place) => set(i, { place })} onRemove={list.length > min ? () => onChange(list.filter((_, j) => j !== i)) : undefined} />
-          {s.place && <Stepper label="Nights" value={s.nights} zero="Ride through, no night" onChange={(nights) => set(i, { nights })} />}
+          {s.place && <StopTime stop={s} onChange={(x) => set(i, x)} />}
           {!s.place && list.length > min && <button type="button" className="lnk" onClick={() => onChange(list.filter((_, j) => j !== i))}>Remove this stop</button>}
         </div>
       ))}
@@ -62,7 +75,7 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     group: false, camping: false, support: false, carId: cars[0]?.id ?? null, name: "",
   });
   const [p, setP] = useState(fresh);
-  const [via, setVia] = useState<(Place | null)[]>([]);
+  const [via, setVia] = useState<PlanStop[]>([]);
   const [sameBack, setSameBack] = useState(true);
   const [pickBike, setPickBike] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -80,7 +93,8 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
       if (d?.p) {
         const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
         setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId, carId: has(cars, d.p.carId) ?? fresh.carId });
-        setVia(d.via ?? []); setSameBack(d.sameBack ?? true); setStep(d.step ?? 0); setResumed(true);
+        // Drafts from before the visits hold only the places.
+        setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? true); setStep(d.step ?? 0); setResumed(true);
       }
     } catch { /* nothing usable was kept */ }
     setLoaded(true);
@@ -93,9 +107,9 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   const startOver = () => { setP(fresh); setVia([]); setSameBack(true); setResumed(false); go(0); };
 
   const plan: TripPlan = useMemo(() => ({
-    ...p, via: via.filter((v): v is Place => !!v),
-    // Home through the same towns: one night in each, the other way round.
-    back: p.shape === "return" && sameBack ? [...p.there].reverse().map((s) => ({ ...s, nights: Math.min(1, s.nights) })) : p.back,
+    ...p, via: via.filter((v) => v.place),
+    // Home through the same towns: one night in each, the other way round. A town is visited once, on the way there.
+    back: p.shape === "return" && sameBack ? [...p.there].reverse().map((s) => ({ place: s.place, nights: Math.min(1, s.nights) })) : p.back,
   }), [p, via, sameBack]);
   const built = useMemo(() => buildPlan(plan), [plan]);
 
@@ -130,7 +144,7 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   const ridingDays = (km: number): number | null => {
     if (!shapeOnly) return null;
     const list = legKm(shapeOnly);
-    return p.suggest && known(list) ? list.reduce((a, x) => a + daysFor(x, km), 0) : null;
+    return p.suggest && known(list) ? list.reduce((a, x, i) => a + daysFor(x + visitShare(shapeOnly.legs[i]) * km, km), 0) : null;
   };
   const paceSub = (km: number) => {
     const n = ridingDays(km);
@@ -144,10 +158,11 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     const kmKnown = known(list);
     const total = daysBetween(built.start, built.end) + 1;
     if (!p.suggest || built.direction === "sameday") {
-      const perDay = new Map<string, number>();
-      if (kmKnown) built.legs.forEach((l, i) => perDay.set(l.day, (perDay.get(l.day) ?? 0) + list[i]));
-      const over = [...perDay.values()].filter((x) => x > limit);
-      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} longer than ${limit} km (the longest is ${Math.max(...over)} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
+      const perDay = new Map<string, { km: number; max: number }>();
+      if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit }; perDay.set(l.day, { km: d.km + list[i], max: d.max - visitShare(l) * limit }); });
+      const over = [...perDay.values()].filter((x) => x.km > x.max);
+      const visiting = over.some((x) => x.max < limit);
+      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : `longer than ${limit} km`} (the longest is ${Math.max(...over.map((x) => x.km))} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
       const rides = new Set(built.legs.map((l) => l.day)).size;
       const later = p.dated && p.endDate && built.end > p.endDate ? ` With these nights, the trip ends on ${fmtDay(built.end)}.` : "";
       return { warn: !!later, text: built.direction === "sameday" ? "A day trip: out and back on the same day." : `${plural(total, "day")}: ${plural(rides, "riding day")} and ${plural(Math.max(0, total - rides), "day")} to rest.${later}` };
@@ -175,8 +190,8 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
       if (p.shape !== "loop" && !p.destination) return ["Choose where you are going first", "pick-to"];
       const lists: [string, PlanStop[]][] = p.shape === "loop" ? [["loop", p.loop]] : p.suggest ? [] : [["there", p.there], ...(p.shape === "return" && !sameBack ? [["back", p.back] as [string, PlanStop[]]] : [])];
       for (const [id, l] of lists) { const i = l.findIndex((s) => !s.place); if (i >= 0) return [`Choose stop ${i + 1} first${id === "back" ? " on the way back" : ""}, or remove it`, `${id}-${i}`]; }
-      const v = p.suggest && p.shape !== "loop" ? via.findIndex((x) => !x) : -1;
-      if (v >= 0) return ["Choose the place to ride through first, or remove it", `via-${v}`];
+      const v = p.suggest && p.shape !== "loop" ? via.findIndex((x) => !x.place) : -1;
+      if (v >= 0) return ["Choose the town on the way first, or remove it", `via-${v}`];
     }
     if (step === 1) {
       if (!bike) return ["Choose a motorcycle first", "bike"];
@@ -265,12 +280,13 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
             {p.suggest && p.shape !== "loop" && (
               <div className="space-y-3">
                 {via.map((v, i) => (
-                  <div key={i} id={`via-${i}`}>
-                    <PlacePicker label="Ride through" value={v} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? x : y))); }} />
-                    {!v && <button type="button" className="lnk" onClick={() => { setHint(null); setVia(via.filter((_, j) => j !== i)); }}>Remove</button>}
+                  <div key={i} id={`via-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
+                    <PlacePicker label="On the way" value={v.place} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(place) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, place } : y))); }} />
+                    {v.place && <StopTime stop={v} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, ...x } : y))); }} />}
+                    {!v.place && <button type="button" className="lnk" onClick={() => { setHint(null); setVia(via.filter((_, j) => j !== i)); }}>Remove</button>}
                   </div>
                 ))}
-                <button type="button" className="lnk" onClick={() => setVia([...via, null])}>Add a place to ride through</button>
+                <button type="button" className="lnk" onClick={() => setVia([...via, emptyStop(0)])}>Add a town to visit or ride through</button>
               </div>
             )}
           </>

@@ -4,6 +4,7 @@ import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
 import { TWISTY } from "@/lib/limits";
+import { visitCosts } from "@/lib/visits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -24,9 +25,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // Towns before the border are judged without the 100 km border reduction, towns past it with it (Jesse, Dec 23).
   // An accepted twisty-day reduction applies to both.
   const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;
-  const borderLimit = dl.km;
+  // Towns before a visit are judged without the time it takes, towns past it with it.
+  const costs = visitCosts(legs[i], dl);
+  const visitOff = costs ? costs.morning + costs.visits.reduce((a, v) => a + v.cost, 0) : 0;
+  const spent = (km: number) => (costs ? costs.morning + costs.visits.filter((v) => v.km < km).reduce((a, v) => a + v.cost, 0) : 0);
+  const borderLimit = Math.round(dl.km + visitOff);
   const ferryShare = dl.ferry?.time === "2h" ? 0.75 : dl.ferry?.time === "half" ? 0.5 : 1;
-  const limit = dl.border && dl.fullKm ? Math.round(Math.round(dl.fullKm * ferryShare) * twistOff) : dl.km;
+  const limit = dl.border && dl.fullKm ? Math.round(Math.round(dl.fullKm * ferryShare) * twistOff) : borderLimit;
   try {
     // This day's road, then the next days' until the bike's reach is covered.
     const parts: { line: [number, number][]; route_km: number }[] = [];
@@ -47,10 +52,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       for (const town of await townsNear(line, reach * f)) {
         if (seen.has(town.name) || town.km * scale > limit + 5) continue;
         if (limit > borderLimit && town.km * scale > borderLimit + 5 && crossesBefore(line, town.km)) continue;
+        if (costs && town.km * scale > limit - spent(town.km * scale) + 5) continue;
         seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
       }
     }
-    return Response.json({ limit, borderLimit: limit > borderLimit ? borderLimit : undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
+    return Response.json({ limit, borderLimit: limit > borderLimit ? borderLimit : undefined, visits: visitOff > 0 || undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
   } catch (e) {
     return Response.json({ error: `Towns along the route could not be looked up (${(e as Error).message}).` }, { status: 502 });
   }

@@ -1,12 +1,13 @@
 import { addDays, daysBetween, UNDATED_START } from "./dates";
-import type { Direction, Mode, Place, TripMode } from "./types";
+import type { Direction, Mode, Place, TripMode, Visit } from "./types";
 
 /** What the rider fills in on Plan a trip (three steps). */
-export type PlanStop = { place: Place | null; nights: number };
+/** `visit`: without a night, how long the rider stops there. */
+export type PlanStop = { place: Place | null; nights: number; visit?: Visit };
 export type TripPlan = {
   shape: "return" | "loop" | "oneway";
   start: Place | null; destination: Place | null;
-  via: Place[]; // places to ride through on the way there (only when the app suggests the towns)
+  via: PlanStop[]; // towns to visit, ride through or sleep in on the way there (only when the app suggests the other towns)
   suggest: boolean; // the app finds the overnight towns; otherwise the rider's own stops
   there: PlanStop[]; back: PlanStop[]; // own stops, before and after the destination
   loop: PlanStop[]; // the places on a loop
@@ -25,7 +26,9 @@ export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[]; fi
 export type PlannedStay = { place: Place; check_in: string; check_out: string; added: boolean };
 export type Planned = { direction: Direction; mode: TripMode & Mode; start: string; end: string; legs: PlannedLeg[]; stays: PlannedStay[] };
 
-const filled = (list: PlanStop[]) => list.filter((s): s is { place: Place; nights: number } => !!s.place);
+const filled = (list: PlanStop[]) => list.filter((s): s is PlanStop & { place: Place } => !!s.place);
+/** A stop without a night, as a place on the day's road. */
+const passing = (s: PlanStop & { place: Place }): Place => (s.visit ? { ...s.place, visit: s.visit } : s.place);
 
 /** The rider's answers as riding days and nights. Null while a place or date is missing, or the dates run backwards. */
 export function buildPlan(p: TripPlan): Planned | null {
@@ -38,8 +41,8 @@ export function buildPlan(p: TripPlan): Planned | null {
   let day = start, from = p.start, pass: Place[] = [];
   const ride = (to: Place) => { legs.push({ day, from, to, via: pass }); from = to; pass = []; };
   // A stop without a night is a place to ride through on that day.
-  const sleep = (s: { place: Place; nights: number }) => {
-    if (s.nights < 1) { pass.push(s.place); return; }
+  const sleep = (s: PlanStop & { place: Place }) => {
+    if (s.nights < 1) { pass.push(passing(s)); return; }
     ride(s.place);
     stays.push({ place: s.place, check_in: day, check_out: addDays(day, s.nights), added: false });
     day = addDays(day, s.nights);
@@ -54,9 +57,9 @@ export function buildPlan(p: TripPlan): Planned | null {
   }
 
   if (!p.destination) return null;
-  const there = p.suggest ? [] : filled(p.there), back = p.suggest ? [] : filled(p.back);
-  const via = p.suggest ? p.via.filter((v) => v.name) : [];
-  pass = [...via];
+  // Towns on the way there are visited once: the way back only passes them.
+  const there = p.suggest ? filled(p.via) : filled(p.there);
+  const back = p.suggest ? filled(p.via).reverse().map((s) => ({ place: s.place, nights: 0 })) : filled(p.back);
   if (p.shape === "oneway") {
     there.forEach(sleep);
     ride(p.destination);
@@ -74,16 +77,14 @@ export function buildPlan(p: TripPlan): Planned | null {
   const wanted = p.dated ? daysBetween(start, p.endDate) - others : p.stayNights;
   const nights = p.dated && others > 0 ? Math.max(1, wanted) : Math.max(0, wanted);
   if (nights === 0 && others === 0) {
-    const turn = [...pass, ...there.map((s) => s.place)];
-    pass = turn;
+    pass = there.map(passing);
     ride(p.destination);
-    pass = [...via].reverse().concat(back.map((s) => s.place));
+    pass = back.map(passing);
     ride(p.start);
     return { direction: "sameday", mode, start, end: start, legs, stays };
   }
   there.forEach(sleep);
   sleep({ place: p.destination, nights });
-  if (nights > 0) pass = [...via].reverse();
   back.forEach(sleep);
   ride(p.start);
   return { direction: "return", mode, start, end: day, legs, stays };

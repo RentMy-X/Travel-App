@@ -29,12 +29,12 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
 
   // Every town on the route within the limit, furthest first (Jesse, Dec 23); fuel stop towns if they can't be looked up.
   const [towns, setTowns] = useState<Town[] | null>(null);
-  const [lim, setLim] = useState<{ limit: number; borderLimit?: number } | null>(null);
+  const [lim, setLim] = useState<{ limit: number; borderLimit?: number; visits?: boolean } | null>(null);
   useEffect(() => {
     let live = true;
     const fallback = () => stops.filter((s) => s.km <= dayKm).flatMap((s) => { const p = stopTown(s); return p ? [{ ...p, km: s.km, fuel: true }] : []; });
     fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
-      .then(async (r) => { const j = await r.json(); if (!live) return; if (r.ok) { setTowns(j.towns.length ? j.towns : fallback()); setLim({ limit: j.limit, borderLimit: j.borderLimit }); } else setTowns(fallback()); })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (r.ok) { setTowns(j.towns.length ? j.towns : fallback()); setLim({ limit: j.limit, borderLimit: j.borderLimit, visits: j.visits }); } else setTowns(fallback()); })
       .catch(() => live && setTowns(fallback()));
     return () => { live = false; };
   }, [legId, dayKm, stops]);
@@ -47,7 +47,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
       <div className="space-y-5">
         <section>
           <h2 className="h2 mb-2">Towns on your route</h2>
-          <p className="mb-2 text-[15px] leading-snug text-muted">Within {lim ? `${lim.limit} km${lim.borderLimit ? ` (${lim.borderLimit} km once over the border)` : ""}` : `${dayKm} km`} of {from}, furthest first.</p>
+          <p className="mb-2 text-[15px] leading-snug text-muted">Within {lim ? `${lim.limit} km${lim.borderLimit ? ` (${lim.borderLimit} km once over the border)` : ""}${lim.visits ? " (less after a visit)" : ""}` : `${dayKm} km`} of {from}, furthest first.</p>
           {!towns && <p className="py-3"><Busy>Finding towns along the route…</Busy></p>}
           {towns && !offer.length && <p className="muted">No towns found. Search for a place below.</p>}
           {offer.map((t) => (

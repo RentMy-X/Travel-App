@@ -5,6 +5,7 @@ import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import TodayRide from "@/components/TodayRide";
 import { fmtDay, iso, today } from "@/lib/dates";
 import { balanceFor, dayFacts, dayNo, dayProblem, short } from "@/lib/tripSteps";
+import { appNight } from "@/lib/newTowns";
 import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** Today's ride, for on the road. The app opens here during a trip. */
@@ -33,7 +34,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
             </div>
           ) : (
             <div key={l.id} className="space-y-4">
-              {p && <DayProblem problem={p} leg={l} limit={limitOf(l)} base={`${trip}/day/${l.id}`} balance={balanceFor(t, l.id, limitOf)} />}
+              {p && <DayProblem problem={p} leg={l} limit={limitOf(l)} base={`${trip}/day/${l.id}`} balance={balanceFor(t, l.id, limitOf)} canMove={!!appNight(t, l)} />}
               {l.vehicle_id && <AutoPlan days={[{ id: l.id, failed: !!l.fuel_error, label: "today", sig: `${l.id}:${l.vehicle_id}` }]} />}
             </div>
           );

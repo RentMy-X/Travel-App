@@ -10,7 +10,7 @@ import { Busy } from "./Spinner";
 
 type Town = { name: string; lat: number; lon: number; km: number; fuel?: boolean };
 
-export const sleepHref = (base: string, t: Town) => `${base}/sleep?${new URLSearchParams({ name: t.name, lat: String(t.lat), lon: String(t.lon), km: String(t.km) })}`;
+export const sleepHref = (base: string, t: { name: string; lat: number; lon: number; km?: number }) => `${base}/sleep?${new URLSearchParams({ name: t.name, lat: String(t.lat), lon: String(t.lon), ...(t.km ? { km: String(t.km) } : {}) })}`;
 
 /**
  * A day over the limit: one suggested fix (sleep over in a town that splits the day most evenly, both halves within the

@@ -5,6 +5,7 @@ import { daysBetween, isUndated, iso } from "./dates";
 import { isMunicipality } from "./names";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
+import { visitShare } from "./visits";
 import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
 
 /**
@@ -159,9 +160,11 @@ export type DayLimit = {
   /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
   /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
   ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
+  /** Visits to towns along the day: the limit without any time off (baseKm), before and after they are taken off. */
+  visits?: { baseKm: number; beforeKm: number; afterKm: number };
   twisty?: { level: "part" | "full"; share: number; suggestKm: number; beforeKm: number; choice: "accept" | "keep" | null };
 };
-type LimitLeg = { vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
   const general = await maxDayKm();
@@ -177,10 +180,18 @@ export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
     const base: DayLimit = { ...(b ? { km: paceKm(b.max_day_km!, pace), bike: { id: b.id, name: b.name } } : { km: paceKm(general, pace), bike: null }), leisurely };
     // Jesse (Dec 22): a day that crosses a border (Africa) gets 100 km less (once), for time lost at the border post.
     const line = leg.mode === "air" ? null : leg.fuel?.line;
-    if (!line?.length) return base;
+    // Visits come off together with a ferry, because both take a part of the same day: border, ferry and visits, twisty.
+    const off = leg.mode === "air" || !leg.from_place ? 0 : visitShare({ from: leg.from_place, via: leg.via ?? [] });
+    const visited = (l: DayLimit, baseKm: number): DayLimit => {
+      if (!off) return l;
+      const afterKm = Math.max(50, Math.round(l.km - baseKm * off));
+      return { ...l, km: afterKm, visits: { baseKm, beforeKm: l.km, afterKm } };
+    };
+    if (!line?.length) return visited(base, base.km);
     if (!borders.has(line)) borders.set(line, borderCountries(line));
     const border = borders.get(line);
     let lim: DayLimit = border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    const baseKm = lim.km;
     // Ferry day (Jesse, Dec 24): the rider says how much of the day the ferry takes, waiting included. After the
     // border deduction, before the twisty one. Only for the route the answer was given for.
     if (leg.fuel?.ferry?.chosen === "ferry") {
@@ -188,6 +199,7 @@ export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
       const share = t === "2h" ? 0.75 : t === "half" ? 0.5 : 1;
       lim = { ...lim, km: Math.round(lim.km * share), ferry: { time: (["2h", "half", "most", "unknown"] as const).find((x) => x === t) ?? null, beforeKm: lim.km } };
     }
+    lim = visited(lim, baseKm);
     // Twisty day (Jesse, Dec 23): suggested, applied only once the rider accepts, after the border deduction.
     const tw = leg.mode === "air" || !leg.fuel?.route_km ? null : twistyLevel({ route_km: leg.fuel.route_km, twisty_km: leg.fuel.twisty_km });
     if (!tw) return lim;

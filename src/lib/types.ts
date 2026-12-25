@@ -1,4 +1,7 @@
-export type Place = { name: string; lat: number; lon: number };
+/** How long the rider stops in a town without sleeping there. */
+export type Visit = "2h" | "half";
+/** `visit` and `go` are only used on the places along a day, and `visit` on where it starts (a visit before leaving). `go`: the rider doesn't want to sleep there, even though the visit is late. */
+export type Place = { name: string; lat: number; lon: number; visit?: Visit; go?: boolean };
 export type Mode = "air" | "car" | "motorcycle" | "moto_support";
 export type TripMode = Mode | "mixed";
 export type Direction = "return" | "sameday" | "circular" | "oneway";

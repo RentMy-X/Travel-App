@@ -5,6 +5,7 @@ import ViaEditor from "@/components/ViaEditor";
 import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
+import { viaText } from "@/lib/visits";
 
 /** Every way to change one riding day, as a short menu; each opens on its own screen. */
 export default async function ChangeDayPage({ params, searchParams }: { params: Promise<{ id: string; leg: string }>; searchParams: Promise<{ do?: string }> }) {
@@ -27,8 +28,8 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   );
   if (what === "via") return (
     <>
-      <ScreenHead back={`${base}/change`} title="Ride through a place" sub={`${day}, ${from} to ${to}`} />
-      <Screen><ViaEditor legId={leg.id} start={leg.via} back={base} /></Screen>
+      <ScreenHead back={`${base}/change`} title="Visit or ride through a town" sub={`${day}, ${from} to ${to}`} />
+      <Screen><ViaEditor legId={leg.id} start={leg.via} base={base} /></Screen>
     </>
   );
   if (what === "rest") return (
@@ -49,7 +50,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
         <section>
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
-          <RowLink href={`${base}/change?do=via`} icon="route" title="Ride through a place" sub={leg.via.length ? `Now through ${leg.via.map((v) => short(v.name)).join(", ")}` : "Match the route in your GPS"} />
+          <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Now ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
           {lim.leisurely && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on this trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
           <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />

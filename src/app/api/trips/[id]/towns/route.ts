@@ -51,7 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const i = oldLegs.findIndex((o) => road(o.from_place, o.to_place, o.via) === road(l.from, l.to, l.via));
         if (i >= 0) {
           const [o] = oldLegs.splice(i, 1);
-          await tx`update travel.legs set seq = ${seq}, day = ${l.day} where id = ${o.id}`;
+          await tx`update travel.legs set seq = ${seq}, day = ${l.day}, from_place = ${tx.json(l.from)}, via = ${tx.json(l.via)} where id = ${o.id}`;
         } else {
           await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
             values (${id}, ${seq}, ${l.day}, ${first.mode}, ${first.vehicle_id}, ${first.support_vehicle_id}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)})`;

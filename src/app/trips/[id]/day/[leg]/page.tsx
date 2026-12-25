@@ -10,6 +10,7 @@ import { NavigateDay } from "@/components/Navigate";
 import { Screen, ScreenHead } from "@/components/Screen";
 import { fmtDay, today } from "@/lib/dates";
 import { dayPoints, googleParts } from "@/lib/nav";
+import { appNight } from "@/lib/newTowns";
 import { balanceFor, dayContext, dayNo, dayProblem, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip } from "@/lib/trips";
 import { windDue } from "@/lib/wind";
@@ -31,10 +32,10 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
-        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.length ? `, through ${leg.via.map((v) => short(v.name)).join(", ")}` : ""}`} />
+        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-20">
-        {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} />}
+        {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
         {!f && leg.vehicle_id && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {f && <DayStops leg={leg} stay={c.stay} base={base} />}
