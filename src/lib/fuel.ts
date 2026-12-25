@@ -67,7 +67,7 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
     if (o.km < g.km * 0.85) {
       const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice };
       if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long" } };
-      return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). It may include gravel, off-roading or a smaller border post: check it on Google Maps before you go.` };
+      return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). It may include gravel or dirt road riding, or a smaller border post: check it on Google Maps before you go.` };
     }
   } catch (e) { console.error("OSRM check failed", e); }
   return g;

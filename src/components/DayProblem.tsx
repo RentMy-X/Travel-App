@@ -111,7 +111,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       const via = (t?: string[], d = "") => (t?.length ? `Via ${t.join(" and ")}` : d);
       return (
         <section className="problem">
-          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. The shorter road may include {a.short_border ? "gravel, dirt road, off-road riding or a smaller border post" : "gravel, dirt road or off-road riding"}.</p></div>
+          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. The shorter road may include {a.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}.</p></div>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${a.short_km} km`)}</button>
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${a.long_km} km`)}</button>
           {err}
@@ -120,7 +120,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
     }
     return (
       <section className="problem">
-        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {a.long_km} km. A shorter one of {a.short_km} km may include gravel, off-roading or a smaller border post.</p></div>
+        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {a.long_km} km. A shorter one of {a.short_km} km may include gravel or dirt road riding, or a smaller border post.</p></div>
         <button type="button" className="btn w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `Keep the usual route (${a.long_km} km)`)}</button>
         <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${a.short_km} km)`)}</button>
         {err}
