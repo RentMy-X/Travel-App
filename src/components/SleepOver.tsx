@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useWork } from "@/lib/useWork";
+import { addOvernightStop } from "@/app/actions";
+import { addDays, fmtDay } from "@/lib/dates";
+import { stopTown } from "@/lib/stopTown";
+import type { FuelStop, Place } from "@/lib/types";
+import { days } from "@/lib/tripSteps";
+import Icon from "./Icon";
+import PlacePicker from "./PlacePicker";
+import { Busy } from "./Spinner";
+
+type Town = { name: string; lat: number; lon: number; km?: number; fuel?: boolean };
+type How = "push" | "keep" | "start" | `take-${number}`;
+
+/** Split a day in two with a night on the way: the town, what the two days become, and where the extra day comes from. */
+export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, dayKm, stops, first, spareNights, earlierStays, accommodations, tripStart, tripEnd, today }: {
+  legId: number; trip: string; from: string; to: string; dayNumber: number; routeKm: number | null; dayKm: number; stops: FuelStop[]; first: Town | null;
+  spareNights: number; earlierStays: { id: number; name: string; nights: number }[]; accommodations: string[]; tripStart: string; tripEnd: string; today: string;
+}) {
+  const router = useRouter();
+  const [town, setTown] = useState<Town | null>(first);
+  const [acc, setAcc] = useState<string | null>(null);
+  const [how, setHow] = useState<How>("push");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useWork();
+
+  // Every town on the route within the limit, furthest first (Jesse, Dec 23); fuel stop towns if they can't be looked up.
+  const [towns, setTowns] = useState<Town[] | null>(null);
+  const [lim, setLim] = useState<{ limit: number; borderLimit?: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const fallback = () => stops.filter((s) => s.km <= dayKm).flatMap((s) => { const p = stopTown(s); return p ? [{ ...p, km: s.km, fuel: true }] : []; });
+    fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (r.ok) { setTowns(j.towns.length ? j.towns : fallback()); setLim({ limit: j.limit, borderLimit: j.borderLimit }); } else setTowns(fallback()); })
+      .catch(() => live && setTowns(fallback()));
+    return () => { live = false; };
+  }, [legId, dayKm, stops]);
+
+  if (!town) {
+    const seen = new Set<string>();
+    // Towns past this day's end belong to the next ride, so they can't split this one.
+    const offer = [...(towns ?? [])].filter((t) => !routeKm || (t.km ?? 0) < routeKm).reverse().filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, 8);
+    return (
+      <div className="space-y-5">
+        <section>
+          <h2 className="h2 mb-2">Towns on your route</h2>
+          <p className="mb-2 text-[15px] leading-snug text-muted">Within {lim ? `${lim.limit} km${lim.borderLimit ? ` (${lim.borderLimit} km once over the border)` : ""}` : `${dayKm} km`} of {from}, furthest first.</p>
+          {!towns && <p className="py-3"><Busy>Finding towns along the route…</Busy></p>}
+          {towns && !offer.length && <p className="muted">No towns found. Search for a place below.</p>}
+          {offer.map((t) => (
+            <button key={t.name} type="button" className="row" onClick={() => setTown(t)}>
+              <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{t.name}</span><span className="block text-[15px] text-muted">{t.km} km from {from}{routeKm && t.km ? `, then ${routeKm - t.km} km` : ""}{t.fuel ? ", fuel" : ""}</span></span>
+              <Icon name="next" size={18} className="text-[#8a8d90]" />
+            </button>
+          ))}
+        </section>
+        <PlacePicker label="Or search for another place" value={null} onChange={(p) => p && setTown(p)} />
+      </div>
+    );
+  }
+
+  const canStart = addDays(tripStart, -1) >= today;
+  const end = (d: string) => fmtDay(d, { weekday: "short", day: "numeric", month: "long" }).replace(",", "");
+  const opts: { k: How; t: string; s: string }[] = [
+    { k: "push", t: "The trip ends a day later", s: `On ${end(addDays(tripEnd, 1))}` },
+    ...(spareNights >= 2 ? [{ k: "keep" as How, t: `One night less in ${to}`, s: `${days(spareNights - 1, "night")} there, still done on ${end(tripEnd)}` }] : []),
+    ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, still done on ${end(tripEnd)}` })),
+    ...(canStart && how === "start" ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
+  ];
+  const place: Place = { name: town.name, lat: town.lat, lon: town.lon };
+  const save = () => start(async () => {
+    setError(null);
+    try {
+      const take = how.startsWith("take-") ? +how.slice(5) : null;
+      const r = await addOvernightStop(legId, place, take ? "take" : (how as "push" | "keep" | "start"), acc, 1, true, take);
+      if (r.error) setError(r.error); else router.push(trip);
+    } catch { setError("That didn't go through. Reload the page and try again."); }
+  });
+  const name = town.name.split(",")[0];
+  const line = "absolute top-10 bottom-0 left-[17px] w-0.5 bg-line";
+  const dot = "flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f3]";
+
+  return (
+    <div className="space-y-6">
+      <ol>
+        <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="flag" size={20} /></span>
+          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber}: {from} to {name}{town.km ? <span className="block text-[15px] font-normal text-muted">{town.km} km</span> : null}</p></li>
+        <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="bed" size={20} /></span>
+          <p className="flex-1 text-[17px] leading-snug font-semibold">Sleep in {name}</p>
+          <button type="button" className="lnk self-start" onClick={() => setTown(null)}>Change</button></li>
+        <li className="flex gap-3.5"><span className={dot}><Icon name="flag" size={20} /></span>
+          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber + 1}: {name} to {to}{town.km && routeKm ? <span className="block text-[15px] font-normal text-muted">{routeKm - town.km} km</span> : null}</p></li>
+      </ol>
+
+      {accommodations.length > 0 && (
+        <section>
+          <h2 className="h2 mb-2.5">Where will you sleep? <span className="text-base font-normal text-muted">Optional</span></h2>
+          <div className="flex flex-wrap gap-2">
+            {accommodations.map((a) => <button key={a} type="button" aria-pressed={acc === a} className={`chip ${acc === a ? "chip-on" : ""}`} onClick={() => setAcc(acc === a ? null : a)}>{a}</button>)}
+          </div>
+        </section>
+      )}
+
+      <fieldset className="space-y-2.5">
+        <legend className="h2 pb-2.5">Where does the extra day come from?</legend>
+        {opts.map((o) => (
+          <label key={o.k} className={`flex min-h-[68px] cursor-pointer items-center gap-3.5 rounded-[14px] border-2 px-3.5 py-2.5 ${how === o.k ? "border-sea" : "border-line"}`}>
+            <input type="radio" name="how" className="size-[22px] shrink-0 accent-sea" checked={how === o.k} onChange={() => setHow(o.k)} />
+            <span><span className="block text-[17px] leading-snug font-semibold">{o.t}</span><span className="block text-[15px] leading-snug text-muted">{o.s}</span></span>
+          </label>
+        ))}
+        {canStart && how !== "start" && <button type="button" className="lnk" onClick={() => setHow("start")}>Leave a day earlier instead</button>}
+      </fieldset>
+
+      <div className="space-y-2">
+        <button type="button" className="btn w-full" disabled={pending} onClick={save}>{pending ? <Busy>Saving…</Busy> : "Add this night"}</button>
+        {error && <p className="font-semibold text-alert">{error}</p>}
+        <p className="text-center text-[15px] text-muted">Fuel stops and weather update by themselves.</p>
+      </div>
+    </div>
+  );
+}

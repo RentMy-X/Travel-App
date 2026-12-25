@@ -22,7 +22,7 @@ export function today(): string {
   return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
 }
 export function fmtDay(d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }): string {
-  return new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { ...opts, timeZone: "UTC" });
+  return new Date(d + "T12:00:00Z").toLocaleDateString("en-ZA", { ...opts, timeZone: "UTC" }).replace(/\b0(\d)\b/, "$1"); // 8 Apr, not 08 Apr
 }
 /** "Day 3 · Tue, 29 Dec", counted from the trip's first day. */
 export function tripDay(start: string, d: string): string {

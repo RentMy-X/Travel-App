@@ -39,7 +39,7 @@ export default function PlacePicker({
         <span className="label">{label}</span>
         <div className="flex items-center gap-2 rounded-xl border border-sea bg-sand px-3 py-3">
           <span className="min-w-0 flex-1 truncate">{value.name}</span>
-          <button type="button" className="text-sm text-sea underline" onClick={() => { onChange(null); setHits(null); }}>
+          <button type="button" className="lnk" onClick={() => { onChange(null); setHits(null); }}>
             Change
           </button>
           {onRemove && <button type="button" className="px-1 text-muted" onClick={onRemove} aria-label="Remove">✕</button>}
@@ -73,7 +73,7 @@ export default function PlacePicker({
         </div>
       )}
       {err && <p className="mt-2 text-sm text-alert">{err}</p>}
-      {!pickOnMap && <button type="button" className="mt-1 text-xs text-sea underline" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>}
+      {!pickOnMap && <button type="button" className="mt-1 lnk" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>}
       {pickOnMap && (
         <MapPick initialName={q} center={hits?.[0] ? [hits[0].lat, hits[0].lon] : null}
           onPick={(p) => { onChange(p); setPickOnMap(false); setHits(null); setQ(""); }} onCancel={() => setPickOnMap(false)} />

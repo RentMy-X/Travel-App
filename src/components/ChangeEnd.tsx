@@ -43,13 +43,13 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
     });
 
   return (
-    <div className="space-y-3 rounded-xl bg-sand p-3">
+    <div className="space-y-5">
       {later.length > 0 && !place && (
         <div className="space-y-1">
           <p className="label">Ride on to a later stop</p>
           <div className="flex flex-wrap gap-2">
             {later.map((l) => (
-              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)} · {l.label}</button>
+              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.label.toLowerCase()}</button>
             ))}
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
             <div className="flex flex-wrap gap-2">
               {towns.map((t) => (
                 <button key={t.name} type="button" className="chip" onClick={() => setPlace({ name: t.name, lat: t.lat, lon: t.lon } as Place)}>
-                  {t.name} · {t.km} km{t.fuel ? " ⛽" : ""}
+                  {t.name}, {t.km} km{t.fuel ? ", fuel" : ""}
                 </button>
               ))}
             </div>
@@ -80,12 +80,12 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
               <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null, "rideOn")}>
                 {pending ? <Busy>Saving…</Busy> : `Sleep in ${short(place.name)}, ride on to ${finalEnd} the next day`}
               </button>
-              <p className="muted text-xs">Adds a travel day; the trip ends a day later.</p>
+              <p className="muted">Adds a travel day; the trip ends a day later.</p>
               <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save(null, "endHere")}>End the trip in {short(place.name)}</button>
             </>
           ) : (
             <>
-              <p className="muted text-xs">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
+              <p className="muted">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
               <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
             </>
           )}
@@ -102,12 +102,12 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
               {pending ? <Busy>Saving…</Busy> : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}
             </button>
           ) : (
-            <p className="muted text-xs">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
+            <p className="muted">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
           )}
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier")}>
             Move later days {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier
           </button>
-          <p className="muted text-xs">The stops in between are dropped. Tap Plan this day again afterwards.</p>
+          <p className="muted">The stops in between are dropped, and the day is planned again by itself.</p>
         </div>
       )}
       {error && <p className="text-sm text-alert">{error}</p>}

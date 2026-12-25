@@ -4,10 +4,12 @@ import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
 import { categories, hasSupport, involvesBike, rarelyUsed, tripItems, tripModes } from "@/lib/trips";
 import { fmtRange, iso } from "@/lib/dates";
+import { tripTitles } from "@/lib/title";
+import { RowBody, Screen, ScreenHead } from "@/components/Screen";
+import Icon from "@/components/Icon";
 
-export default async function Pack({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function Pack({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const isNew = (await searchParams).new === "1";
   const t = await tripWithWeather(+id);
   if (!t) notFound();
   const items = await tripItems(+id);
@@ -18,38 +20,42 @@ export default async function Pack({ params, searchParams }: { params: Promise<{
       and (t.kind = ${t.trip.kind} or t.mode = any(${[...modes, t.trip.mode]}::text[]))
     order by t.start_date desc limit 5`;
 
+  const lows = t.weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = t.weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
   return (
     <>
-      {isNew && (
-        <section className="card space-y-2 border-sea bg-sand">
-          <h2 className="h2">Trip created. What&apos;s missing?</h2>
-          <p className="text-sm">
-            This list was built from what you&apos;ve packed before for trips like this. Add anything else you need below, and choose whether to remember it.
+      <ScreenHead back={`/trips/${id}`} title="Packing list" sub={tripTitles(t.trip.name, t.trip.direction, t.legs).title} />
+      <Screen>
+        {!items.some((i) => i.packed) && (
+          <p className="text-[15px] leading-snug text-muted">
+            Built from what you packed before for trips like this. Tick what is packed and add what is missing.
             {items.length < 15 && " The first trips need the most input; it gets shorter from here."}
           </p>
-        </section>
-      )}
-      {notes.length > 0 && (
-        <section className="card space-y-2 border-sun bg-sun-light">
-          <h2 className="h2">Notes from similar trips</h2>
-          <ul className="space-y-2 text-sm">
-            {notes.map((n) => (
-              <li key={n.id}>
-                <span className="font-medium">{n.name}</span> <span className="muted">({fmtRange(iso(n.start_date), iso(n.end_date))})</span>
-                <p className="whitespace-pre-line">{n.review_notes}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <PackList
-        tripId={+id}
-        kind={t.trip.kind}
-        support={hasSupport(t.trip, t.legs)}
-        bike={involvesBike(t.trip, t.legs)}
-        items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}
-        categories={await categories()}
-      />
+        )}
+        {notes.length > 0 && (
+          <details className="group rounded-[14px] bg-sun-light px-3.5">
+            <summary className="row cursor-pointer list-none !border-0 active:!bg-transparent">
+              <RowBody title="Notes from similar trips" sub={`${notes.length} trip${notes.length === 1 ? "" : "s"}`} right={<Icon name="next" size={18} className="transition group-open:rotate-90" />} />
+            </summary>
+            <ul className="space-y-3 pb-3.5">
+              {notes.map((n) => (
+                <li key={n.id}>
+                  <span className="font-semibold">{n.name || "Unnamed trip"}</span> <span className="muted">{fmtRange(iso(n.start_date), iso(n.end_date))}</span>
+                  <p className="whitespace-pre-line">{n.review_notes}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <PackList
+          tripId={+id}
+          kind={t.trip.kind}
+          support={hasSupport(t.trip, t.legs)}
+          bike={involvesBike(t.trip, t.legs)}
+          items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}
+          categories={await categories()}
+          clothing={lows.length && highs.length ? `${Math.min(...lows)}–${Math.max(...highs)}°` : undefined}
+        />
+      </Screen>
     </>
   );
 }

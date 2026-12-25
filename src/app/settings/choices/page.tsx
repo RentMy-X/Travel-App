@@ -1,0 +1,27 @@
+import ActionButton from "@/components/ActionButton";
+import { deleteOption } from "@/app/actions";
+import { options } from "@/lib/trips";
+
+export default async function Choices() {
+  const kinds = await options("kind");
+  const acts = await options("activity");
+  const accs = await options("accommodation");
+  return (
+    <>
+      {([["accommodation", "Places to sleep", accs], ["activity", "Activities", acts], ["kind", "Trip kinds", kinds]] as const).map(([type, title, list]) => (
+        <section key={type} className="space-y-2.5 pb-3">
+          <h2 className="h2">{title}</h2>
+          <p className="muted">New ones are added automatically when you type them in a trip.</p>
+          <div className="flex flex-wrap gap-2">
+            {list.map((o) => (
+              <span key={o} className="chip">
+                {o}
+                <ActionButton action={deleteOption.bind(null, type, o)} confirmText={`Remove "${o}" from the choices?`} className="text-muted">✕</ActionButton>
+              </span>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}

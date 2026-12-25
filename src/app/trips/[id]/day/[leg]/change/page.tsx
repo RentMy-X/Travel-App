@@ -1,0 +1,65 @@
+import { redirect } from "next/navigation";
+import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/ChangeDay";
+import { RowLink, Screen, ScreenHead } from "@/components/Screen";
+import ViaEditor from "@/components/ViaEditor";
+import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
+import { dayContext, dayNo, short } from "@/lib/tripSteps";
+import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
+
+/** Every way to change one riding day, as a short menu; each opens on its own screen. */
+export default async function ChangeDayPage({ params, searchParams }: { params: Promise<{ id: string; leg: string }>; searchParams: Promise<{ do?: string }> }) {
+  const { id, leg: legId } = await params;
+  const what = (await searchParams).do;
+  const t = await loadTrip(+id);
+  const c = t && dayContext(t, legId);
+  if (!t || !c) redirect(`/trips/${id}`);
+  const { leg, start } = c;
+  const trip = `/trips/${id}`, base = `${trip}/day/${leg.id}`;
+  const from = short(leg.from_place.name), to = short(leg.to_place.name);
+  const day = dayNo(start, leg.day);
+  const lim = (await dayLimits())(leg);
+
+  if (what === "end") return (
+    <>
+      <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
+      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} finalEnd={c.last ? to : undefined} /></Screen>
+    </>
+  );
+  if (what === "via") return (
+    <>
+      <ScreenHead back={`${base}/change`} title="Ride through a place" sub={`${day}, ${from} to ${to}`} />
+      <Screen><ViaEditor legId={leg.id} start={leg.via} back={base} /></Screen>
+    </>
+  );
+  if (what === "rest") return (
+    <>
+      <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Now ${from} to ${to}`} />
+      <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} spareNights={c.spareNights} firstDay={c.firstDay} /></Screen>
+    </>
+  );
+
+  const state = limitState(leg, lim.km);
+  const over = leg.fuel ? leg.fuel.route_km - lim.km : 0;
+  const cars = leg.mode === "car" ? (await vehicles()).filter((v) => v.active && v.kind === "car") : [];
+  return (
+    <>
+      <ScreenHead back={base} title={`Change ${day.toLowerCase()}`} sub={`${from} to ${to}`} />
+      <Screen>
+        {leg.mode === "car" && <PickCar legId={leg.id} value={leg.vehicle_id} vehicles={cars} />}
+        <section>
+          <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
+          <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
+          <RowLink href={`${base}/change?do=via`} icon="route" title="Ride through a place" sub={leg.via.length ? `Now through ${leg.via.map((v) => short(v.name)).join(", ")}` : "Match the route in your GPS"} />
+          <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
+          <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />
+          <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
+        </section>
+        {over > 0 && state !== "ok" && (
+          <p className="text-[15px] leading-snug text-muted">
+            {state === "far" ? `This day is ${over} km over. Only a day that is at most ${ACCEPT_OVER_KM} km over can be kept as it is.` : `This day is ${over} km over. Up to ${ACCEPT_OVER_KM} km over, you can keep it as it is on the day's own screen.`}
+          </p>
+        )}
+      </Screen>
+    </>
+  );
+}

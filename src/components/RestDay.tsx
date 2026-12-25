@@ -30,15 +30,15 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
       }
     });
 
-  if (!open) return <button type="button" className="text-sm text-sea underline" onClick={() => setOpen(true)}>No, I want to travel to a next stop today</button>;
+  if (!open) return <button type="button" className="lnk" onClick={() => setOpen(true)}>Ride on this day instead</button>;
   return (
-    <div className="mt-2 space-y-3 rounded-xl bg-sand p-3 text-sm">
+    <div className="mt-2 space-y-4">
       {!place && stops.length > 0 && (
         <div className="space-y-1">
-          <p className="label">Travel on to one of the trip&apos;s stops</p>
+          <p className="label">Ride on to one of the trip&apos;s stops</p>
           <div className="flex flex-wrap gap-2">
             {stops.map((s) => (
-              <button key={s.place.name} type="button" className="chip" onClick={() => setPlace(s.place)}>{short(s.place.name)} · {s.label}</button>
+              <button key={s.place.name} type="button" className="chip" onClick={() => setPlace(s.place)}>{short(s.place.name)}, {s.label.toLowerCase()}</button>
             ))}
           </div>
         </div>
@@ -46,7 +46,7 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
       <PlacePicker label={`Where do you stop on ${dayLabel}?`} value={place} onChange={setPlace} />
       {place && !hit && (
         <div className="space-y-1">
-          <p className="muted text-xs">You&apos;ll travel to {short(place.name)} today and sleep there. The next day starts from there, and later dates stay the same.</p>
+          <p className="muted">You&apos;ll ride to {short(place.name)} that day and sleep there. The next day starts from there, and later dates stay the same.</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
         </div>
       )}
@@ -56,15 +56,15 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
           {hit.hasStay ? (
             <button type="button" className="btn w-full" disabled={pending} onClick={() => save("extra")}>{pending ? <Busy>Saving…</Busy> : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}</button>
           ) : (
-            <p className="muted text-xs">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
+            <p className="muted">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
           )}
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier")}>
             Move later days {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier
           </button>
-          {stops[0]?.place.name !== place.name && <p className="muted text-xs">The stops in between are dropped.</p>}
+          {stops[0]?.place.name !== place.name && <p className="muted">The stops in between are dropped.</p>}
         </div>
       )}
-      <button type="button" className="muted w-full text-xs underline" onClick={() => { setOpen(false); setPlace(null); }}>Keep the rest day</button>
+      <button type="button" className="lnk" onClick={() => { setOpen(false); setPlace(null); }}>Keep the rest day</button>
       {error && <p className="text-alert">{error}</p>}
     </div>
   );

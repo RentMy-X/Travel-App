@@ -21,7 +21,7 @@ export default async function MasterList() {
               <>
                 <span className="font-medium">{i.name}</span> <span className="muted">· {i.category}</span>
                 {i.times_packed > 0 && <span className="muted"> · unused {i.times_unused}/{i.times_packed}</span>}
-                {!i.bike_ok && <span className="muted"> · 🚙 only</span>}
+                {!i.bike_ok && <span className="muted"> · vehicle only</span>}
                 {!i.active && <span className="muted"> · off</span>}
               </>
             ) : <span className="font-medium text-sea">＋ Add an item</span>}

@@ -1,0 +1,65 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useWork } from "@/lib/useWork";
+import { acceptOverLimit, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { limitState } from "@/lib/limits";
+import type { DayLimit } from "@/lib/trips";
+import type { Leg } from "@/lib/types";
+import { short } from "@/lib/tripSteps";
+import Icon, { type IconName } from "./Icon";
+import { Busy } from "./Spinner";
+
+/** What is already settled or good to know about this day: one short line each, with a way to change a choice. */
+export default function DayNotes({ leg, limit, base }: { leg: Leg; limit: DayLimit; base: string }) {
+  const [pending, start] = useWork();
+  const [doing, setDoing] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const f = leg.fuel;
+  if (!f) return null;
+  const run = (what: string, fn: () => Promise<{ error?: string } | void>) => {
+    setDoing(what); setError(null);
+    start(async () => { try { const r = await fn(); if (r?.error) setError(r.error); } catch { setError("That didn't go through. Reload the page and try again."); } });
+  };
+  const change = (what: string, text: string, fn: () => Promise<{ error?: string } | void>) => (
+    <button type="button" className="lnk" disabled={pending} onClick={() => run(what, fn)}>{pending && doing === what ? <Busy>Saving…</Busy> : text}</button>
+  );
+  const notes: { key: string; icon: IconName; warn?: boolean; text: React.ReactNode; action?: React.ReactNode }[] = [];
+  const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
+
+  if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
+  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${Math.max(50, limit.fullKm - 100)} km` : `The limit is ${limit.km} km`}, for time at the border.` });
+  if (fe && (fe.only || fe.decided)) {
+    if (fe.chosen === "ferry" && time) notes.push({
+      key: "ferry", icon: "ferry", warn: time === "unknown",
+      text: time === "unknown" ? `Check the ferry times. The limit stays at ${limit.ferry!.beforeKm} km until you know how long it takes.`
+        : time === "most" ? "The ferry takes most of the day, so sleep at the harbour before or after the crossing."
+        : `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}, so the limit drops from ${limit.ferry!.beforeKm} to ${Math.round(limit.ferry!.beforeKm * (time === "2h" ? 0.75 : 0.5))} km.`,
+      action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{change("time", "Change the time", () => setFerryTime(leg.id, null))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
+    });
+    if (fe.chosen === "road") notes.push({ key: "road", icon: "ferry", text: "You ride around by road instead of taking the ferry.", action: change("ferry", `Take the ferry instead (${fe.ride_km} km riding)`, () => setFerryChoice(leg.id, "ferry")) });
+  }
+  if (alt?.decided) notes.push({
+    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter route of ${alt.short_km} km. It may include gravel, off-roading or a smaller border post, so check it on Google Maps before you go.` : `You take the usual route of ${alt.long_km} km.`,
+    action: alt.chosen === "short" ? change("alt", `Take the usual route (${alt.long_km} km)`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter route (${alt.short_km} km)`, () => setRouteChoice(leg.id, "short")),
+  });
+  if (!alt && f.route_note) notes.push({ key: "rn", icon: "route", text: f.route_note });
+  if (tw?.choice) notes.push({ key: "tw", icon: "bend", text: tw.choice === "accept" ? `Twisty day: limit lowered from ${tw.beforeKm} to ${tw.suggestKm} km.` : `Twisty day: you kept the ${tw.beforeKm} km limit.`, action: change("tw", "Change", () => setTwisty(leg.id, null)) });
+  if (f.dest_fuel === null) notes.push({ key: "df", icon: "fuel", text: `Fuel at ${short(leg.to_place.name)} couldn't be checked: the map service didn't answer.`, action: <Link href={`${base}/change`} className="lnk">Look again</Link> });
+  if (f.dest_note) notes.push({ key: "dn", icon: "fuel", warn: true, text: f.dest_note });
+  f.warnings.forEach((w, i) => notes.push({ key: `w${i}`, icon: "fuel", warn: true, text: w }));
+  if (!notes.length) return null;
+
+  return (
+    <ul className="space-y-2">
+      {notes.map((n) => (
+        <li key={n.key} className={`flex gap-3 rounded-[14px] px-3.5 py-3 leading-snug ${n.warn ? "bg-sun-light" : "bg-[#f4f4f3]"}`}>
+          <Icon name={n.icon} />
+          <div className="min-w-0 flex-1">{n.text}{n.action && <div className="-mb-2 flex flex-wrap gap-x-5">{n.action}</div>}</div>
+        </li>
+      ))}
+      {error && <li className="font-semibold text-alert">{error}</li>}
+    </ul>
+  );
+}
