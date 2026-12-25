@@ -50,7 +50,7 @@ export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept 
             {pending ? <Busy>Saving…</Busy> : "Keep this long day as it is"}
           </button>
         )}
-        <Link href={`${base}/change`} className="lnk">Other ways to fix it</Link>
+        <Link href={`${base}/change`} className="lnk">Other Options</Link>
       </div>
     </section>
   );
