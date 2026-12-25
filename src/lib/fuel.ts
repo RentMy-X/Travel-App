@@ -1,11 +1,13 @@
 import { fetchJson, USER_AGENT } from "./http";
+import { isKnownClosed, preferredStation } from "./stations";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
 import { crossesElsewhere } from "./borders";
 import { type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
-type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
+type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number; title?: string; preferred?: boolean };
+type El = { lat: number; lon: number; city?: string; brand?: string; title?: string };
 
 async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
   const coords = points.map((p) => `${p.lon},${p.lat}`).join(";");
@@ -222,7 +224,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
 async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
-  let els: { lat: number; lon: number; city?: string; brand?: string }[] | null = null;
+  let els: El[] | null = null;
   if (geoapifyKey()) {
     try {
       els = [];
@@ -234,15 +236,22 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
         const found = await gPlacesInBox(FUEL, [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad]);
         // No town from the station's own address: Geoapify's "city" is often the municipality. nameStops finds the nearest real town.
         els.push(...found.filter((p) => !isClosed({ ...(p.datasource?.raw ?? {}), name: p.name }))
-          .map((p) => ({ lat: p.lat, lon: p.lon, brand: (p.datasource?.raw?.brand as string | undefined) || p.name })));
+          .map((p) => ({ lat: p.lat, lon: p.lon, brand: (p.datasource?.raw?.brand as string | undefined) || p.name, title: p.name ?? (p.datasource?.raw?.name as string | undefined) })));
       }
     } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
   }
   if (!els) els = await overpassStations(samples, pad);
-  return nearRoute(els, samples, radiusM);
+  // Stations Jesse knows are closed are never used (src/lib/stations.ts); preferred ones are marked, and named by
+  // their own label where there is no town to name.
+  return nearRoute(els, samples, radiusM).flatMap((s) => {
+    const names = [s.title, s.brand];
+    if (isKnownClosed({ lat: s.lat, lon: s.lon, names })) return [];
+    const pref = preferredStation({ lat: s.lat, lon: s.lon, names });
+    return [pref ? { ...s, preferred: true, name: pref.label ?? s.name } : s];
+  });
 }
 
-async function overpassStations(samples: { pt: [number, number]; km: number }[], pad: number): Promise<{ lat: number; lon: number; city?: string; brand?: string }[]> {
+async function overpassStations(samples: { pt: [number, number]; km: number }[], pad: number): Promise<El[]> {
   const boxes: string[] = [];
   for (let i = 0; i < samples.length; i += 25) {
     const chunk = samples.slice(i, i + 26);
@@ -256,13 +265,13 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
     if (isClosed(el.tags ?? {})) return [];
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
-    return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"], brand: el.tags?.brand || el.tags?.name }];
+    return lat == null || lon == null ? [] : [{ lat, lon, city: el.tags?.["addr:city"], brand: el.tags?.brand || el.tags?.name, title: el.tags?.name }];
   });
 }
 
-function nearRoute(els: { lat: number; lon: number; city?: string; brand?: string }[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
+function nearRoute(els: El[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
   const out: Station[] = [];
-  for (const { lat, lon, city, brand } of els) {
+  for (const { lat, lon, city, brand, title } of els) {
     // Distance to the road itself (between the ~1 km points), not to the nearest point: a station on the road
     // could otherwise look up to 500 m off it.
     let best = { km: 0, d: Infinity };
@@ -277,7 +286,7 @@ function nearRoute(els: { lat: number; lon: number; city?: string; brand?: strin
     }
     if (best.d * 1000 > radiusM) continue;
     // Only the town is shown (filled in later for the chosen stops); the Map button finds the exact spot.
-    out.push({ name: city ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000), brand });
+    out.push({ name: city ?? "", lat, lon, km: best.km, offset_m: Math.round(best.d * 1000), brand, title });
   }
   return out.sort((a, b) => a.km - b.km);
 }
@@ -291,7 +300,7 @@ function stopScore(s: Station, pos: number, refuelKm: number): number {
   const truck = /truck|diesel depot|depot/i.test(s.brand ?? "");
   // Being beside the road matters most: every 100 m off the route costs as much as a missing brand would after 600 m.
   return Math.min(s.cluster ?? 1, 4) * 8 + (s.brand ? 12 : 0) - s.offset_m / 50 - (s.offset_m > ON_ROUTE_M ? 15 : 0) - (truck ? 20 : 0)
-    + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0);
+    + Math.min(along, 1) * 25 - (along > 1 ? 15 : 0) + (s.preferred ? 25 : 0);
 }
 
 /** Map data that marks a station as closed or no longer in use ("Temporarily closed" in the name, disused tags). */
@@ -346,7 +355,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const pins = (opts.pins ?? []).map((p) => {
     const s = kmOf(p);
     return { lat: p.lat, lon: p.lon, km: s.km, offset_m: Math.round(haversineKm(s.pt, [p.lat, p.lon]) * 1000), name: "", pinned: true };
-  }).filter((p) => p.offset_m <= 3000).sort((a, b) => a.km - b.km);
+  }).filter((p) => p.offset_m <= 3000 && !isKnownClosed(p)).sort((a, b) => a.km - b.km);
 
   const stops: FuelStop[] = [];
   const warnings: string[] = [];
@@ -448,7 +457,7 @@ export async function stationsInReach(places: Place[], vehicle: Vehicle, fromKm:
   const { r, uniq } = await stationsOnRoute(places, opts);
   const list = uniq.filter((s) => s.km > fromKm + 5 && s.km + s.offset_m / 1000 <= fromKm + vehicle.max_km && s.km <= r.km)
     .sort((a, b) => stopScore(b, fromKm, vehicle.refuel_km) - stopScore(a, fromKm, vehicle.refuel_km)).slice(0, 12);
-  const towns = await nameStops(list.map((s) => ({ lat: s.lat, lon: s.lon })));
+  const towns = await nameStops(list.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
   return list.map((s, i) => ({ lat: s.lat, lon: s.lon, km: Math.round(s.km), gap_km: Math.round(s.km - fromKm), offset_m: s.offset_m, brand: s.brand, town: towns[i], cluster: s.cluster ?? 1 }))
     .sort((a, b) => a.km - b.km);
 }
