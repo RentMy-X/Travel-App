@@ -75,6 +75,19 @@ export async function gTownsAround(lat: number, lon: number, radiusM: number): P
     .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") }));
 }
 
+/** Things a rider may remember a spot by, nearest first: fuel, food, shops, places to stay. */
+export async function gThingsAround(lat: number, lon: number, radiusM: number): Promise<{ name: string; kind: string; lat: number; lon: number }[]> {
+  const j = await fetchJson<{ features: PlaceFeature[] }>(
+    url("/v2/places", { categories: [FUEL, "catering", "accommodation", "commercial.supermarket", "tourism.sights"].join(","), filter: `circle:${lon},${lat},${radiusM}`, bias: `proximity:${lon},${lat}`, limit: 20, lang: "en" }),
+    { timeoutMs: 12000 },
+  );
+  const KIND: [string, string][] = [["service.vehicle", "Fuel"], ["catering", "Food"], ["accommodation", "Place to stay"], ["commercial", "Shop"], ["tourism", "Sight"]];
+  return (j.features ?? []).flatMap(({ properties: p }) => {
+    const kind = KIND.find(([c]) => (p.categories ?? []).some((x) => x.startsWith(c)))?.[1];
+    return kind ? [{ name: bestName(p) || "", kind, lat: p.lat, lon: p.lon }] : [];
+  });
+}
+
 type GeoResult = {
   name?: string; formatted?: string; city?: string; town?: string; village?: string; suburb?: string; county?: string; state?: string; country?: string;
   lat: number; lon: number; result_type?: string; category?: string; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string>;

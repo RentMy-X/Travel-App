@@ -13,6 +13,11 @@ const num = (v: unknown, max: number): v is number => typeof v === "number" && N
 const bad = (error: string) => Response.json({ error }, { status: 400 });
 const MAX_PHOTO = 3_000_000;
 
+/** GET: the spots that still need their details, for the phone to ask about at a good moment. */
+export async function GET() {
+  return Response.json({ open: (await loadTips()).filter((t) => !t.type) });
+}
+
 /**
  * Save a tip from the phone: new, changed or deleted. Sending the same one again is harmless (it is found by its
  * client_id), which is what lets a phone without signal keep trying.

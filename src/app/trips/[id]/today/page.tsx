@@ -28,7 +28,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
     <>
       <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${rides.reduce((a, l) => a + l.fuel!.route_km, 0)} km` : ""}` : "Rest day"} />
       <Screen className="space-y-4 !pb-24">
-        <TipsWaiting tips={tips} />
+        <TipsWaiting />
         {rides.map((l) => {
           if (l.mode === "air") return <p key={l.id} className="text-[17px]">Flight from {short(l.from_place.name)} to {short(l.to_place.name)}.</p>;
           const p = dayProblem(t, l, limitOf);

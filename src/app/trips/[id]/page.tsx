@@ -52,7 +52,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
         {was > 0 && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">Your days have new towns. {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `, and ends on ${fmtDay(end)}`}.`}</p>
         )}
-        <TipsWaiting tips={tips} />
+        <TipsWaiting />
         {step && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
           <div>
             {step.head && <p className="text-sm font-semibold text-sea-dark">{step.head}</p>}

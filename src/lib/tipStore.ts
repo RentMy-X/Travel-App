@@ -1,7 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import type { Tip } from "./tips";
+import { useMemo, useSyncExternalStore } from "react";
+import { sameSpot, type Tip } from "./tips";
 
 /**
  * Tips on their way from the phone to the app. Every tip is kept on the phone first and sent from here, so a tip added
@@ -44,6 +44,34 @@ const NONE: LocalTip[] = [];
 const subs = new Set<() => void>();
 const show = (l: LocalTip[]) => { list = l; subs.forEach((f) => f()); };
 export const useWaitingTips = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => list, () => NONE);
+
+/** Spots that arrived in the app but still need their details. */
+let arrived: Tip[] = [];
+const NO_TIPS: Tip[] = [];
+const showArrived = (l: Tip[]) => { arrived = l; subs.forEach((f) => f()); };
+export async function loadOpenTips(): Promise<void> {
+  try {
+    const before = arrived;
+    const r = await fetch("/api/tips", { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok || r.redirected) return;
+    const { open } = (await r.json()) as { open: Tip[] };
+    if (arrived === before) showArrived(open); // else a tip was sent meanwhile, and this answer is old
+  } catch { /* no signal: the phone knows its own */ }
+}
+
+export type OpenSpot = TipInput & { id?: number; has_photo?: boolean };
+const openSpots = (l: LocalTip[], a: Tip[]): OpenSpot[] => {
+  const mine = new Set(l.map((t) => t.client_id));
+  return [...l.filter((t) => !t.type && !t.deleted), ...a.filter((t) => !mine.has(t.client_id))].sort((x, y) => x.spotted_at.localeCompare(y.spotted_at));
+};
+/** Every spot saved with one tap that still needs its details, oldest first (the order it was ridden in). */
+export function useOpenSpots(): OpenSpot[] {
+  const l = useWaitingTips();
+  const a = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => arrived, () => NO_TIPS);
+  return useMemo(() => openSpots(l, a), [l, a]);
+}
+/** The button was tapped again at the same place within a minute: that is one spot. */
+export const tappedBefore = (t: Pick<TipInput, "lat" | "lon" | "spotted_at">) => openSpots(list, arrived).find((o) => sameSpot(o, t));
 
 export const waitingTip = (id: string) => list.find((t) => t.client_id === id);
 
@@ -103,6 +131,8 @@ export function sendTips(): Promise<number> {
       }
       show(list.filter((x) => x.client_id !== t.client_id));
       await disk("readwrite", (s) => s.delete(t.client_id));
+      const rest = arrived.filter((x) => x.client_id !== t.client_id);
+      showArrived(t.type || t.deleted ? rest : [...rest, { ...t, id: 0, has_photo: false }]);
       sent++;
     }
     return sent;

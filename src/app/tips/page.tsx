@@ -15,7 +15,7 @@ export default async function Tips() {
     <>
       <ScreenHead back="/settings" title="Your tips" />
       <Screen className="space-y-4 !pb-24">
-        <TipsWaiting tips={tips} all />
+        <TipsWaiting all />
         {!list.length && <p>No tips yet. Tap Add a tip when you find something other riders should know: a closed fuel stop, a bad road, good coffee. You see it again on every day that passes that spot.</p>}
         <div>{list.map((t) => <TipRow key={t.id} tip={t} tag={tag(t)} sub={[t.place && t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(","), fmtDay(tipDay(t), { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(". ")} />)}</div>
       </Screen>

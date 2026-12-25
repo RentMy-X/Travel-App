@@ -1,13 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import type { Tip } from "@/lib/tips";
-import { tipDay, tipIcon, tipTime, tipTitle } from "@/lib/tips";
+import { tipDay, tipIcon, tipTitle } from "@/lib/tips";
 import { fmtDay } from "@/lib/dates";
-import { useWaitingTips } from "@/lib/tipStore";
+import { useMotion } from "@/lib/motion";
+import { useOpenSpots, useWaitingTips } from "@/lib/tipStore";
 import Icon from "./Icon";
 import { RowBody } from "./Screen";
-import { openTip } from "./TipHost";
+import { openSpotList, openTip } from "./TipHost";
 
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
@@ -33,28 +33,32 @@ export function DayTips({ tips }: { tips: (Tip & { km: number })[] }) {
   );
 }
 
-/** Spots saved with one tap that still need their details, and tips that wait for signal. */
-export default function TipsWaiting({ tips = [], all = false }: { tips?: Tip[]; all?: boolean }) {
-  const local = useWaitingTips();
-  const mine = new Set(local.map((t) => t.client_id));
-  const open = [
-    ...local.filter((t) => !t.deleted && (!t.type || t.failed)).map((t) => ({ t, start: () => openTip({ ...t, isNew: !!t.type }) })),
-    ...tips.filter((t) => !t.type && !mine.has(t.client_id)).map((t) => ({ t, start: () => openTip({ ...t }) })),
-  ].sort((a, b) => b.t.spotted_at.localeCompare(a.t.spotted_at));
+/**
+ * Tips that couldn't be saved or wait for signal, and one line for the spots that still need their details. That line is
+ * away while the rider is riding (Jesse, Dec 25), except on the page with all tips (`all`).
+ */
+export default function TipsWaiting({ all = false }: { all?: boolean }) {
+  const local = useWaitingTips(), spots = useOpenSpots(), motion = useMotion();
+  const failed = local.filter((t) => !t.deleted && t.type && t.failed);
   const sending = local.filter((t) => !t.deleted && t.type && !t.failed).length;
-  if (!open.length && !sending) return null;
-  const shown = all ? open : open.slice(0, 2);
+  const n = all || motion === "still" || motion === "unknown" ? spots.length : 0;
+  if (!n && !failed.length && !sending) return null;
+  const link = "flex min-h-12 w-full items-center justify-between gap-3 text-left";
   return (
-    <section className="rounded-2xl bg-sun-light px-4 py-3">
-      {open.length > 0 && <p className="text-[17px] font-bold">{open.length === 1 ? "Your tip needs a few details" : `${open.length} tips need a few details`}</p>}
-      {shown.map(({ t, start }) => (
-        <button key={t.client_id} type="button" onClick={start} className="flex min-h-12 w-full items-center justify-between gap-3 text-left">
-          <span className="min-w-0 leading-snug">{t.place ? cap(t.place.split(",")[0]) : "Spot saved"}, {fmtDay(tipDay(t)).replace(",", "")} at {tipTime(t)}</span>
-          <span className="shrink-0 font-semibold text-sea-dark">Add details</span>
+    <section className="rounded-2xl bg-sun-light px-4 py-2">
+      {n > 0 && (
+        <button type="button" onClick={openSpotList} className={link}>
+          <span className="text-[17px] font-bold">{n === 1 ? "1 spot needs details" : `${n} spots need details`}</span>
+          <span className="shrink-0 font-semibold text-sea-dark">{n === 1 ? "Look at it" : "Go through them"}</span>
+        </button>
+      )}
+      {failed.map((t) => (
+        <button key={t.client_id} type="button" onClick={() => openTip({ ...t, isNew: true })} className={link}>
+          <span className="min-w-0 leading-snug">{t.place ? cap(t.place.split(",")[0]) : "Tip"}, {fmtDay(tipDay(t)).replace(",", "")}: not saved</span>
+          <span className="shrink-0 font-semibold text-sea-dark">Check it</span>
         </button>
       ))}
-      {open.length > shown.length && <Link href="/tips" className="lnk">See all {open.length}</Link>}
-      {sending > 0 && <p className="flex items-center gap-2 leading-snug"><Icon name="tip" size={20} />{sending === 1 ? "1 tip is" : `${sending} tips are`} on your phone and will be sent when there is signal.</p>}
+      {sending > 0 && <p className="flex items-center gap-2 py-1.5 leading-snug"><Icon name="tip" size={20} />{sending === 1 ? "1 tip is" : `${sending} tips are`} on your phone and will be sent when there is signal.</p>}
     </section>
   );
 }
