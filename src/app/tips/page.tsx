@@ -1,0 +1,24 @@
+import { Screen, ScreenHead } from "@/components/Screen";
+import TipsWaiting, { TipRow } from "@/components/TipRows";
+import { fmtDay, today } from "@/lib/dates";
+import { blocks, replaced, tipDay, type Tip } from "@/lib/tips";
+import { loadTips } from "@/lib/tipsDb";
+
+export const dynamic = "force-dynamic";
+
+/** Every tip the rider added, newest first. */
+export default async function Tips() {
+  const tips = await loadTips();
+  const list = tips.filter((t) => t.type);
+  const tag = (t: Tip) => (replaced(t, tips) ? "In use again" : t.fuel_status === "nofuel" && !blocks(t, today(), tips) ? "Over a week old" : undefined);
+  return (
+    <>
+      <ScreenHead back="/settings" title="Your tips" />
+      <Screen className="space-y-4 !pb-24">
+        <TipsWaiting tips={tips} all />
+        {!list.length && <p>No tips yet. Tap Add a tip when you find something other riders should know: a closed fuel stop, a bad road, good coffee. You see it again on every day that passes that spot.</p>}
+        <div>{list.map((t) => <TipRow key={t.id} tip={t} tag={tag(t)} sub={[t.place && t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(","), fmtDay(tipDay(t), { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(". ")} />)}</div>
+      </Screen>
+    </>
+  );
+}

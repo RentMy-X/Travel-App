@@ -1,5 +1,6 @@
 import { fetchJson, USER_AGENT } from "./http";
-import { isKnownClosed, preferredStation } from "./stations";
+import { preferredStation } from "./stations";
+import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
@@ -222,7 +223,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
 }
 
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
-async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number): Promise<Station[]> {
+async function stationsAlong(samples: { pt: [number, number]; km: number }[], radiusM: number, opts: Pick<FuelOpts, "blocked" | "good"> = {}): Promise<Station[]> {
   const pad = radiusM / 111000 + 0.005;
   let els: El[] | null = null;
   if (geoapifyKey()) {
@@ -241,13 +242,13 @@ async function stationsAlong(samples: { pt: [number, number]; km: number }[], ra
     } catch (e) { console.error("Geoapify fuel stations failed, using Overpass", e); els = null; }
   }
   if (!els) els = await overpassStations(samples, pad);
-  // Stations Jesse knows are closed are never used (src/lib/stations.ts); preferred ones are marked, and named by
-  // their own label where there is no town to name.
+  // Stations a rider reported closed or without fuel are never used (src/lib/tips.ts). Preferred ones (src/lib/stations.ts,
+  // and good stops from the tips) are marked, and named by their own label where there is no town to name.
   return nearRoute(els, samples, radiusM).flatMap((s) => {
     const names = [s.title, s.brand];
-    if (isKnownClosed({ lat: s.lat, lon: s.lon, names })) return [];
+    if (inSpot(s, opts.blocked ?? [])) return [];
     const pref = preferredStation({ lat: s.lat, lon: s.lon, names });
-    return [pref ? { ...s, preferred: true, name: pref.label ?? s.name } : s];
+    return [pref || inSpot(s, opts.good ?? []) ? { ...s, preferred: true, name: pref?.label ?? s.name } : s];
   });
 }
 
@@ -271,6 +272,8 @@ async function overpassStations(samples: { pt: [number, number]; km: number }[],
 
 function nearRoute(els: El[], samples: { pt: [number, number]; km: number }[], radiusM: number): Station[] {
   const out: Station[] = [];
+  // A single point (the end of a day, the spot of a tip) is a road of no length.
+  if (samples.length === 1) samples = [samples[0], samples[0]];
   for (const { lat, lon, city, brand, title } of els) {
     // Distance to the road itself (between the ~1 km points), not to the nearest point: a station on the road
     // could otherwise look up to 500 m off it.
@@ -318,6 +321,9 @@ export type FuelOpts = {
   skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
   pins?: { lat: number; lon: number }[]; // stations the rider chose: always used
   route?: RouteChoice; // the rider's choice between a shorter, rougher route and the usual longer one
+  blocked?: Spot[]; // closed or without fuel according to a tip: never used, not even when chosen before
+  good?: Spot[]; // good stops according to a tip: preferred
+  passed?: { lat: number; lon: number }[]; // spots the rider already reached today: look for fuel further on if there is any
   startUsed?: number; // km already ridden on this tank when the day starts (the night's stop had no fuel)
   ferry?: FerryChoice; // the rider's choice between a ferry and the road route
 };
@@ -327,7 +333,7 @@ const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, 
 async function stationsOnRoute(places: Place[], opts: FuelOpts) {
   const r = await route(places, opts.route ?? null, opts.ferry ?? null);
   const samples = sample(r.line, 1);
-  const stations = (await stationsAlong(samples, 1500)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
+  const stations = (await stationsAlong(samples, 1500, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
   // On a ferry the bike isn't ridden (Jesse, Dec 24): distances count riding km only, so km at sea use no fuel.
   const sea = r.sea ?? [];
   const ride = (k: number) => k - sea.reduce((t, [a, b]) => t + Math.max(0, Math.min(k, b) - a), 0);
@@ -355,7 +361,9 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const pins = (opts.pins ?? []).map((p) => {
     const s = kmOf(p);
     return { lat: p.lat, lon: p.lon, km: s.km, offset_m: Math.round(haversineKm(s.pt, [p.lat, p.lon]) * 1000), name: "", pinned: true };
-  }).filter((p) => p.offset_m <= 3000 && !isKnownClosed(p)).sort((a, b) => a.km - b.km);
+  }).filter((p) => p.offset_m <= 3000 && !inSpot(p, opts.blocked ?? [])).sort((a, b) => a.km - b.km);
+
+  const passedKm = Math.max(0, ...(opts.passed ?? []).map(kmOf).flatMap((s, i) => (haversineKm(s.pt, [opts.passed![i].lat, opts.passed![i].lon]) <= 2 ? [s.km] : [])));
 
   const stops: FuelStop[] = [];
   const warnings: string[] = [];
@@ -375,7 +383,8 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
       continue;
     }
     if (r.km - pos + back <= vehicle.max_km) break;
-    const reachable = uniq.filter((s) => s.km > pos + 5 && gap(s) <= vehicle.max_km && (!pin || s.km <= pin.km));
+    let reachable = uniq.filter((s) => s.km > pos + 5 && gap(s) <= vehicle.max_km && (!pin || s.km <= pin.km));
+    if (pos < passedKm && reachable.some((s) => s.km > passedKm)) reachable = reachable.filter((s) => s.km > passedKm);
     // Stopping early only adds stops (Jesse, Dec 22: "I'm going to fill up at home"): look between 60% of the usual
     // refuel distance and the range first, on the road, then off it. Only if that stretch has nothing, take the
     // furthest station that can be reached.
@@ -403,7 +412,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const end = r.line[r.line.length - 1];
   let destFuel: boolean | undefined = uniq.some((s) => s.km >= r.km - 6 && haversineKm(end, [s.lat, s.lon]) <= 5);
   if (!destFuel) {
-    try { destFuel = (await stationsAlong([{ pt: end, km: r.km }], 5000)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150))).length > 0; }
+    try { destFuel = (await stationsAlong([{ pt: end, km: r.km }], 5000, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150))).length > 0; }
     catch (e) { console.error("Fuel lookup at the destination failed", e); destFuel = undefined; }
   }
   let extra: FuelStop | undefined;
@@ -460,6 +469,16 @@ export async function stationsInReach(places: Place[], vehicle: Vehicle, fromKm:
   const towns = await nameStops(list.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
   return list.map((s, i) => ({ lat: s.lat, lon: s.lon, km: Math.round(s.km), gap_km: Math.round(s.km - fromKm), offset_m: s.offset_m, brand: s.brand, town: towns[i], cluster: s.cluster ?? 1 }))
     .sort((a, b) => a.km - b.km);
+}
+
+/** Fuel stations around a spot, nearest first, for a tip about one of them (so its own name is shown, not the town). */
+export async function stationsAround(lat: number, lon: number, radiusM: number): Promise<{ lat: number; lon: number; name: string; m: number }[]> {
+  const out: { lat: number; lon: number; name: string; m: number }[] = [];
+  for (const s of (await stationsAlong([{ pt: [lat, lon], km: 0 }], radiusM)).sort((a, b) => a.offset_m - b.offset_m)) {
+    // The map can hold the same station twice (a point and a building).
+    if (!out.some((o) => near(o, s, 60))) out.push({ lat: s.lat, lon: s.lon, name: s.title || s.brand || "Refueling Point", m: s.offset_m });
+  }
+  return out;
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */

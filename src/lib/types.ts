@@ -44,6 +44,7 @@ export type Leg = {
   id: number; trip_id: number; seq: number; day: string; mode: Mode;
   vehicle_id: number | null; support_vehicle_id: number | null;
   from_place: Place; to_place: Place; via: Place[];
+  /** fuel_at null with a plan: the plan still shows, but a fuel tip means it has to be worked out again (lib/tips.ts needsPlan). */
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
   /** Last headwind check (see lib/wind.ts), only for days in the next few days. */
   wind?: unknown;

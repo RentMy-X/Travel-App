@@ -5,18 +5,21 @@ import { useEffect, useState } from "react";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
+import { inSpot, type Spot } from "@/lib/tips";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { StopRow } from "./DayStops";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
 
 /** Today's ride: the next fuel stop big, with Navigate. "I have filled up" moves on to the next one (kept on this phone). */
-export default function TodayRide({ leg, stay, trip }: { leg: Leg; stay?: Stay; trip: string }) {
+export default function TodayRide({ leg, stay, trip, blocked = [] }: { leg: Leg; stay?: Stay; trip: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
-  const key = `filled:${leg.id}:${leg.day}:${f.stops.map((s) => s.km).join("-")}`;
-  const [done, setDone] = useState(0);
-  useEffect(() => { try { setDone(Math.min(f.stops.length, Number(localStorage.getItem(key)) || 0)); } catch { /* private mode */ } }, [key, f.stops.length]);
-  const move = (n: number) => { setDone(n); try { localStorage.setItem(key, String(n)); } catch { /* not kept */ } };
+  // How far the rider got with fuel, in km: it still fits when the stops further on change (a tip about a closed one).
+  const key = `filledkm:${leg.id}:${leg.day}`;
+  const [doneKm, setDoneKm] = useState(0);
+  const done = f.stops.filter((s) => s.km <= doneKm).length;
+  useEffect(() => { try { setDoneKm(Number(localStorage.getItem(key)) || 0); } catch { /* private mode */ } }, [key]);
+  const move = (n: number) => { const km = n ? f.stops[n - 1].km : 0; setDoneKm(km); try { localStorage.setItem(key, String(km)); } catch { /* not kept */ } };
 
   const next = f.stops[done];
   const to = short(leg.to_place.name);
@@ -29,6 +32,7 @@ export default function TodayRide({ leg, stay, trip }: { leg: Leg; stay?: Stay; 
         <div>
           <p className="font-semibold text-[#facc15]">{next ? "Refuel next" : stay ? "Tonight" : "Where you end today"}</p>
           <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight break-words">{town}</h2>
+          {next && inSpot(next, blocked) && <p className="text-lg font-bold text-[#facc15]">Reported closed or without fuel</p>}
           <p className="text-lg leading-snug">
             {next ? `${next.gap_km} km ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${f.start_used} km from yesterday` : ""}. Never ride more than ${f.max_km} km on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : ""}`
               : `${f.stops.length ? `${f.route_km - f.stops[f.stops.length - 1].km} km to go` : `${f.route_km} km, no fuel stop needed`}. ${arrive}`}

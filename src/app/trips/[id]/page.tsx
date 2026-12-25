@@ -12,6 +12,9 @@ import { tripTitles } from "@/lib/title";
 import { dayFacts, dayNo, dayProblem, days, nextStep, problemTag, restRuns, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
+import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
+import { loadTips } from "@/lib/tipsDb";
+import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 
 /** The trip's first screen: the one next step, then the days as a short list. */
@@ -23,6 +26,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const { trip, legs, stays, weather, weatherError } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date), now = today();
   const limitOf = await dayLimits();
+  const tips = await loadTips();
   const [pack] = await sql<{ packed: number; total: number }[]>`
     select count(*) filter (where packed)::int as packed, count(*)::int as total from travel.trip_items where trip_id = ${trip.id} and not removed and not other_carries`;
   const [newest] = await sql<{ id: number; version: number }[]>`
@@ -48,6 +52,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
         {was > 0 && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">Your days have new towns. {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `, and ends on ${fmtDay(end)}`}.`}</p>
         )}
+        <TipsWaiting tips={tips} />
         <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
           <div>
             <p className="text-sm font-semibold text-sea-dark">Next step</p>
@@ -57,7 +62,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
           {step.button && (step.external
             ? <a href={step.href} className="btn w-full">{step.button}</a>
             : <Link href={step.href!} className="btn w-full">{step.button}</Link>)}
-          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} /> : <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />}
+          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} /> : <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />}
           {step.after && <p className="text-[15px] leading-snug text-muted">{step.after}</p>}
         </section>
 
@@ -67,7 +72,8 @@ export default async function Route({ params, searchParams }: { params: Promise<
             const p = dayProblem(t, l, limitOf);
             const rest = rests.get(String(l.id));
             const isHome = i === legs.length - 1 && i > 0 && short(l.to_place.name) === home;
-            const facts = dayFacts(l, limitOf(l), p === "long");
+            const n = tipsOnDay(tips, l).length;
+            const facts = [dayFacts(l, limitOf(l), p === "long"), n ? days(n, "tip") : ""].filter(Boolean).join(", ");
             const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const body = (
               <>

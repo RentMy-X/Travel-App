@@ -1,19 +1,10 @@
 /**
- * Stations Jesse knows about that the map data gets wrong. Easy to add to: one line each.
- *
- * CLOSED: never suggested anywhere (fuel stops, "Skip or swap", fill up before the day's end), until Jesse says it
- * is open again. Matched by spot (within `m` metres) and, to catch a renamed or duplicate map entry, by name nearby.
- * PREFERRED: good stops on busy routes, chosen over other stations when they fit the tank range (the range still wins).
+ * Good stops Jesse named on busy routes, chosen over other stations when they fit the tank range (the range still wins).
+ * Closed stations, and good stops riders add themselves, are tips (src/lib/tips.ts), not listed here.
  */
 import { haversineKm } from "./geo";
 
 type Spot = { lat: number; lon: number };
-type Known = Spot & { label: string; m: number; name?: RegExp; since: string };
-
-export const CLOSED_STATIONS: Known[] = [
-  // Jesse, Dec 25 2026: closed down. N1 between Ventersburg and Winburg (map data calls it "Jakkalsdrift").
-  { label: "Jakkalsdraai, N1 near Winburg", lat: -28.3996, lon: 27.036, m: 600, name: /jakkals/i, since: "2026-12-25" },
-];
 
 type Preferred = { label?: string; town?: Spot & { m: number }; name?: RegExp; box?: [number, number, number, number] };
 export const PREFERRED_STATIONS: Preferred[] = [
@@ -26,10 +17,6 @@ export const PREFERRED_STATIONS: Preferred[] = [
 ];
 
 const dist = (a: Spot, b: Spot) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000;
-
-export function isKnownClosed(s: Spot & { names?: (string | undefined)[] }): boolean {
-  return CLOSED_STATIONS.some((c) => dist(c, s) <= c.m || (!!c.name && dist(c, s) <= 5000 && (s.names ?? []).some((n) => !!n && c.name!.test(n))));
-}
 
 /** The preferred station this is, if any (label: how to name it when there is no town to name). */
 export function preferredStation(s: Spot & { names?: (string | undefined)[] }): Preferred | undefined {
