@@ -17,7 +17,7 @@ import { loadTips } from "@/lib/tipsDb";
 import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 
-/** The trip's first screen: the one next step, then the days as a short list. */
+/** The trip's first screen: the one next step if there is one, then the days as a short list. */
 export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string }> }) {
   const { id } = await params;
   const was = Number((await searchParams).was) || 0; // days before the app chose new towns
@@ -27,11 +27,11 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const start = iso(trip.start_date), end = iso(trip.end_date), now = today();
   const limitOf = await dayLimits();
   const tips = await loadTips();
-  const [pack] = await sql<{ packed: number; total: number }[]>`
-    select count(*) filter (where packed)::int as packed, count(*)::int as total from travel.trip_items where trip_id = ${trip.id} and not removed and not other_carries`;
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
-  const step = nextStep(t, limitOf, pack, now);
+  const step = nextStep(t, limitOf, now);
+  // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
+  const replan = <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
   const long = daysBetween(start, end) + 1;
   const home = legs.length ? short(legs[0].from_place.name) : "";
@@ -53,18 +53,17 @@ export default async function Route({ params, searchParams }: { params: Promise<
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">Your days have new towns. {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `, and ends on ${fmtDay(end)}`}.`}</p>
         )}
         <TipsWaiting tips={tips} />
-        <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
+        {step && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
           <div>
-            <p className="text-sm font-semibold text-sea-dark">Next step</p>
+            {step.head && <p className="text-sm font-semibold text-sea-dark">{step.head}</p>}
             <h2 className="mt-0.5 mb-1 text-2xl leading-tight font-bold">{step.title}</h2>
             {step.sub && <p className="leading-snug">{step.sub}</p>}
           </div>
-          {step.button && (step.external
-            ? <a href={step.href} className="btn w-full">{step.button}</a>
-            : <Link href={step.href!} className="btn w-full">{step.button}</Link>)}
-          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} /> : <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />}
+          {step.button && <Link href={step.href!} className="btn w-full">{step.button}</Link>}
+          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} /> : replan}
           {step.after && <p className="text-[15px] leading-snug text-muted">{step.after}</p>}
-        </section>
+        </section>}
+        {!step && replan}
 
         <section>
           <h2 className="sr-only">Days</h2>
@@ -82,7 +81,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
                   <span className="block text-[17px] leading-snug font-semibold">{isHome ? `Home, ${home}` : short(l.to_place.name)}</span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug text-muted">
                     {facts}
-                    {p && <span className="tag">{p === "unplanned" && step.newTowns ? "Waits for your answer" : problemTag(p, l, limitOf(l))}</span>}
+                    {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Waits for your answer" : problemTag(p, l, limitOf(l))}</span>}
                     {l.fuel && l.mode !== "air" && windDue(l.day, now) && <HeadWind tag legId={l.id} sig={`${l.day}:${l.fuel.route_km}`} />}
                   </span>
                 </span>

@@ -17,7 +17,6 @@ export const short = (n: string) => n.split(",")[0];
 export const stopName = (name: string) => { const n = name.split(" · ").pop()!; return n[0].toUpperCase() + n.slice(1); };
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
 export const days = (n: number, word = "day") => `${n} ${word}${n === 1 ? "" : "s"}`;
-const km = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** A short day (under half the limit) ending at a stop the app added, followed by a long day: suggest moving that stop. */
 export function balanceFor({ trip, legs, stays }: T, legId: number | string, limitOf: LimitOf): Balance | undefined {
@@ -80,7 +79,9 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean): string {
   return parts.join(", ");
 }
 
-export type Step = { title: string; sub: string; button?: string; href?: string; external?: boolean; after?: string; line: string; todo: boolean; newTowns?: boolean };
+/** The box at the top of a trip. `head` is its small heading (none for "the app is busy"); `line` is the short version on the trip's card. */
+export type Step = { head?: string; title: string; sub: string; button?: string; href?: string; after?: string; line: string; todo: boolean; newTowns?: boolean };
+const NEXT = "Next step";
 
 /** "Suggest new towns?" after a bike or pace change, or null when there is nothing to ask. */
 export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null {
@@ -92,33 +93,36 @@ export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null
   const more = limit > t.trip.towns_km!;
   const then = isUndated(iso(t.trip.start_date)) ? `the trip may get ${more ? "shorter" : "longer"}` : `you may be home ${more ? "earlier" : "later"}`;
   return {
-    title: `Suggest new towns${who}?`,
+    head: NEXT, title: `Suggest new towns${who}?`,
     sub: `You can ride up to ${limit} km a day now. Your towns were chosen for ${t.trip.towns_km} km a day. With new towns, ${then}.`,
     after: "Your destination, rest days and towns you chose yourself stay.",
     line: "Next: new towns, or keep yours?", todo: true, newTowns: true,
   };
 }
 
-/** The one thing to do next on a trip. `line` is the short version on the trip's card. */
-export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: number }, today: string): Step {
+/**
+ * The one thing to do next on a trip, or null (no box). Only things a rider could easily miss or not know how to do
+ * (Jesse, Dec 25): the main functions, such as the packing list, setting dates and the trip summary, are never a step.
+ */
+export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
   const { trip, legs } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date), base = `/trips/${trip.id}`;
   const road = legs.filter((l) => l.mode !== "air");
   const nameOf = (l: Leg) => dayNo(start, l.day).toLowerCase();
 
-  if (trip.suggest_stops) return { title: "Choosing your towns", sub: "The app looks for a town for each night. This can take a minute.", after: "After this: your days and fuel stops", line: "Choosing your towns", todo: false };
+  if (trip.suggest_stops) return { title: "Choosing your towns", sub: "The app looks for a town for each night. This can take a minute.", line: "Choosing your towns", todo: false };
 
   if (today > end) {
     return trip.status === "reviewed"
-      ? { title: "Trip done and reviewed", sub: "What you noted is used for your next packing list.", button: "Look at the review", href: `${base}/review`, line: "Reviewed", todo: false }
-      : { title: "How did the trip go?", sub: "Three short questions, so your next packing list is better.", button: "Start the review", href: `${base}/review`, line: "Next: review this trip", todo: true };
+      ? null
+      : { head: NEXT, title: "How did the trip go?", sub: "Three short questions, so your next packing list is better.", button: "Start the review", href: `${base}/review`, line: "Next: review this trip", todo: true };
   }
   if (today >= start) {
     const ride = legs.find((l) => l.day === today);
     const next = legs.find((l) => l.day > today);
     return ride
-      ? { title: `Today: ${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false)}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
-      : { title: "Today is a rest day", sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest day", todo: false };
+      ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false)}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
+      : { head: "Today", title: "Rest day", sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest day", todo: false };
   }
 
   const ask = newTownsStep(t, limitOf, today);
@@ -127,23 +131,23 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
   const all = road.map((l) => ({ l, p: dayProblem(t, l, limitOf) })).filter((x): x is { l: Leg; p: Problem } => !!x.p);
   // Days still being worked out are not the rider's job, unless planning them failed.
   const open = all.filter((x) => x.p !== "unplanned" || x.l.fuel_error);
-  const packAfter = "After this: check your packing list";
-  if (open.length) {
-    const { l, p } = open[0];
-    const same = open.filter((x) => x.p === p);
-    const list = same.map((x) => dayNo(start, x.l.day).slice(4));
-    const daysText = same.length === 1 ? `Day ${list[0]}` : `Days ${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  // The first kind of decision, for all the days that need it. "After this" names the next kind, never a main function.
+  const decide = (list: typeof open): Step => {
+    const { l, p } = list[0];
+    const same = list.filter((x) => x.p === p);
+    const nos = same.map((x) => dayNo(start, x.l.day).slice(4));
+    const daysText = same.length === 1 ? `Day ${nos[0]}` : `Days ${nos.slice(0, -1).join(", ")} and ${nos[nos.length - 1]}`;
     const lim = limitOf(l);
-    const others = open.length - same.length;
-    const more = others ? ` ${days(others, "other day")} ${others === 1 ? "needs" : "need"} a decision too.` : "";
-    const step = (title: string, sub: string, button: string, line: string, href = `${base}/day/${l.id}`): Step => ({ title, sub: sub + more, button, href, line: `Next: ${line}`, after: packAfter, todo: true });
+    const rest = list.filter((x) => x.p !== p);
+    const then = rest.length ? decide(rest).line.replace(/^Next: /, "") : "";
+    const step = (title: string, sub: string, button: string, line: string, href = `${base}/day/${l.id}`): Step => ({ head: NEXT, title, sub, button, href, line: `Next: ${line}`, after: then && `After this: ${then}`, todo: true });
     const each = same.length > 1;
     switch (p) {
       case "bike": if (l.mode === "car") return step(`Choose the vehicle for ${nameOf(l)}`, "The app needs its range to plan fuel stops.", `Open ${nameOf(l)}`, "choose the vehicle");
         return step("Choose the bike", "The app needs it to plan fuel stops and your daily distance.", "Choose the bike", "choose the bike", `${base}/details?edit=bike`);
       case "unplanned": return step(each ? `Plan ${same.length} days` : `Plan ${nameOf(l)}`, `${daysText} couldn't be planned yet: the map service didn't answer.`, `Open ${nameOf(l)}`, each ? `plan ${same.length} days` : `plan ${nameOf(l)}`);
       case "ferry": return step(each ? "Choose ferry or road" : `Ferry or road on ${nameOf(l)}?`, `${daysText} can go by ferry or by road.`, `Choose for ${nameOf(l)}`, "choose ferry or road");
-      case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter, rougher one.`, `Choose for ${nameOf(l)}`, "choose a route");
+      case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one that may include gravel or dirt road riding.`, `Choose for ${nameOf(l)}`, "choose a route");
       case "ferryTime": return step("Check the ferry times", `How much of ${nameOf(l)} the ferry takes decides how far you can still ride.`, `Open ${nameOf(l)}`, "check the ferry times");
       case "twisty": return step(each ? `${same.length} days with twisty roads` : `Twisty roads on ${nameOf(l)}`, `${daysText} will be slower. Choose whether to ride fewer kilometres.`, `Open ${nameOf(l)}`, "decide on twisty roads");
       case "visit": {
@@ -157,18 +161,10 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
       }
       case "balance": return step(`Even out ${nameOf(l)}`, "A short day is followed by a long one. Sleeping further on makes both easier.", `Open ${nameOf(l)}`, "even out two days");
     }
-  }
-  if (all.length) return { title: "Working out your route", sub: `${days(all.length)} still to plan, with fuel stops. It goes by itself and can take a minute for each day.`, after: packAfter, line: "Route being worked out", todo: false };
-
-  const total = road.reduce((a, l) => a + (l.fuel?.route_km ?? 0), 0);
-  const riding = new Set(road.map((l) => l.day)).size;
-  if (pack.packed < pack.total || pack.total === 0) {
-    return { title: "Check your packing list", sub: `Your route is planned: ${km(total)} km over ${days(riding, "riding day")}.${pack.packed ? ` ${pack.packed} of ${pack.total} items are packed.` : ""}`,
-      button: "Open packing list", href: `${base}/pack`, after: isUndated(start) ? "After this: set your dates, for weather and clothing" : "After this: ready to go", line: "Next: check your packing list", todo: true };
-  }
-  if (isUndated(start)) return { title: "Set your dates", sub: "Your route and packing are ready. Weather and your clothing plan appear once you set dates.", button: "Set your dates", href: `${base}/details?edit=dates`, after: "After this: check your clothing", line: "Next: set your dates", todo: true };
-  const until = daysBetween(today, start);
-  return { title: "You are ready to go", sub: `Everything is planned and packed. You leave ${until === 1 ? "tomorrow" : `in ${until} days`}.`, button: "Download trip summary", href: `${base}/pdf`, external: true, line: `Ready, leaving ${until === 1 ? "tomorrow" : `in ${until} days`}`, todo: false };
+  };
+  if (open.length) return decide(open);
+  if (all.length) return { title: "Working out your route", sub: `${days(all.length)} still to plan, with fuel stops. It goes by itself and can take a minute for each day.`, line: "Route being worked out", todo: false };
+  return null;
 }
 
 /** Everything the screens for one day need to know about the days around it. */
