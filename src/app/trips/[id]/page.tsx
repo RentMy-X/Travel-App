@@ -9,7 +9,7 @@ import SuggestStops from "@/components/SuggestStops";
 import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
-import { dayFacts, dayNo, dayProblem, days, nextStep, problemTag, restRuns, short } from "@/lib/tripSteps";
+import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
@@ -34,7 +34,6 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const replan = <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
   const long = daysBetween(start, end) + 1;
-  const home = legs.length ? short(legs[0].from_place.name) : "";
 
   const dateCol = (d: string) => fmtDay(d, { weekday: "short", day: "numeric" }).replace(",", "");
   const temps = (list: string[]) => {
@@ -67,25 +66,26 @@ export default async function Route({ params, searchParams }: { params: Promise<
 
         <section>
           <h2 className="sr-only">Days</h2>
-          {legs.map((l, i) => {
+          {legs.map((l) => {
             const p = dayProblem(t, l, limitOf);
             const rest = rests.get(String(l.id));
-            const isHome = i === legs.length - 1 && i > 0 && short(l.to_place.name) === home;
+            const places = l.mode === "air" ? "" : dayPlaces(l);
             const n = tipsOnDay(tips, l).length;
-            const facts = [dayFacts(l, limitOf(l), p === "long"), n ? days(n, "tip") : ""].filter(Boolean).join(", ");
+            const facts = [dayFacts(l, limitOf(l), p === "long", false), n ? days(n, "tip") : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
             const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const body = (
               <>
-                <span className="w-[76px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
+                <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[17px] leading-snug font-semibold">{isHome ? `Home, ${home}` : short(l.to_place.name)}</span>
+                  {/* Start and end (Jesse, Dec 25). A pair that is too long for one line breaks after the dash, not inside a name. */}
+                  <span className="block text-[17px] leading-snug font-semibold"><span className="inline-block">{short(l.from_place.name)} -</span>{" "}<span className="inline-block">{short(l.to_place.name)}</span></span>
+                  {places && <span className="block text-[15px] leading-snug text-muted">{places}</span>}
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug text-muted">
                     {facts}
                     {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Waits for your answer" : problemTag(p, l, limitOf(l))}</span>}
                     {l.fuel && l.mode !== "air" && windDue(l.day, now) && <HeadWind tag legId={l.id} sig={`${l.day}:${l.fuel.route_km}`} />}
                   </span>
                 </span>
-                <span className="text-[15px] whitespace-nowrap text-muted">{temps([l.day])}</span>
               </>
             );
             return (
@@ -93,15 +93,14 @@ export default async function Route({ params, searchParams }: { params: Promise<
                 {l.mode === "air" ? <div className="row">{body}</div> : <Link href={`/trips/${id}/day/${l.id}`} className="row !gap-3">{body}<Icon name="next" size={18} className="text-[#8a8d90]" /></Link>}
                 {rest && (
                   <Link href={`/trips/${id}/rest/${rest.next.id}`} className="row !gap-3">
-                    <span className="w-[76px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted">
+                    <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted">
                       <b className="block text-base text-ink">{dayNo(start, rest.days[0])}{rest.days.length > 1 && `–${daysBetween(start, rest.days[rest.days.length - 1]) + 1}`}</b>
                       {isUndated(start) ? "" : rest.days.length < 3 ? rest.days.map((d) => fmtDay(d, { weekday: "short" })).join(", ") : `${fmtDay(rest.days[0], { weekday: "short" })} – ${fmtDay(rest.days[rest.days.length - 1], { weekday: "short" })}`}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[17px] leading-snug font-semibold text-muted">Rest in {short(l.to_place.name)}</span>
-                      <span className="block text-[15px] text-muted">{days(rest.days.length, "rest day")}{stay?.accommodation ? `, ${stay.accommodation}` : ""}</span>
+                      <span className="block text-[15px] text-muted">{days(rest.days.length, "rest day")}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
                     </span>
-                    <span className="text-[15px] whitespace-nowrap text-muted">{temps(rest.days)}</span>
                     <Icon name="next" size={18} className="text-[#8a8d90]" />
                   </Link>
                 )}
