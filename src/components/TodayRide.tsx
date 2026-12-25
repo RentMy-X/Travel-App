@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
+import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { StopRow } from "./DayStops";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
@@ -26,7 +27,7 @@ export default function TodayRide({ leg, stay, trip }: { leg: Leg; stay?: Stay; 
     <>
       <section className="space-y-4 rounded-[20px] bg-ink p-5 text-white">
         <div>
-          <p className="font-semibold text-[#facc15]">{next ? "Next fuel" : stay ? "Tonight" : "Where you end today"}</p>
+          <p className="font-semibold text-[#facc15]">{next ? "Refuel next" : stay ? "Tonight" : "Where you end today"}</p>
           <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight break-words">{town}</h2>
           <p className="text-lg leading-snug">
             {next ? `${next.gap_km} km ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${f.start_used} km from yesterday` : ""}. Never ride more than ${f.max_km} km on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : ""}`
@@ -40,9 +41,11 @@ export default function TodayRide({ leg, stay, trip }: { leg: Leg; stay?: Stay; 
       </section>
       <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />
       <ol>
-        {f.stops.map((s, i) => (
-          <StopRow key={i} icon={i < done ? "check" : "fuel"} title={<span className={i < done ? "text-muted" : ""}>{stopName(s.name)}</span>}>{s.km} km from the start</StopRow>
-        ))}
+        {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${short(leg.from_place.name)}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
+        {[
+          ...f.stops.map((s, i) => ({ km: s.km, row: <StopRow key={i} icon={i < done ? "check" : "fuel"} title={<span className={i < done ? "text-muted" : ""}>Refuel: {stopName(s.name)}</span>}>{s.km} km from the start</StopRow> })),
+          ...viaKm(leg).filter((v) => v.place.visit).map((v) => ({ km: v.km, row: <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow> })),
+        ].sort((a, b) => a.km - b.km).map((x) => x.row)}
         <StopRow last icon={stay ? "bed" : "flag"} title={to}>{f.route_km} km from the start{stay?.accommodation ? `, ${stay.accommodation}` : ""}</StopRow>
       </ol>
       <div className={googleParts(points).length === 1 ? "flex flex-wrap justify-between gap-x-6" : ""}>

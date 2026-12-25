@@ -5,21 +5,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { rideOnAfterVisit, setFerryChoice, setFerryTime, setRouteChoice, setTwisty, sleepAtVisit } from "@/app/actions";
 import { planLeg, useLegBusy } from "@/lib/planClient";
 import { ferryName } from "@/lib/ferry";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
 import type { Problem } from "@/lib/tripSteps";
 import BalanceDays, { type Balance } from "./BalanceDays";
-import LongDay from "./LongDay";
+import LongDay, { sleepHref } from "./LongDay";
+import { lateVisit, VISIT_TEXT } from "@/lib/visits";
 import { Busy } from "./Spinner";
 import { limitState } from "@/lib/limits";
 
 export const FERRY_TIMES = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
 
 /** The one thing to decide on this day, as a yellow box with one main button. */
-export default function DayProblem({ problem, leg, limit, base, balance }: { problem: Problem; leg: Leg; limit: DayLimit; base: string; balance?: Balance }) {
+export default function DayProblem({ problem, leg, limit, base, balance, canMove = false }: { problem: Problem; leg: Leg; limit: DayLimit; base: string; balance?: Balance; canMove?: boolean }) {
   const router = useRouter();
   const [pending, start] = useWork();
   const [doing, setDoing] = useState("");
@@ -37,6 +38,26 @@ export default function DayProblem({ problem, leg, limit, base, balance }: { pro
   const err = error && <p className="font-semibold text-alert">{error}</p>;
 
   if (problem === "long" && f) return <LongDay legId={leg.id} base={base} routeKm={f.route_km} dayKm={limit.km} stops={f.stops} canAccept={limitState(leg, limit.km) === "over"} />;
+  const late = problem === "visit" ? lateVisit(leg, limit) : null;
+  if (late && f) {
+    const name = late.place.name.split(",")[0], to = leg.to_place.name.split(",")[0];
+    const yes = `Yes, sleep in ${name}`;
+    return (
+      <section className="problem">
+        <div>
+          <H>Sleep in {name}?</H>
+          <p className="mt-1 leading-snug">{late.morning
+            ? `It is ${late.km} km to ${name}, so you only get there at the end of the day. Sleep there, and visit it the next morning. That day then gets less riding.`
+            : `After ${late.km} km and ${VISIT_TEXT[late.place.visit!]} in ${name}, there is little time left to ride on. ${to} is still ${f.route_km - late.km} km further.`}</p>
+        </div>
+        {canMove
+          ? <button type="button" className="btn w-full" disabled={pending} onClick={() => run("sleep", () => sleepAtVisit(leg.id))}>{label("sleep", yes, "Saving…")}</button>
+          : <Link href={sleepHref(base, { ...late.place, km: late.km })} className="btn w-full">{yes}</Link>}
+        <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("go", () => rideOnAfterVisit(leg.id))}>{label("go", `No, ride on to ${to}`, "Saving…")}</button>
+        {err}
+      </section>
+    );
+  }
   if (problem === "balance" && balance) return <BalanceDays b={balance} />;
 
   if (problem === "bike" && leg.mode === "car") return (

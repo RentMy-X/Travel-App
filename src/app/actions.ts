@@ -16,6 +16,8 @@ import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { lateVisit, samePlace, viaKm } from "@/lib/visits";
+import { appNight } from "@/lib/newTowns";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -357,7 +359,7 @@ export async function setSupportVehicle(tripId: number, vehicleId: number | null
   return {};
 }
 
-/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes: no stop is moved. */
+/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes; the trip then asks about new towns (lib/newTowns.ts). */
 export async function setPace(tripId: number, pace: "leisurely" | "longer"): Promise<{ error?: string }> {
   if (pace !== "leisurely" && pace !== "longer") return { error: "Choose a pace." };
   await sql`update travel.trips set pace = ${pace} where id = ${tripId}`;
@@ -554,8 +556,63 @@ export async function setTripBike(tripId: number, bikeId: number) {
 }
 
 export async function setLegVia(legId: number, via: Place[]) {
-  const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = null where id = ${legId} returning trip_id`;
+  const [old] = await sql<{ via: Place[] }[]>`select via from travel.legs where id = ${legId}`;
+  if (!old) return;
+  // Only the time spent somewhere changed: the road, its fuel stops and the answers about the road stay.
+  const same = old.via.length === via.length && old.via.every((v, i) => v.lat === via[i].lat && v.lon === via[i].lon);
+  const was = sql`concat_ws('|', from_place->>'name', via::text, to_place->>'name')`;
+  const is = sql`concat_ws('|', from_place->>'name', ${sql.json(via)}::jsonb::text, to_place->>'name')`;
+  const [row] = await sql<{ trip_id: number }[]>`update travel.legs set via = ${sql.json(via)}, fuel = case when ${same} then fuel end,
+    route_for = case when ${same} and route_for = ${was} then ${is} else route_for end,
+    ferry_choice_for = case when ${same} and ferry_choice_for = ${was} then ${is} else ferry_choice_for end
+    where id = ${legId} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+/** The late visit the app asks about on a day, worked out again here so that an old screen can't act on a changed day. */
+async function lateOn(legId: number) {
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  const t = row && (await loadTrip(row.trip_id));
+  const leg = t?.legs.find((l) => String(l.id) === String(legId));
+  if (!t || !leg) return null;
+  return { t, leg, late: lateVisit(leg, (await dayLimits())(leg)) };
+}
+
+/** The rider won't visit the town they sleep in before riding on. */
+export async function dropMorningVisit(legId: number): Promise<{ error?: string }> {
+  const [row] = await sql<{ trip_id: number }[]>`update travel.legs set from_place = from_place - 'visit' where id = ${legId} returning trip_id`;
+  if (!row) return { error: "That day no longer exists. Reload the page." };
+  revalidatePath(`/trips/${row.trip_id}`, "layout");
+  return {};
+}
+
+/** "No, ride on" after a late visit: the app doesn't ask again. */
+export async function rideOnAfterVisit(legId: number): Promise<{ error?: string }> {
+  const c = await lateOn(legId);
+  if (!c?.late) return { error: "This day changed. Reload the page." };
+  await setLegVia(legId, c.leg.via.map((v) => (samePlace(v, c.late!.place) ? { ...v, go: true } : v)));
+  return {};
+}
+
+/** "Yes, sleep there": the night the app chose further on moves to the visited town. Reached at the end of the day, the visit is the next morning. */
+export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
+  const c = await lateOn(legId);
+  const stay = c && appNight(c.t, c.leg);
+  if (!c?.late || !stay) return { error: "This day changed. Reload the page." };
+  const { t, leg, late } = c;
+  const next = t.legs[t.legs.indexOf(leg) + 1];
+  const place: Place = { name: late.place.name, lat: late.place.lat, lon: late.place.lon };
+  const along = viaKm(leg);
+  const before = along.filter((v) => v.km < late.km && v.place !== late.place).map((v) => v.place);
+  const after = along.filter((v) => v.km >= late.km && v.place !== late.place).map((v) => v.place);
+  await sql.begin(async (tx) => {
+    await tx`update travel.stays set place = ${tx.json(place)}, keep = true where id = ${stay.id}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(before)}, fuel = null, over_ok_km = null where id = ${leg.id}`;
+    await tx`update travel.legs set from_place = ${tx.json(late.morning ? { ...place, visit: late.place.visit! } : place)}, via = ${tx.json([...after, ...next.via])}, fuel = null, over_ok_km = null where id = ${next.id}`;
+  });
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  revalidatePath("/");
+  return {};
 }
 
 /** Accept (or stop accepting) a day that is a little over the daily limit. */
@@ -617,7 +674,7 @@ export async function balanceTowns(legId: number, targetKm: number): Promise<{ t
   }
 }
 
-/** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. */
+/** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. The rider picked it, so it is kept from now on. */
 export async function moveOvernight(legAId: number, legBId: number, place: Place): Promise<{ error?: string }> {
   const rows = await sql<{ id: number; trip_id: number; day: string; from_place: Place; to_place: Place; via: Place[] }[]>`
     select id, trip_id, day::text as day, from_place, to_place, via from travel.legs where id in (${legAId}, ${legBId})`;
@@ -631,7 +688,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   const moved = b.via.filter((v) => haversineKm(ll(old), ll(v)) < split);
   const kept = b.via.filter((v) => haversineKm(ll(old), ll(v)) >= split);
   await sql.begin(async (tx) => {
-    await tx`update travel.stays set place = ${tx.json(place)}
+    await tx`update travel.stays set place = ${tx.json(place)}, keep = true
       where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null where id = ${legAId}`;
     await tx`update travel.legs set from_place = ${tx.json(place)}, via = ${tx.json(kept)}, fuel = null, over_ok_km = null where id = ${legBId}`;
@@ -841,8 +898,12 @@ export async function addOvernightStop(
   const ll = (p: Place): [number, number] => [p.lat, p.lon];
   const fromStart = (p: Place) => haversineKm(ll(leg.from_place), ll(p));
   const split = fromStart(place);
-  const first = leg.via.filter((v) => fromStart(v) < split);
-  const second = leg.via.filter((v) => fromStart(v) >= split);
+  // Sleeping in a town that was only going to be visited: no visit any more, unless the rider gets there too late for it.
+  const here = leg.via.find((v) => samePlace(v, place));
+  const rest = leg.via.filter((v) => !samePlace(v, place));
+  const morning = !!here?.visit && !!(await lateOn(legId))?.late?.morning;
+  const first = rest.filter((v) => fromStart(v) < split);
+  const second = rest.filter((v) => fromStart(v) >= split);
 
   await sql.begin(async (tx) => {
     if (how === "push") {
@@ -864,9 +925,9 @@ export async function addOvernightStop(
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null where id = ${legId}`;
     await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
-        ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
-    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added)
-      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added})`;
+        ${tx.json(morning ? { ...place, visit: here!.visit! } : place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
+    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep)
+      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added}, true)`;
     await tx`update travel.stays s set seq = o.n from (
       select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${leg.trip_id}) o
       where s.id = o.id`;

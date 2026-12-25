@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const beyond = (p: FuelPlan | null) => (p?.stops.filter((s) => s.warn).length ?? 0) + (p?.warnings.filter((w) => /^No (fuel station|Refueling Point) found/.test(w)).length ?? 0);
   if (body.action === "skip" && beyond(plan) > beyond(old)) {
-    return Response.json({ error: `There's no other Refueling Point within the ${c.vehicle.max_km} km range here, so ${replaced?.name ?? "this stop"} stays.` }, { status: 409 });
+    return Response.json({ error: `There's no other Refueling Point within the ${c.vehicle.max_km} km range here, so ${replaced ? `the stop ${/^(near|\d+ km from) /.test(replaced.name) ? "" : "in "}${replaced.name.split(" · ").pop()}` : "this stop"} stays.` }, { status: 409 });
   }
   if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Refueling Point"})`;
   await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null, fuel_pins = ${sql.json(pins)} where id = ${id}`;

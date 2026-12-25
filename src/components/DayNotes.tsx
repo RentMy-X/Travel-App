@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { acceptOverLimit, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { acceptOverLimit, dropMorningVisit, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
 import { limitState } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
 import { short } from "@/lib/tripSteps";
+import { viaText } from "@/lib/visits";
 import Icon, { type IconName } from "./Icon";
 import { Busy } from "./Spinner";
 
@@ -39,6 +40,11 @@ export default function DayNotes({ leg, limit, base }: { leg: Leg; limit: DayLim
       action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{change("time", "Change the time", () => setFerryTime(leg.id, null))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
     });
     if (fe.chosen === "road") notes.push({ key: "road", icon: "ferry", text: "You ride around by road instead of taking the ferry.", action: change("ferry", `Take the ferry instead (${fe.ride_km} km riding)`, () => setFerryChoice(leg.id, "ferry")) });
+  }
+  if (limit.visits) {
+    const list = [leg.from_place, ...leg.via].filter((p) => p.visit).map(viaText).join(" and ");
+    notes.push({ key: "visit", icon: "map", text: `Visiting ${list}, so the limit drops from ${limit.visits.beforeKm} to ${limit.visits.afterKm} km.`,
+      action: leg.via.some((p) => p.visit) ? <Link href={`${base}/change?do=via`} className="lnk">Change</Link> : leg.from_place.visit && change("visit", "No visit in the morning", () => dropMorningVisit(leg.id)) });
   }
   if (alt?.decided) notes.push({
     key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter route of ${alt.short_km} km. It may include gravel, off-roading or a smaller border post, so check it on Google Maps before you go.` : `You take the usual route of ${alt.long_km} km.`,

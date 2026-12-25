@@ -6,6 +6,7 @@ import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
 import { paceKm } from "@/lib/limits";
+import { viaText } from "@/lib/visits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
 import { geoapifyKey } from "@/lib/geoapify";
@@ -26,6 +27,8 @@ const st = StyleSheet.create({
   row: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 2 },
   credit: { position: "absolute", right: 2, bottom: 1, fontSize: 5, color: MUTED, backgroundColor: "#ffffffcc", paddingHorizontal: 1 },
 });
+
+import { stopName } from "@/lib/tripSteps";
 
 const short = (n: string) => n.split(",")[0];
 const thin = (line: [number, number][], max = 400) => line.filter((_, i) => i % Math.ceil(line.length / max) === 0 || i === line.length - 1);
@@ -67,7 +70,7 @@ function weatherText(w: WeatherDay | undefined): string {
 }
 
 function stopLine(s: FuelStop): string {
-  return `km ${Math.round(s.km)}: ${s.name}${s.warn ? ` (${s.warn})` : ""}`;
+  return `km ${Math.round(s.km)}: ${stopName(s.name)}${s.warn ? ` (${s.warn})` : ""}`;
 }
 
 async function safeMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap | null> {
@@ -186,7 +189,8 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km` : ""}</Text>
-                  {l.via.length > 0 && <Text style={st.muted}>via {l.via.map((v) => short(v.name)).join(", ")}</Text>}
+                  {l.via.length > 0 && <Text style={st.muted}>via {l.via.map(viaText).join(", ")}</Text>}
+                  {l.from_place.visit && <Text>Visiting: {viaText(l.from_place)}, before you leave.</Text>}
                   {f ? (
                     <>
                       <Text style={{ marginTop: 3 }}>{f.stops.length ? "Fuel stops:" : "No fuel stop needed."}</Text>

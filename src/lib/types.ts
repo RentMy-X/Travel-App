@@ -1,4 +1,7 @@
-export type Place = { name: string; lat: number; lon: number };
+/** How long the rider stops in a town without sleeping there. */
+export type Visit = "2h" | "half";
+/** `visit` and `go` are only used on the places along a day, and `visit` on where it starts (a visit before leaving). `go`: the rider doesn't want to sleep there, even though the visit is late. */
+export type Place = { name: string; lat: number; lon: number; visit?: Visit; go?: boolean };
 export type Mode = "air" | "car" | "motorcycle" | "moto_support";
 export type TripMode = Mode | "mixed";
 export type Direction = "return" | "sameday" | "circular" | "oneway";
@@ -33,6 +36,8 @@ export type Trip = {
   pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
   /** Still true while the app is choosing the overnight towns. */
   suggest_stops?: boolean;
+  /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */
+  towns_km?: number | null;
 };
 
 export type Leg = {

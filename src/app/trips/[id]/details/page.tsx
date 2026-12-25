@@ -9,7 +9,7 @@ import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, to
 import { sql } from "@/lib/db";
 import { distanceParts } from "@/lib/distance";
 import { haversineKm } from "@/lib/geo";
-import { days, short } from "@/lib/tripSteps";
+import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
 import { dayLimits, options, vehicles } from "@/lib/trips";
@@ -82,6 +82,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
+          newTowns={newTownsStep(t, limitOf, today())}
           pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm } : null} />
 
         <section className="border-b border-line">
