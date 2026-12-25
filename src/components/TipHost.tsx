@@ -19,6 +19,10 @@ let openForm: ((t: TipDraft) => void) | null = null;
 /** Open the tip screen from anywhere: a new tip, or one that is there already. */
 export const openTip = (t: TipDraft) => openForm?.(t);
 
+let saveSpot: (() => void) | null = null;
+/** The one tap: save where the rider is now. The button inside a trip is part of the bar at the bottom (TripBar). */
+export const tipHere = () => saveSpot?.();
+
 type Sheet = { step: "finding" } | { step: "saved"; tip: TipInput } | { step: "nowhere"; why: string } | { step: "done"; text: string; bad?: boolean };
 
 const position = () => new Promise<GeolocationPosition>((ok, no) => {
@@ -26,8 +30,8 @@ const position = () => new Promise<GeolocationPosition>((ok, no) => {
   navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
 });
 
-/** Where the button shows: My Trips, the route, the riding days and the list of tips. Not on forms, packing and settings. */
-const SHOW = [/^\/$/, /^\/tips$/, /^\/offline$/, /^\/trips\/\d+$/, /^\/trips\/\d+\/(today|day\/\d+|rest\/\d+)$/];
+/** Where the floating button shows. Inside a trip it would cover the rows, so there it sits in the bar (TripBar). */
+const SHOW = ["/", "/tips", "/offline"];
 
 /** "Add a tip" (Jesse, Dec 25): one tap saves the spot; the details can come now, at the next stop or in the evening. Mounted once in the layout. */
 export default function TipHost() {
@@ -85,16 +89,14 @@ export default function TipHost() {
       setSheet({ step: "nowhere", why: denied ? "The app may not use your location. Allow it in your phone's settings, or choose the place yourself." : "Your phone can't find where you are right now. Try again, or choose the place yourself." });
     }
   };
+  useEffect(() => { saveSpot = tap; return () => { saveSpot = null; }; });
   const drop = (t: TipInput) => { void keepTip({ ...t, photo: null, deleted: true }).then(send); setSheet(null); };
 
-  const inTrip = path.startsWith("/trips/");
-  const visible = SHOW.some((r) => r.test(path)) && !form && !sheet;
-  // Above the bar at the bottom; the day screen has a second bar.
-  const bottom = /\/day\/\d+$/.test(path) ? "bottom-[calc(var(--trip-bar-h)+68px+env(safe-area-inset-bottom))]" : inTrip ? "bottom-[calc(var(--trip-bar-h)+14px+env(safe-area-inset-bottom))]" : "bottom-[calc(96px+env(safe-area-inset-bottom))]";
+  const visible = SHOW.includes(path) && !form && !sheet;
   return (
     <>
       {visible && (
-        <div className={`pointer-events-none fixed inset-x-0 z-[1000] ${bottom}`}>
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-[1000]">
           <div className="mx-auto flex max-w-xl justify-end px-4">
             <button type="button" onClick={tap} className="pointer-events-auto flex min-h-[52px] items-center gap-2 rounded-full bg-ink py-2 pr-5 pl-4 text-base font-bold text-white shadow-lg ring-2 ring-white active:opacity-80">
               <Icon name="tip" size={24} className="text-[#facc15]" />Add a tip
