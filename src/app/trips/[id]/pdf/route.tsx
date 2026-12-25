@@ -28,6 +28,8 @@ const st = StyleSheet.create({
   credit: { position: "absolute", right: 2, bottom: 1, fontSize: 5, color: MUTED, backgroundColor: "#ffffffcc", paddingHorizontal: 1 },
 });
 
+import { stopName } from "@/lib/tripSteps";
+
 const short = (n: string) => n.split(",")[0];
 const thin = (line: [number, number][], max = 400) => line.filter((_, i) => i % Math.ceil(line.length / max) === 0 || i === line.length - 1);
 
@@ -68,7 +70,7 @@ function weatherText(w: WeatherDay | undefined): string {
 }
 
 function stopLine(s: FuelStop): string {
-  return `km ${Math.round(s.km)}: ${s.name}${s.warn ? ` (${s.warn})` : ""}`;
+  return `km ${Math.round(s.km)}: ${stopName(s.name)}${s.warn ? ` (${s.warn})` : ""}`;
 }
 
 async function safeMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap | null> {

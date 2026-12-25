@@ -14,7 +14,7 @@ export default async function Stop({ params, searchParams }: { params: Promise<{
   if (!stop) redirect(back);
   return (
     <>
-      <ScreenHead back={back} title={`Fuel: ${stopName(stop.name)}`} sub={`${stop.brand ? `${stop.brand}, ` : ""}${stop.km} km from ${short(leg.from_place.name)}`} />
+      <ScreenHead back={back} title={`Fuel: ${stopName(stop.name)}`} sub={`${stop.km} km from ${short(leg.from_place.name)}`} />
       <Screen className="space-y-5"><FuelStopScreen legId={leg.id} index={+n} stop={stop} fromKm={+n ? stops[+n - 1].km : 0} back={back} /></Screen>
     </>
   );

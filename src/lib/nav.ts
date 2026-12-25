@@ -39,11 +39,12 @@ export const wazeTo = (p: { lat: number; lon: number }) => `https://waze.com/ul?
 /** Google Maps: drive to one point. */
 export const googleTo = (p: { lat: number; lon: number }) => `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination: ll(p), travelmode: "driving" })}`;
 
-/** The station's own page on Google Maps (to see if it's open): searched by brand and town. */
-export function googleCheck(s: { lat: number; lon: number; brand?: string; name: string }): string {
-  const town = s.name.replace(/^near /, "").replace(/^\d+ km from /, "").replace(/ \(\d+ km\)$/, "").split(" · ").pop()!.split(",")[0];
-  const what = s.brand && !/^fuel station$/i.test(s.brand) ? s.brand : "fuel station";
-  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${what}, ${town}` })}`;
+/** Fuel stations around a stop on Google Maps, with their opening hours. No brand (Jesse, Dec 25): the rider picks one there. */
+export function googleCheck(s: { lat: number; lon: number; name: string }): string {
+  const label = s.name.split(" · ").pop()!;
+  // Far from a town ("19 km from Parys"), search around the spot itself.
+  const where = /^\d+ km from /.test(label) ? ll(s) : label.replace(/^near /, "").replace(/ \(\d+ km\)$/, "").split(",")[0];
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `fuel station near ${where}` })}`;
 }
 
 /** The day's points in riding order: start, via points and fuel stops by their place along the route, end. */
