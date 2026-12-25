@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import { useOptimistic, useState, useTransition } from "react";
 import { addTripItem, removeTripItem, setItem } from "@/app/actions";
 import CategoryPicker from "./CategoryPicker";
@@ -150,7 +151,7 @@ export function AddItem({ tripId, kind, bike, categories, source = "added" }: {
   const [remember, setRemember] = useState<"like" | "kind" | "all" | "none">("like");
   const [added, setAdded] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source, bikeOk); setAdded(name.trim()); setName(""); setCategory(""); setBikeOk(true); });
+  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source, bikeOk); nudge(); setAdded(name.trim()); setName(""); setCategory(""); setBikeOk(true); });
   return (
     <section className="space-y-4">
       <label className="block"><span className="label">{source === "forgot" ? "What did you forget?" : "Item"}</span>
