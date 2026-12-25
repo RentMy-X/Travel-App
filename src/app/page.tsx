@@ -8,7 +8,7 @@ import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
 import { allModesOn, dayLimits, vehicles } from "@/lib/trips";
-import { fmtRange, fmtRangeDays, iso, today } from "@/lib/dates";
+import { daysBetween, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/types";
 import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
@@ -22,11 +22,10 @@ const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcyc
 
 export default async function Home() {
   const all = await allModesOn();
-  const trips = (await sql<(Trip & { packed: number; total: number; bike_id: number | null; support: boolean; versions: number })[]>`
+  const trips = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number })[]>`
     select t.*,
            (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
-           exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed and not i.other_carries) as packed,
-           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed and not i.other_carries) as total,
+           exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support,
            (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions
     from travel.trips t
     where not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
@@ -56,12 +55,15 @@ export default async function Home() {
   const limitOf = await dayLimits();
   const stepOf = (x: (typeof trips)[number]) => {
     const own = <T extends { trip_id: number }>(rows: T[]) => rows.filter((r) => String(r.trip_id) === String(x.id));
-    return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, x, t);
+    return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, t);
   };
 
   const card = (x: (typeof trips)[number]) => {
     const { title, route } = titles.get(String(x.id))!;
     const step = stepOf(x);
+    // Nothing to decide: a trip with dates counts down; a trip without has no line at all.
+    const until = daysBetween(t, x.start_date);
+    const line = step?.line ?? (x.end_date < t ? "Reviewed" : isUndated(x.start_date) ? "" : until === 1 ? "Leaving tomorrow" : `Leaving in ${until} days`);
     const bike = bikes.find((b) => String(b.id) === String(x.bike_id));
     return (
       <li key={x.id} className="rounded-[18px] border border-line">
@@ -87,10 +89,10 @@ export default async function Home() {
             <DeleteTrip id={x.id} name={title} dates={fmtRange(x.start_date, x.end_date)} versions={x.versions} />
           </TripMenu>
         </div>
-        <Link href={x.start_date <= t && x.end_date >= t ? `/trips/${x.id}/today` : `/trips/${x.id}`}
-          className={`flex min-h-12 items-center justify-between gap-3 border-t border-line px-4 py-2 font-semibold ${step.todo ? "text-sea-dark" : ""}`}>
-          <span>{step.line}</span><Icon name="next" size={18} />
-        </Link>
+        {line && <Link href={x.start_date <= t && x.end_date >= t ? `/trips/${x.id}/today` : `/trips/${x.id}`}
+          className={`flex min-h-12 items-center justify-between gap-3 border-t border-line px-4 py-2 font-semibold ${step?.todo ? "text-sea-dark" : ""}`}>
+          <span>{line}</span><Icon name="next" size={18} />
+        </Link>}
       </li>
     );
   };
