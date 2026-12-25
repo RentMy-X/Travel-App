@@ -22,10 +22,10 @@ export type FerryPart = { from: number; to: number; km: number; min: number; tex
  * Motorcycle route through the given places. Returns [lat, lon] points, km, and its ferry crossings (Geoapify marks
  * each step that is a ferry). With avoidFerries, Geoapify takes another way where there is one (Jesse, Dec 24).
  */
-export async function gRoute(points: Place[], avoidFerries = false): Promise<{ line: [number, number][]; km: number; ferries: FerryPart[] }> {
+export async function gRoute(points: Place[], avoidFerries = false, type?: "short"): Promise<{ line: [number, number][]; km: number; ferries: FerryPart[] }> {
   type Step = { from_index: number; to_index: number; distance: number; time: number; ferry?: boolean; instruction?: { text?: string; type?: string } };
   const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number; legs?: { steps?: Step[] }[] } }[] }>(
-    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}) }),
+    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}), ...(type ? { type } : {}) }),
     { timeoutMs: 20000 },
   );
   const f = j.features?.[0];
