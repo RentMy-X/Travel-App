@@ -2,7 +2,7 @@ import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
-import { borderCountries } from "./borders";
+import { crossesElsewhere } from "./borders";
 import { type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
@@ -84,8 +84,8 @@ export async function shorterRoad(points: Place[], g: { line: [number, number][]
   try { s = await gRoute(points, false, "short"); } catch (e) { console.error("Geoapify shortest route failed", e); return g; }
   if (s.ferries.length || s.km > g.km - 15 || s.km > g.km * 0.95) return g;
   const [shortVia, longVia] = [await viaTowns(s.line, g.line, points), await viaTowns(g.line, s.line, points)];
-  // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post only if it crosses a border.
-  const shortBorder = !!borderCountries(s.line) && !borderCountries(g.line);
+  // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post when it crosses a border somewhere the usual road does not.
+  const shortBorder = crossesElsewhere(s.line, g.line);
   const alt = { short_km: Math.round(s.km), long_km: Math.round(g.km), decided: !!choice, kind: "shorter" as const, short_via: shortVia, long_via: longVia, short_border: shortBorder };
   return choice === "short" ? { line: s.line, km: s.km, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long" } };
 }

@@ -81,3 +81,28 @@ export function borderCountries(line: [number, number][] | undefined | null): st
   // 100 km off once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
   return seq.length >= 2 ? [...new Set(seq)] : null;
 }
+
+/** Where a route goes from one country into another (sampled about every 1 km; raw, use with borderCountries). */
+export function borderCrossingPoints(line: [number, number][] | undefined | null): [number, number][] {
+  const out: [number, number][] = [];
+  if (!line || line.length < 2) return out;
+  let prev = countryAt(line[0][0], line[0][1]);
+  let carry = 0;
+  for (let i = 1; i < line.length; i++) {
+    carry += haversineKm(line[i - 1], line[i]);
+    if (carry < 1 && i !== line.length - 1) continue;
+    carry = 0;
+    const c = countryAt(line[i][0], line[i][1]);
+    if (c && prev && c !== prev) out.push(line[i]);
+    if (c) prev = c;
+  }
+  return out;
+}
+
+/** True when the shorter road crosses a border somewhere the usual road doesn't (another, often smaller, post). */
+export function crossesElsewhere(short: [number, number][], usual: [number, number][]): boolean {
+  if (!borderCountries(short)) return false;
+  if (!borderCountries(usual)) return true;
+  const a = borderCrossingPoints(short), b = borderCrossingPoints(usual);
+  return a.some((p) => !b.some((q) => haversineKm(p, q) <= 10));
+}
