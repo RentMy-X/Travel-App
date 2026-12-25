@@ -7,7 +7,7 @@ import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
-import { addDays, fmtDay, fmtRange } from "@/lib/dates";
+import { addDays, daysBetween, fmtDay, fmtRange, isUndated } from "@/lib/dates";
 
 export type DayStop = { legId: number; label: string; place: string; nights: number };
 
@@ -55,7 +55,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : kind === "extend" ? !!place || (stayLonger && extra >= 1) : true;
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
-  const canEarlier = tripStart > today && addDays(tripStart, -n) >= today;
+  const undated = isUndated(tripStart);
+  const canEarlier = !undated && tripStart > today && addDays(tripStart, -n) >= today;
   const save = (grow: "later" | "earlier" = "later") =>
     start(async () => {
       setError(null);
@@ -125,11 +126,11 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
           )}
           <PlacePicker label={home ? "Or another place" : "Place"} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} />
           {/* Jesse (Dec 22): the arrival night is a given; don't ask for it. Staying longer is opt-in. */}
-          {place && <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)} on {fmtDay(addDays(tripEnd, 1 + extra))}</p>}
+          {place && <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)}{undated ? "" : ` on ${fmtDay(addDays(tripEnd, 1 + extra))}`}</p>}
           {stayLonger
             ? <Count label={`Extra nights in ${endPlace}${place ? " first" : ""}`} value={extra} min={place ? 0 : 1} onChange={setExtra} />
             : <button type="button" className="lnk" onClick={() => { setStayLonger(true); if (!place) setExtra(1); }}>Stay longer in {endPlace}{place ? " first" : ""}</button>}
-          {!place && stayLonger && <p className="muted">You stay {extra} more night{extra > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, extra))}.</p>}
+          {!place && stayLonger && <p className="muted">You stay {extra} more night{extra > 1 ? "s" : ""} in {endPlace}. The trip {undated ? `gets ${extra} day${extra > 1 ? "s" : ""} longer` : `ends ${fmtDay(addDays(tripEnd, extra))}`}.</p>}
           {place && (
             <>
               {!isHome && (
@@ -154,9 +155,9 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
       {grows ? (
         pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
           <div className="space-y-2">
-            <p className="label">How should the trip grow?</p>
+            {!undated && <p className="label">How should the trip grow?</p>}
             <button type="button" className="btn w-full" disabled={!ready} onClick={() => save("later")}>
-              End later: {fmtRange(tripStart, addDays(tripEnd, n))}
+              {undated ? `Make the trip ${daysBetween(tripStart, tripEnd) + 1 + n} days` : <>End later: {fmtRange(tripStart, addDays(tripEnd, n))}</>}
             </button>
             {canEarlier && (
               <button type="button" className="btn-ghost w-full" disabled={!ready} onClick={() => save("earlier")}>
@@ -164,7 +165,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
               </button>
             )}
             <p className="muted">
-              End later: the days after the stop move back {n} day{n > 1 ? "s" : ""}.
+              {undated ? "The" : "End later: the"} days after the stop move back {n} day{n > 1 ? "s" : ""}.
               {canEarlier ? ` Start earlier: the days up to the stop move ${n} day${n > 1 ? "s" : ""} earlier, the end date stays.` : ""}
             </p>
           </div>

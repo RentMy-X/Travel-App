@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
@@ -19,7 +20,7 @@ export function LookAgain({ legId, back, ready }: { legId: number; back: string;
   return (
     <>
       <button type="button" className="row disabled:opacity-60" disabled={planning || !ready}
-        onClick={async () => { setError(null); const r = await planLeg(legId); if (r.error) setError(`${r.error} Try again in a minute.`); else router.push(back); router.refresh(); }}>
+        onClick={async () => { setError(null); const r = await planLeg(legId); if (r.error) setError(`${r.error} Try again in a minute.`); else router.push(back); router.refresh(); nudge(); }}>
         <RowBody icon="fuel" title={planning ? <Busy>Planning this day again…</Busy> : "Look for fuel stops again"} sub="If a Refueling Point has closed or changed" />
       </button>
       {error && <p className="pb-3 font-semibold text-alert">{error}</p>}

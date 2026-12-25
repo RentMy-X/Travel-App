@@ -1,7 +1,8 @@
 import Header from "@/components/Header";
+import PlanTrip from "@/components/PlanTrip";
 import Wizard from "@/components/Wizard";
 import { sql } from "@/lib/db";
-import { allModesOn, options, vehicles } from "@/lib/trips";
+import { allModesOn, dayLimits, options, vehicles } from "@/lib/trips";
 import type { Place } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,15 @@ export default async function NewTrip() {
         ) x order by p->>'name', max_id desc
       ) y order by max_id desc limit 6`;
   const [home] = await sql<{ p: Place }[]>`select from_place as p from travel.legs where seq = 0 order by id desc limit 1`;
+  // The three-step screen is for motorcycle trips. Air, car and mixed trips (a setting) keep the longer steps.
+  if (!allModes) {
+    const bikes = vs.filter((v) => v.active && v.kind === "motorcycle");
+    const limitOf = await dayLimits();
+    return (
+      <PlanTrip bikes={bikes} cars={vs.filter((v) => v.active && v.kind === "car")} recent={recentRows.map((r) => r.p)} home={home?.p ?? null}
+        dayKm={Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id }).km]))} />
+    );
+  }
   return (
     <>
       <Header back="/" title="New trip" />

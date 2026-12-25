@@ -1,5 +1,5 @@
 import { limitState } from "./limits";
-import { daysBetween, fmtDay, iso, restDays, tripDay } from "./dates";
+import { daysBetween, fmtDay, iso, isUndated, restDays, tripDay } from "./dates";
 import type { DayLimit } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
 import type { Balance } from "@/components/BalanceDays";
@@ -81,6 +81,8 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
   const road = legs.filter((l) => l.mode !== "air");
   const nameOf = (l: Leg) => dayNo(start, l.day).toLowerCase();
 
+  if (trip.suggest_stops) return { title: "Choosing your towns", sub: "The app looks for a town for each night. This can take a minute.", after: "After this: your days and fuel stops", line: "Choosing your towns", todo: false };
+
   if (today > end) {
     return trip.status === "reviewed"
       ? { title: "Trip done and reviewed", sub: "What you noted is used for your next packing list.", button: "Look at the review", href: `${base}/review`, line: "Reviewed", todo: false }
@@ -119,7 +121,7 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
       case "twisty": return step(each ? `${same.length} days with twisty roads` : `Twisty roads on ${nameOf(l)}`, `${daysText} will be slower. Choose whether to ride fewer kilometres.`, `Open ${nameOf(l)}`, "decide on twisty roads");
       case "long": {
         const limits = new Set(same.map((x) => limitOf(x.l).km));
-        const why = limits.size === 1 ? `the ${lim.km} km ${lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : "their limit for the day";
+        const why = limits.size === 1 ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : "their limit for the day";
         return step(`Fix ${days(same.length, "long day")}`, `${daysText} ${each ? "are" : "is"} longer than ${why}.`, `Fix ${nameOf(l)}`, `fix ${days(same.length, "long day")}`);
       }
       case "balance": return step(`Even out ${nameOf(l)}`, "A short day is followed by a long one. Sleeping further on makes both easier.", `Open ${nameOf(l)}`, "even out two days");
@@ -131,8 +133,9 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
   const riding = new Set(road.map((l) => l.day)).size;
   if (pack.packed < pack.total || pack.total === 0) {
     return { title: "Check your packing list", sub: `Your route is planned: ${km(total)} km over ${days(riding, "riding day")}.${pack.packed ? ` ${pack.packed} of ${pack.total} items are packed.` : ""}`,
-      button: "Open packing list", href: `${base}/pack`, after: "After this: ready to go", line: "Next: check your packing list", todo: true };
+      button: "Open packing list", href: `${base}/pack`, after: isUndated(start) ? "After this: set your dates, for weather and clothing" : "After this: ready to go", line: "Next: check your packing list", todo: true };
   }
+  if (isUndated(start)) return { title: "Set your dates", sub: "Your route and packing are ready. Weather and your clothing plan appear once you set dates.", button: "Set your dates", href: `${base}/details?edit=dates`, after: "After this: check your clothing", line: "Next: set your dates", todo: true };
   const until = daysBetween(today, start);
   return { title: "You are ready to go", sub: `Everything is planned and packed. You leave ${until === 1 ? "tomorrow" : `in ${until} days`}.`, button: "Download trip summary", href: `${base}/pdf`, external: true, line: `Ready, leaving ${until === 1 ? "tomorrow" : `in ${until} days`}`, todo: false };
 }

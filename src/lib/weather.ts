@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { fetchJson } from "./http";
-import { addDays, daysBetween, eachDay, iso, today } from "./dates";
+import { addDays, daysBetween, eachDay, isUndated, iso, today } from "./dates";
 import type { Leg, Place, Stay, Trip, WeatherDay } from "./types";
 
 /** MET Norway (YR) gives a usable forecast about 9 days ahead. Beyond that we use past-years averages. */
@@ -133,6 +133,7 @@ function isStale(w: WeatherDay | undefined, day: string, placeName: string): boo
 
 /** Load weather for a trip, refreshing stale days. Never throws: returns what it has plus any error text. */
 export async function getWeather(trip: Trip, legs: Leg[], stays: Stay[], force = false): Promise<{ days: WeatherDay[]; error: string | null }> {
+  if (isUndated(trip.start_date)) return { days: [], error: null };
   const cached = await sql<WeatherDay[]>`select * from travel.weather_days where trip_id = ${trip.id} order by day`;
   const byDay = new Map(cached.map((w) => [iso(w.day), { ...w, day: iso(w.day), fetched_at: new Date(w.fetched_at).toISOString() }]));
   const plan = placeByDay(trip, legs, stays);

@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!t) return Response.json({ error: "This trip no longer exists." }, { status: 404 });
   const road = t.legs.filter((l) => l.mode !== "air");
   if (!road.length) return Response.json({ error: "This trip has no riding days." }, { status: 400 });
-  const limit = (await dayLimits())({ vehicle_id: road[0].vehicle_id }).km;
+  const limit = (await dayLimits())({ vehicle_id: road[0].vehicle_id, trip_id: id }).km;
   const keep = body.keep ?? t.stays.filter((s) => s.keep).map((s) => String(s.id));
   try {
     // Days without a planned route (for example just after a bike change) get their road looked up here, without fuel stops.

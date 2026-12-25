@@ -29,6 +29,10 @@ export type Trip = {
   review_notes: string | null; created_at: string;
   /** Versions (Reset): the first trip of the family, and this version's number. */
   family_id?: number | null; version?: number;
+  /** New-trip options (Dec 25). Older trips have no pace (full limit) and no camping answer. */
+  pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
+  /** Still true while the app is choosing the overnight towns. */
+  suggest_stops?: boolean;
 };
 
 export type Leg = {
@@ -70,6 +74,8 @@ export type FuelPlan = {
 export type TripItem = {
   id: number; trip_id: number; item_id: number | null; rule_id: number | null; name: string; category: string;
   qty: number; location: Location; source: "list" | "clothing" | "added" | "forgot"; packed: boolean; unused: boolean;
+  /** Group trips: shared gear, and whether someone else carries it (then it isn't part of the rider's own packing). */
+  shared?: boolean; other_carries?: boolean;
   times_packed?: number | null; times_unused?: number | null;
 };
 

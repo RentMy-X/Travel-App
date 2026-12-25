@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -59,7 +60,7 @@ export default function DayProblem({ problem, leg, limit, base, balance }: { pro
           : leg.fuel_error ? `Planning failed: ${leg.fuel_error.replace(/^Could not plan fuel stops: /, "")}` : "The app plans it by itself in a moment."}</p>
       </div>
       <button type="button" className="btn w-full" disabled={planning}
-        onClick={async () => { setError(null); const r = await planLeg(leg.id); if (r.error) setError(`${r.error} Try again in a minute.`); router.refresh(); }}>
+        onClick={async () => { setError(null); const r = await planLeg(leg.id); if (r.error) setError(`${r.error} Try again in a minute.`); router.refresh(); nudge(); }}>
         {planning ? <Busy>Planning…</Busy> : "Plan this day"}
       </button>
       {err}

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { nudge } from "@/components/Nudge";
 
 /**
  * Like useTransition, but the busy flag is a plain state that always ends when the work ends.
@@ -24,6 +25,7 @@ export function useWork(): [boolean, (fn: () => unknown) => void] {
         running.current = false;
         setPending(false);
         router.refresh();
+        nudge();
       });
   }, [router]);
   return [pending, start];

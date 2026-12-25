@@ -25,8 +25,8 @@ export default async function Home() {
   const trips = (await sql<(Trip & { packed: number; total: number; bike_id: number | null; support: boolean; versions: number })[]>`
     select t.*,
            (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
-           exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed) as packed,
-           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed) as total,
+           exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support, (select count(*)::int from travel.trip_items i where i.trip_id = t.id and i.packed and not i.removed and not i.other_carries) as packed,
+           (select count(*)::int from travel.trip_items i where i.trip_id = t.id and not i.removed and not i.other_carries) as total,
            (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions
     from travel.trips t
     where not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)

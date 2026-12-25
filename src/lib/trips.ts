@@ -1,7 +1,7 @@
 import { borderCountries } from "./borders";
-import { TWISTY, twistyLevel } from "./limits";
+import { paceKm, TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
-import { daysBetween, iso } from "./dates";
+import { daysBetween, isUndated, iso } from "./dates";
 import { isMunicipality } from "./names";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
@@ -155,22 +155,26 @@ export async function laundryDays(): Promise<number> {
 /** Taken off the daily limit on a border day (Jesse, Dec 22; was half the limit). */
 export const BORDER_KM = 100;
 export type DayLimit = {
-  km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number;
+  km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number; leisurely?: boolean;
   /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
   /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
   ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
   twisty?: { level: "part" | "full"; share: number; suggestKm: number; beforeKm: number; choice: "accept" | "keep" | null };
 };
-type LimitLeg = { vehicle_id: number | null; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
     select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
+  // Leisurely trips: a share of the bike's limit, before anything else is taken off.
+  const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where pace = 'leisurely'`).map((r) => String(r.id)));
   const borders = new Map<unknown, string[] | null>();
   return (leg) => {
     const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
-    const base: DayLimit = b ? { km: b.max_day_km!, bike: { id: b.id, name: b.name } } : { km: general, bike: null };
+    const leisurely = leg.mode !== "car" && slow.has(String(leg.trip_id));
+    const pace = leisurely ? "leisurely" : null;
+    const base: DayLimit = { ...(b ? { km: paceKm(b.max_day_km!, pace), bike: { id: b.id, name: b.name } } : { km: paceKm(general, pace), bike: null }), leisurely };
     // Jesse (Dec 22): a day that crosses a border (Africa) gets 100 km less (once), for time lost at the border post.
     const line = leg.mode === "air" ? null : leg.fuel?.line;
     if (!line?.length) return base;
@@ -239,6 +243,7 @@ export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays:
   const modes = tripModes(trip, legs);
   const bikeOnlyTrip = bikeOnly(trip, legs);
   const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
+  if (trip.camping) acc.push("Camping"); // asked once for the whole trip (Jesse, Dec 25)
   return items.filter(
     (i) =>
       i.active &&
@@ -261,6 +266,8 @@ export type ClothingLine = { rule: ClothingRule; qty: number; why: string };
 export function clothingFor(
   rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[], laundry = 7,
 ): { lines: ClothingLine[]; unknownWeather: boolean } {
+  // Clothing follows the weather, so it waits until the trip has dates (Jesse, Dec 25).
+  if (isUndated(trip.start_date)) return { lines: [], unknownWeather: true };
   const days = daysAway(trip);
   const washNote = (n: number) => (n > laundry ? `, washing every ${laundry} days` : "");
   const modes = tripModes(trip, legs);

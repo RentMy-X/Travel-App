@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { removeTripFamily } from "@/app/actions";
@@ -15,7 +16,7 @@ export default function DeleteTrip({ id, name, dates, versions = 1 }: { id: numb
       onClick={async () => {
         if (!(await askConfirm({ title: name, sub: dates, question: "Delete this trip?", note: versions > 1 ? `All ${versions} versions of it are deleted. This can't be undone.` : "This can't be undone.", danger: true }))) return;
         setBusy(true);
-        try { await removeTripFamily(id); } finally { setBusy(false); router.refresh(); }
+        try { await removeTripFamily(id); } finally { setBusy(false); router.refresh(); nudge(); }
       }}>
       {busy ? <Busy>Deleting…</Busy> : "Delete this trip"}
     </button>

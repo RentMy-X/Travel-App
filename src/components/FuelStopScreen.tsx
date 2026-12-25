@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StationChoice } from "@/lib/fuel";
@@ -35,7 +36,7 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
       const r = await fetch(`/api/legs/${legId}/stations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, stop: index, station }), signal: AbortSignal.timeout(110000) });
       const j = await r.json();
       if (!r.ok) setError(j.error ?? "That didn't work. Try again.");
-      else { router.push(back); router.refresh(); return; }
+      else { router.push(back); router.refresh(); nudge(); return; }
     } catch {
       setError("That took too long. Try again in a minute.");
     }
