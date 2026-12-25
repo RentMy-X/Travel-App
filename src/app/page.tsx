@@ -13,7 +13,6 @@ import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/ty
 import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
 import TipsWaiting from "@/components/TipRows";
-import { loadTips } from "@/lib/tipsDb";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +54,6 @@ export default async function Home() {
   const legs = live.length ? (await sql<Leg[]>`select * from travel.legs where trip_id in ${sql(live)} order by trip_id, seq`).map((l) => ({ ...l, day: iso(l.day) })) : [];
   const stays = live.length ? (await sql<Stay[]>`select * from travel.stays where trip_id in ${sql(live)} order by trip_id, seq`).map((s) => ({ ...s, check_in: iso(s.check_in), check_out: iso(s.check_out) })) : [];
   const limitOf = await dayLimits();
-  const tips = await loadTips();
   const stepOf = (x: (typeof trips)[number]) => {
     const own = <T extends { trip_id: number }>(rows: T[]) => rows.filter((r) => String(r.trip_id) === String(x.id));
     return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, t);
@@ -104,7 +102,7 @@ export default async function Home() {
     <>
       <ScreenHead title="My Trips" />
       <Screen className="space-y-5">
-        <TipsWaiting tips={tips} />
+        <TipsWaiting />
         {now.length > 0 && (
           <section className="space-y-2.5">
             <OpenToday href={`/trips/${now[0].id}/today`} />

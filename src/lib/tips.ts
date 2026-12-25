@@ -33,6 +33,8 @@ export const TIP_KM = 5;
 type Pt = { lat: number; lon: number };
 export type Spot = Pt & { m: number };
 const metres = (a: Pt, b: Pt) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000;
+/** Two taps count as one spot when they are within a minute and 300 m of each other. */
+export const sameSpot = (a: Pt & { spotted_at: string }, b: Pt & { spotted_at: string }) => Math.abs(Date.parse(a.spotted_at) - Date.parse(b.spotted_at)) <= 60_000 && metres(a, b) <= 300;
 /** South African date (UTC+2, no summer time) and time of day of a moment. */
 const sa = (t: string) => new Date(Date.parse(t) + 2 * 3600000).toISOString();
 export const tipDay = (t: Pick<Tip, "spotted_at">) => sa(t.spotted_at).slice(0, 10);
