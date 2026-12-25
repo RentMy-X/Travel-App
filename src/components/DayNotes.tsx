@@ -46,7 +46,12 @@ export default function DayNotes({ leg, limit, base }: { leg: Leg; limit: DayLim
     notes.push({ key: "visit", icon: "map", text: `Visiting ${list}, so the limit drops from ${limit.visits.beforeKm} to ${limit.visits.afterKm} km.`,
       action: leg.via.some((p) => p.visit) ? <Link href={`${base}/change?do=via`} className="lnk">Change</Link> : leg.from_place.visit && change("visit", "No visit in the morning", () => dropMorningVisit(leg.id)) });
   }
-  if (alt?.decided) notes.push({
+  const via = (t?: string[]) => (t?.length ? ` via ${t.join(" and ")}` : "");
+  if (alt?.decided && alt.kind === "shorter") notes.push({
+    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter road${via(alt.short_via)}, ${alt.short_km} km. It may include gravel or dirt road, off-road riding${alt.short_border ? " or a smaller border post" : ""}, so check it on Google Maps before you go.` : `You take the road${via(alt.long_via)}, ${alt.long_km} km.`,
+    action: alt.chosen === "short" ? change("alt", `Take the road${via(alt.long_via)} (${alt.long_km} km)`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter road${via(alt.short_via)} (${alt.short_km} km)`, () => setRouteChoice(leg.id, "short")),
+  });
+  else if (alt?.decided) notes.push({
     key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter route of ${alt.short_km} km. It may include gravel, off-roading or a smaller border post, so check it on Google Maps before you go.` : `You take the usual route of ${alt.long_km} km.`,
     action: alt.chosen === "short" ? change("alt", `Take the usual route (${alt.long_km} km)`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter route (${alt.short_km} km)`, () => setRouteChoice(leg.id, "short")),
   });

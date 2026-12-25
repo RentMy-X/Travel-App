@@ -2,6 +2,7 @@ import { fetchJson, USER_AGENT } from "./http";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
+import { crossesElsewhere } from "./borders";
 import { type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number };
@@ -29,7 +30,7 @@ export type RouteChoice = "short" | "long" | null;
 /** Ferry or road (Jesse, Dec 24): the road route is used unless the rider picks the ferry or there is no other way. */
 export type FerryChoice = "ferry" | "road" | null;
 export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
-type Routed = { line: [number, number][]; km: number; note?: string; alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean };
+type Routed = { line: [number, number][]; km: number; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
   ferry?: FerryInfo; sea?: [number, number][] };
 
 /** Km along the line of each ferry crossing, [from, to]. */
@@ -60,7 +61,7 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
   }
   let crow = 0;
   for (let i = 1; i < points.length; i++) crow += haversineKm([points[i - 1].lat, points[i - 1].lon], [points[i].lat, points[i].lon]);
-  if (g.km < crow * 1.5 + 40) return g;
+  if (g.km < crow * 1.5 + 40) return shorterRoad(points, g, choice);
   try {
     const o = await osrm(points);
     if (o.km < g.km * 0.85) {
@@ -70,6 +71,41 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
     }
   } catch (e) { console.error("OSRM check failed", e); }
   return g;
+}
+
+/**
+ * A clearly shorter road than the quickest one (Jesse, Dec 25: Bloemfontein to De Aar through Koffiefontein and
+ * Philipstown is 27 km shorter than the N1 through Hanover): offered as a choice, named by the towns where the two
+ * roads differ. "Clearly" = at least 15 km and 5% shorter. Riding times are left out: the map's car times can be wrong
+ * (here the planner said 55 min slower, Google 15 min faster). The usual road is used until the rider picks.
+ */
+export async function shorterRoad(points: Place[], g: { line: [number, number][]; km: number }, choice: RouteChoice): Promise<Routed> {
+  let s: Awaited<ReturnType<typeof gRoute>>;
+  try { s = await gRoute(points, false, "short"); } catch (e) { console.error("Geoapify shortest route failed", e); return g; }
+  if (s.ferries.length || s.km > g.km - 15 || s.km > g.km * 0.95) return g;
+  const [shortVia, longVia] = [await viaTowns(s.line, g.line, points), await viaTowns(g.line, s.line, points)];
+  // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post when it crosses a border somewhere the usual road does not.
+  const shortBorder = crossesElsewhere(s.line, g.line);
+  const alt = { short_km: Math.round(s.km), long_km: Math.round(g.km), decided: !!choice, kind: "shorter" as const, short_via: shortVia, long_via: longVia, short_border: shortBorder };
+  return choice === "short" ? { line: s.line, km: s.km, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long" } };
+}
+
+/** Up to two towns on `a` where it runs more than 8 km away from `b` (to tell the two roads apart). */
+async function viaTowns(a: [number, number][], b: [number, number][], ends: Place[]): Promise<string[]> {
+  const pa = sample(a, 2).map((x) => x.pt), pb = sample(b, 2).map((x) => x.pt);
+  const apart = pa.filter((p) => pb.every((q) => Math.abs(p[0] - q[0]) > 0.07 || Math.abs(p[1] - q[1]) > 0.08 || haversineKm(p, q) > 8));
+  if (!apart.length) return [];
+  const picks = [0.15, 0.85, 0.5].map((f) => apart[Math.floor(apart.length * f)]);
+  const names: string[] = [];
+  for (const p of picks) {
+    if (names.length >= 2) break;
+    try {
+      const t = (await gTownsAround(p[0], p[1], 25000)).filter((x) => !ends.some((e) => e.name.split(",")[0] === x.name))
+        .sort((x, y) => Number(y.big) - Number(x.big) || haversineKm(p, [x.lat, x.lon]) - haversineKm(p, [y.lat, y.lon]))[0];
+      if (t && !names.includes(t.name)) names.push(t.name);
+    } catch (e) { console.error("Town lookup for a road failed", e); }
+  }
+  return names;
 }
 
 /**
