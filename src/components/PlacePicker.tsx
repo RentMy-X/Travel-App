@@ -7,6 +7,20 @@ import dynamic from "next/dynamic";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
 
+// Where the phone is, for listing the closest places first. Asked once per visit; null if the rider says no.
+let here: Promise<[number, number] | null> | null = null;
+function whereAmI(): Promise<[number, number] | null> {
+  if (!here) {
+    here = new Promise((ok) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) return ok(null);
+      navigator.geolocation.getCurrentPosition((p) => ok([p.coords.latitude, p.coords.longitude]), () => ok(null),
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 30 * 60_000 });
+    });
+    here.then((p) => { if (!p) setTimeout(() => { here = null; }, 60_000); });
+  }
+  return here;
+}
+
 const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <div className="mt-2 h-72 rounded-xl bg-line" /> });
 
 /** Search OpenStreetMap for a town, small place or place to stay, and pick one. */
@@ -24,7 +38,7 @@ export default function PlacePicker({
   const search = () =>
     start(async () => {
       try {
-        const r = await searchPlaces(q);
+        const r = await searchPlaces(q, await whereAmI());
         setHits(r.places);
         setErr(r.error ? `Search failed (${r.error}). Try again.` : r.places.length ? null : "Nothing found. Try adding the province, e.g. \"Kameel, North West\", or pick it on the map.");
       } catch {

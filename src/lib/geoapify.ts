@@ -88,14 +88,21 @@ const STAY: Record<string, string> = {
   "camping.camp_site": "Camp site", "camping.caravan_site": "Caravan park", "camping": "Camp site", "accommodation": "Place to stay", "leisure.resort": "Resort",
 };
 
-/** Place search: towns down to hamlets and farms, plus places to stay, favouring places near `near`. */
+/**
+ * Place search: towns down to hamlets and farms, plus places to stay. Closest to `near` first (Jesse, Dec 25: "Linden"
+ * from Clarens must give Linden, Randburg, not a Linden in the USA): places within 400 km are asked for separately, so
+ * a suburb nearby isn't crowded out by bigger places far away, then the rest; far-away places stay lower in the list.
+ */
 export async function gSearch(q: string, near: [number, number]): Promise<Place[]> {
-  const j = await fetchJson<{ results: GeoResult[] }>(
-    url("/v1/geocode/search", { text: q, format: "json", limit: 10, lang: "en", bias: `proximity:${near[1]},${near[0]}` }),
+  const ask = async (extra: Record<string, string>) => (await fetchJson<{ results: GeoResult[] }>(
+    url("/v1/geocode/search", { text: q, format: "json", limit: 10, lang: "en", bias: `proximity:${near[1]},${near[0]}`, ...extra }),
     { timeoutMs: 8000 },
-  );
+  )).results ?? [];
+  let nearby: GeoResult[] = [];
+  try { nearby = await ask({ filter: `circle:${near[1]},${near[0]},400000` }); } catch (e) { console.error("Nearby place search failed", e); }
+  const all = [...nearby, ...(await ask({}))];
   const out: Place[] = [];
-  for (const r of j.results ?? []) {
+  for (const r of all) {
     if (["street", "postcode", "building"].includes(r.result_type ?? "")) continue;
     const cat = r.category ?? "";
     const kind = STAY[cat] ?? STAY[cat.split(".")[0]] ?? "";
@@ -103,9 +110,11 @@ export async function gSearch(q: string, near: [number, number]): Promise<Place[
     if (!base) continue;
     const town = townOf(r);
     const label = [base, kind, town && town !== base ? town : "", ...region(base, r.state, r.country)].filter(Boolean).join(", ");
+    if (out.some((o) => o.name === label || (Math.abs(o.lat - r.lat) < 0.01 && Math.abs(o.lon - r.lon) < 0.01))) continue;
     out.push({ name: label, lat: +r.lat.toFixed(5), lon: +r.lon.toFixed(5) });
   }
-  return out;
+  const d = (p: Place) => (p.lat - near[0]) ** 2 + ((p.lon - near[1]) * Math.cos((near[0] * Math.PI) / 180)) ** 2;
+  return out.sort((a, b) => d(a) - d(b)).slice(0, 12);
 }
 
 /** The town a point is in, or the nearest one. */

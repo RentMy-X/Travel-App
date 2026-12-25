@@ -29,13 +29,15 @@ export async function unlock(_: string | null, form: FormData): Promise<string |
 }
 
 // ---------- Places ----------
-export async function searchPlaces(q: string): Promise<{ places: Place[]; error?: string }> {
+export async function searchPlaces(q: string, here?: [number, number] | null): Promise<{ places: Place[]; error?: string }> {
   if (q.trim().length < 2) return { places: [] };
-  // Vercel adds the visitor's approximate location (from the internet connection) to each request.
+  // Closest first: the phone's own location when the rider allows it, else Vercel's approximate location of the
+  // internet connection (can be far off on a mobile network), else the middle of South Africa.
   const h = await headers();
   const lat = Number(h.get("x-vercel-ip-latitude"));
   const lon = Number(h.get("x-vercel-ip-longitude"));
-  const near: [number, number] | undefined = lat && lon ? [lat, lon] : undefined;
+  const ok = (p?: [number, number] | null): p is [number, number] => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+  const near: [number, number] | undefined = ok(here) ? here : lat && lon ? [lat, lon] : undefined;
   try {
     return { places: await geocode(q.trim(), near) };
   } catch (e) {
