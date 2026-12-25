@@ -8,6 +8,7 @@ import { paceKm } from "@/lib/limits";
 import { buildPlan, daysFor, roadKey, type PlanStop, type TripPlan } from "@/lib/newTrip";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
+import MyTripsButton from "./MyTripsButton";
 import Option from "./Option";
 import PlacePicker from "./PlacePicker";
 import { Screen, ScreenHead } from "./Screen";
@@ -17,6 +18,7 @@ const TITLES = ["Where are you riding?", "How far, and when?", "Who and what com
 const SHAPES: [TripPlan["shape"], string][] = [["return", "Return"], ["loop", "Loop"], ["oneway", "One way"]];
 const town = (p: Place | null | undefined) => (p ? p.name.split(",")[0] : "");
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const DRAFT = "plan-trip-draft";
 const emptyStop = (): PlanStop => ({ place: null, nights: 1 });
 
 function Stepper({ label, value, min = 0, zero, onChange }: { label: string; value: number; min?: number; zero?: string; onChange: (n: number) => void }) {
@@ -54,11 +56,12 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   bikes: Vehicle[]; cars: Vehicle[]; dayKm: Record<string, number>; recent: Place[]; home: Place | null;
 }) {
   const [step, setStep] = useState(0);
-  const [p, setP] = useState<Omit<TripPlan, "via">>({
+  const [fresh] = useState<Omit<TripPlan, "via">>({
     shape: "return", start: home, destination: null, suggest: true, there: [emptyStop()], back: [emptyStop()], loop: [emptyStop()],
     bikeId: bikes[0]?.id ?? null, pace: "longer", dated: true, startDate: "", endDate: "", stayNights: 2, month: null,
     group: false, camping: false, support: false, carId: cars[0]?.id ?? null, name: "",
   });
+  const [p, setP] = useState(fresh);
   const [via, setVia] = useState<(Place | null)[]>([]);
   const [sameBack, setSameBack] = useState(true);
   const [pickBike, setPickBike] = useState(false);
@@ -66,6 +69,28 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const set = (x: Partial<typeof p>) => { setHint(null); setP((o) => ({ ...o, ...x })); };
+
+  // What is filled in is kept on this phone, so leaving halfway (My Trips, a closed app) loses nothing. Gone once the trip is made.
+  const [loaded, setLoaded] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const draft = JSON.stringify({ p, via, sameBack, step });
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null");
+      if (d?.p) {
+        const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
+        setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId, carId: has(cars, d.p.carId) ?? fresh.carId });
+        setVia(d.via ?? []); setSameBack(d.sameBack ?? true); setStep(d.step ?? 0); setResumed(true);
+      }
+    } catch { /* nothing usable was kept */ }
+    setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
+  }, []);
+  const untouched = JSON.stringify({ p: fresh, via: [], sameBack: true, step: 0 });
+  const keep = () => { try { if (draft === untouched) localStorage.removeItem(DRAFT); else localStorage.setItem(DRAFT, draft); } catch { /* private mode */ } };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when an answer changes
+  useEffect(() => { if (loaded) keep(); }, [loaded, draft]);
+  const startOver = () => { setP(fresh); setVia([]); setSameBack(true); setResumed(false); go(0); };
 
   const plan: TripPlan = useMemo(() => ({
     ...p, via: via.filter((v): v is Place => !!v),
@@ -176,13 +201,16 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     if (step < 2) return go(step + 1);
     if (saving.current) return;
     saving.current = true;
+    setResumed(false);
+    try { localStorage.removeItem(DRAFT); } catch { /* private mode */ }
     start(async () => {
       try {
         const r = await createPlannedTrip(plan);
-        if (r?.error) setError(r.error);
+        if (r?.error) { setError(r.error); keep(); }
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
         setError("The trip couldn't be saved. If the app was just updated, reload the page and try again.");
+        keep();
       } finally {
         saving.current = false;
       }
@@ -194,6 +222,11 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     <>
       <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of 3`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
       <Screen className="space-y-6 !pb-40">
+        {resumed && (
+          <p className="flex items-center justify-between gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1 text-[15px] leading-snug">
+            <span>Your answers from last time are still here.</span><button type="button" className="lnk shrink-0" onClick={startOver}>Start over</button>
+          </p>
+        )}
         {step === 0 && (
           <>
             <div role="group" aria-label="Kind of trip" className="flex gap-1 rounded-[13px] bg-[#f1f1f0] p-1">
@@ -329,9 +362,12 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
       <div className="fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-xl px-5 py-3">
           {hint && <p role="alert" className="pb-2 font-semibold text-alert">{hint}</p>}
-          <button type="button" className={`btn w-full ${missing ? "opacity-50" : ""}`} aria-disabled={!!missing} disabled={pending} onClick={next}>
-            {pending ? <Busy>Saving your trip…</Busy> : step < 2 ? "Next" : "Plan my route"}
-          </button>
+          <div className="flex gap-3">
+            <div className="-ml-2"><MyTripsButton /></div>
+            <button type="button" className={`btn flex-1 ${missing ? "opacity-50" : ""}`} aria-disabled={!!missing} disabled={pending} onClick={next}>
+              {pending ? <Busy>Saving your trip…</Busy> : step < 2 ? "Next" : "Plan my route"}
+            </button>
+          </div>
           <p className="pt-1.5 text-center text-[15px] text-muted">{["You can change all of this later.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."][step]}</p>
         </div>
       </div>

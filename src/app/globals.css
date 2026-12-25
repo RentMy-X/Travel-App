@@ -17,7 +17,7 @@
 }
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
-:root { --bottom-nav-h: 100px; } /* bar height plus the raised Plan button */
+:root { --trip-bar-h: 68px; } /* the bar at the bottom inside a trip */
 body { -webkit-tap-highlight-color: transparent; }
 
 @layer components {

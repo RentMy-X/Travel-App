@@ -3,6 +3,7 @@
 import { Busy } from "./Spinner";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import MyTripsButton from "./MyTripsButton";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
@@ -323,6 +324,7 @@ export default function Wizard(props: {
       <nav className="fixed inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] z-[1000] border-t border-line bg-paper/95 backdrop-blur">
         {hint && <p className="mx-auto max-w-xl px-4 pt-2 text-sm font-medium text-alert">{hint}</p>}
         <div className="mx-auto flex max-w-xl gap-2 px-4 py-3">
+          <MyTripsButton losesAnswers={idx > 0} />
           {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}
           {step === "confirm" ? (
             <button type="button" className="btn flex-[2]" onClick={submit} disabled={pending}>{pending ? <Busy>Creating… (fetching weather)</Busy> : "Create trip"}</button>
