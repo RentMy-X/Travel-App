@@ -24,8 +24,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
   const changing = choice !== current && !!picked;
 
   return (
-    <section className="card space-y-2">
-      <h2 className="h2">Bike</h2>
+    <section className="space-y-3">
       <select className="input" value={choice} disabled={pending}
         onChange={(e) => { setChoice(e.target.value); setSaved(null); }}>
         <option value="" disabled>Choose…</option>
@@ -34,10 +33,10 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
       {pending ? (
         <p className="muted text-sm"><Busy>Changing to the {picked?.name}…</Busy></p>
       ) : changing ? (
-        <div className="space-y-2 rounded-xl bg-sand p-3">
-          <p className="text-sm">Ride the <b>{picked!.name}</b> for the whole trip? All days will be planned again with its limits.</p>
-          <div className="flex gap-2">
-            <button type="button" className="btn flex-1"
+        <div className="space-y-3">
+          <p>Ride the <b>{picked!.name}</b> for the whole trip? All days will be planned again with its limits.</p>
+          <div className="grid gap-2">
+            <button type="button" className="btn w-full"
               onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); setReplan(SHOW_REPLAN); })}>
               Change bike
             </button>
@@ -46,7 +45,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
         </div>
       ) : (
         <>
-          {saved && <p className="text-sm font-medium text-sea">✓ Saved. This trip now uses the {saved}. Its days are being planned again.</p>}
+          {saved && <p className="font-semibold">Saved. This trip now uses the {saved}. Its days are being planned again.</p>}
           {bike && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="muted">Max per day</dt><dd>{dayKm} km</dd>

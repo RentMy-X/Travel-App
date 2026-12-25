@@ -102,7 +102,8 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   } catch {
     /* shown on the trip page */
   }
-  redirect(`/trips/${tripId}/pack?new=1`);
+  // A new trip opens on its route first (new look, Dec 2026); packing is a later step.
+  redirect(`/trips/${tripId}`);
 }
 
 /** An exact, separate copy of a trip (days, stops, routes and fuel plans, bike, packing list, checklist, weather), named "Copy of …". */
@@ -242,6 +243,80 @@ export async function moveTrip(tripId: number, newStart: string): Promise<{ erro
   return {};
 }
 
+/** The packing items that fit a trip as it is now, to compare with after a change. */
+async function fittingItems(tripId: number): Promise<Set<string>> {
+  const t = await loadTrip(tripId);
+  if (!t) return new Set();
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  return new Set(matchItems(master, t.trip, t.legs, t.stays).map((i) => String(i.id)));
+}
+
+/** After a change to where the rider sleeps, what is planned or the support vehicle: add the packing items that now fit and work out clothing again. */
+async function refreshPacking(tripId: number, before: Set<string>) {
+  const t = await loadTrip(tripId);
+  if (!t || t.trip.status === "reviewed") return;
+  const support = hasSupport(t.trip, t.legs);
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  // Items hidden because they didn't fit on the bike alone come back with a support vehicle.
+  if (support) await sql`update travel.trip_items set removed = false, location = 'vehicle' where trip_id = ${tripId} and source = 'list' and removed`;
+  const have = new Set((await sql<{ item_id: number | null }[]>`select item_id from travel.trip_items where trip_id = ${tripId}`).map((r) => String(r.item_id)));
+  for (const i of matchItems(master, t.trip, t.legs, t.stays)) {
+    // Items that already fitted before and aren't on the list were taken off by the rider: leave them off.
+    if (have.has(String(i.id)) || before.has(String(i.id))) continue;
+    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source)
+      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list')`;
+  }
+  try {
+    const wx = await getWeather(t.trip, t.legs, t.stays);
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    await syncClothing(tripId, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, support);
+  } catch { /* worked out again when the trip opens */ }
+}
+
+/** Where the rider sleeps at each stop, and what is planned (Trip details). Packing items that fit are added; nothing is taken off the list. */
+export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; accommodation: string | null }[], activities: string[]): Promise<{ error?: string }> {
+  const acts = [...new Set(activities.map((a) => a.trim()).filter(Boolean))];
+  const before = await fittingItems(tripId);
+  await sql.begin(async (tx) => {
+    for (const s of sleeps) {
+      const a = s.accommodation?.trim() || null;
+      await tx`update travel.stays set accommodation = ${a} where id = ${s.id} and trip_id = ${tripId}`;
+      if (a) await tx`insert into travel.options (type, value) values ('accommodation', ${a}) on conflict do nothing`;
+    }
+    for (const a of acts) await tx`insert into travel.options (type, value) values ('activity', ${a}) on conflict do nothing`;
+    await tx`update travel.trips set activities = ${acts} where id = ${tripId}`;
+  });
+  await refreshPacking(tripId, before);
+  revalidatePath(`/trips/${tripId}`, "layout");
+  return {};
+}
+
+/** Add, change or drop the support vehicle of a motorcycle trip. It only matters for packing (Jesse, Dec 22), so no day is planned again. */
+export async function setSupportVehicle(tripId: number, vehicleId: number | null): Promise<{ error?: string }> {
+  const [t] = await sql<{ mode: string }[]>`select mode from travel.trips where id = ${tripId}`;
+  if (!t || !["motorcycle", "moto_support"].includes(t.mode)) return { error: "Only a motorcycle trip can have a support vehicle." };
+  const mode = vehicleId ? "moto_support" : "motorcycle";
+  const had = t.mode === "moto_support";
+  const before = await fittingItems(tripId);
+  await sql.begin(async (tx) => {
+    await tx`update travel.trips set mode = ${mode} where id = ${tripId}`;
+    await tx`update travel.legs set mode = ${mode}, support_vehicle_id = ${vehicleId} where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
+    if (vehicleId && !had) {
+      await tx`update travel.trip_items ti set location = case when pi.default_location = 'bike' and pi.bike_ok then 'bike' else 'vehicle' end
+        from travel.trip_items x left join travel.packing_items pi on pi.id = x.item_id where ti.id = x.id and ti.trip_id = ${tripId}`;
+    } else if (!vehicleId && had) {
+      // Everything goes on the bike now: list items marked as too big for it are hidden (they come back with a support vehicle).
+      await tx`update travel.trip_items ti set removed = true, packed = false from travel.packing_items pi
+        where ti.trip_id = ${tripId} and pi.id = ti.item_id and ti.source = 'list' and not pi.bike_ok`;
+      await tx`update travel.trip_items set location = 'bag' where trip_id = ${tripId}`;
+    }
+  });
+  await refreshPacking(tripId, before);
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
 // ---------- Packing ----------
 type Remember = "all" | "like" | "kind" | "none";
 
@@ -357,7 +432,7 @@ export async function fuelContext(legId: number) {
 
 export async function allowStation(id: number) {
   await sql`delete from travel.skipped_stations where id = ${id}`;
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
 }
 
 /** Plan one day's fuel, trying a second time if the map servers fail. A failure is kept on the day so it can say so. */
@@ -867,6 +942,7 @@ export async function saveVehicle(form: FormData) {
   else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor})`;
   revalidatePath("/settings");
   revalidatePath("/trips", "layout");
+  redirect("/settings");
 }
 
 export async function saveRule(form: FormData) {
@@ -910,7 +986,7 @@ export async function saveMaxDayKm(form: FormData) {
   if (n < 1) return;
   await sql`insert into travel.settings (key, value) values ('max_day_km', ${String(n)})
     on conflict (key) do update set value = excluded.value`;
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   revalidatePath("/trips", "layout");
 }
 
@@ -953,7 +1029,7 @@ export async function saveCheckTemplate(form: FormData) {
 
 export async function deleteOption(type: string, value: string) {
   await sql`delete from travel.options where type = ${type} and value = ${value}`;
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
 }
 
 // ---------- Plan the overnight stops again ----------

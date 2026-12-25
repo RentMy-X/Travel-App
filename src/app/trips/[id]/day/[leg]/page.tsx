@@ -1,0 +1,57 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import AutoPlan from "@/components/AutoPlan";
+import DayMap from "@/components/DayMap";
+import DayNotes from "@/components/DayNotes";
+import DayProblem from "@/components/DayProblem";
+import DayStops from "@/components/DayStops";
+import HeadWind from "@/components/HeadWind";
+import { NavigateDay } from "@/components/Navigate";
+import { Screen, ScreenHead } from "@/components/Screen";
+import { fmtDay, today } from "@/lib/dates";
+import { dayPoints, googleParts } from "@/lib/nav";
+import { balanceFor, dayContext, dayNo, dayProblem, short } from "@/lib/tripSteps";
+import { dayLimits, loadTrip } from "@/lib/trips";
+import { windDue } from "@/lib/wind";
+
+/** One riding day: map, the one thing to decide, the stops, and the ways to change it. */
+export default async function Day({ params }: { params: Promise<{ id: string; leg: string }> }) {
+  const { id, leg: legId } = await params;
+  const t = await loadTrip(+id);
+  const c = t && dayContext(t, legId);
+  if (!t || !c) redirect(`/trips/${id}`); // the day was merged or dropped by a change
+  const { leg, start } = c;
+  const limitOf = await dayLimits();
+  const lim = limitOf(leg);
+  const problem = dayProblem(t, leg, limitOf);
+  const base = `/trips/${id}/day/${leg.id}`;
+  const f = leg.fuel;
+  const points = dayPoints(leg);
+  const oneLink = googleParts(points).length === 1;
+  return (
+    <>
+      <ScreenHead back={`/trips/${id}`} title={`${dayNo(start, leg.day)}, ${fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")}`}
+        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.length ? `, through ${leg.via.map((v) => short(v.name)).join(", ")}` : ""}`} />
+      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} /></div>}
+      <Screen className="space-y-4 !pt-4">
+        {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} />}
+        {!f && leg.vehicle_id && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}` }]} />}
+        {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
+        {f && <DayStops leg={leg} stay={c.stay} base={base} />}
+        {f && !oneLink && <NavigateDay points={points} />}
+        <DayNotes leg={leg} limit={lim} base={base} />
+        {f && (
+          <p className="muted">
+            Refuel about every {f.refuel_km} km and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. Route and map: OSRM, © OpenStreetMap contributors.
+          </p>
+        )}
+      </Screen>
+      <div className="fixed inset-x-0 bottom-0 z-[1001] border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto flex max-w-xl items-start justify-between gap-6 px-5 py-1.5">
+          <Link href={`${base}/change`} className="lnk shrink-0">Change this day</Link>
+          {f && oneLink && <NavigateDay points={points} />}
+        </div>
+      </div>
+    </>
+  );
+}

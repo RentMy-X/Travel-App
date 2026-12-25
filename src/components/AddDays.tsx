@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
@@ -10,28 +11,25 @@ import { addDays, fmtDay, fmtRange } from "@/lib/dates";
 
 export type DayStop = { legId: number; label: string; place: string; nights: number };
 
-const KINDS = [
-  ["nights", "Extra nights at a stop"],
-  ["stop", "A new stop on the way"],
-  ["extend", "More at the end"],
-  ["earlier", "Leave earlier"],
-] as const;
+export type AddKind = "nights" | "stop" | "extend" | "earlier";
 
 function Count({ label, value, min, onChange }: { label: string; value: number; min: number; onChange: (n: number) => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-sm">{label}</span>
+      <span className="text-[17px] font-semibold">{label}</span>
       <span className="flex items-center gap-2">
-        <button type="button" className="btn-ghost btn-small w-10" onClick={() => onChange(Math.max(min, value - 1))}>−</button>
-        <b className="w-6 text-center">{value}</b>
-        <button type="button" className="btn-ghost btn-small w-10" onClick={() => onChange(value + 1)}>＋</button>
+        <button type="button" className="btn-ghost !min-h-12 w-12 !px-0 text-xl" onClick={() => onChange(Math.max(min, value - 1))}>−</button>
+        <b className="w-8 text-lg text-center">{value}</b>
+        <button type="button" className="btn-ghost !min-h-12 w-12 !px-0 text-xl" onClick={() => onChange(value + 1)}>＋</button>
       </span>
     </div>
   );
 }
 
-/** "Add days" on the Overview: four ways to make a trip longer. Later days move back where needed. */
-export default function AddDays({ tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, home, firstStop, accommodations }: {
+/** One of the four ways to make a trip longer (picked on the "Add to this trip" screen). Later days move back where needed. */
+export default function AddDays({ kind, firstStopId, tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, home, firstStop, accommodations }: {
+  kind: AddKind;
+  firstStopId?: number | null; // the stop to start with, for extra nights
   tripId: number;
   start: string; end: string; today: string;
   stops: DayStop[]; // every arrival, for extra nights
@@ -41,9 +39,8 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
   firstStop: string;
   accommodations: string[];
 }) {
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<(typeof KINDS)[number][0]>("nights");
-  const [legId, setLegId] = useState<number | null>(null);
+  const router = useRouter();
+  const [legId, setLegId] = useState<number | null>(firstStopId ?? null);
   const [place, setPlace] = useState<Place | null>(null);
   const [n, setN] = useState(1);
   const [after, setAfter] = useState(0);
@@ -53,7 +50,6 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useWork();
 
-  const reset = (k: typeof kind) => { setKind(k); setLegId(null); setPlace(null); setN(1); setAfter(0); setExtra(0); setStayLonger(false); setAcc(null); setError(null); };
   const isHome = !!home && !!place && place.name === home.name;
   const short = (n: string) => n.split(",")[0];
   const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : kind === "extend" ? !!place || (stayLonger && extra >= 1) : true;
@@ -71,13 +67,12 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
       try {
         const r = await addTripDays(tripId, input);
         if (r.error) setError(r.error);
-        else { setOpen(false); reset("nights"); }
+        else router.push(`/trips/${tripId}`);
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }
     });
 
-  if (!open) return <button type="button" className="btn-ghost w-full" onClick={() => setOpen(true)}>＋ Add days to this trip</button>;
 
   const accChips = accommodations.length > 0 && (
     <div className="flex flex-wrap gap-2">
@@ -88,12 +83,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
   );
 
   return (
-    <div className="space-y-3 rounded-xl bg-sand p-3 text-sm">
-      <div className="flex flex-wrap gap-2">
-        {KINDS.map(([k, label]) => (
-          <button key={k} type="button" className={`chip ${kind === k ? "chip-on" : ""}`} onClick={() => reset(k)}>{label}</button>
-        ))}
-      </div>
+    <div className="space-y-4">
 
       {kind === "nights" && (
         <>
@@ -101,7 +91,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
           <div className="flex flex-wrap gap-2">
             {stops.map((s) => (
               <button key={s.legId} type="button" className={`chip ${legId === s.legId ? "chip-on" : ""}`} onClick={() => setLegId(s.legId)}>
-                {s.place} · {s.label}{s.nights ? ` · ${s.nights} night${s.nights > 1 ? "s" : ""}` : ""}
+                {s.place}, {s.label.toLowerCase()}{s.nights ? `, ${s.nights} night${s.nights > 1 ? "s" : ""}` : ""}
               </button>
             ))}
           </div>
@@ -120,7 +110,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
           <PlacePicker label="New stop" value={place} onChange={setPlace} />
           <Count label="Nights there" value={n} min={1} onChange={setN} />
           {accChips}
-          <p className="muted text-xs">You ride to the new stop and carry on after {n} night{n > 1 ? "s" : ""}.</p>
+          <p className="muted">You ride to the new stop and carry on after {n} night{n > 1 ? "s" : ""}.</p>
         </>
       )}
 
@@ -130,7 +120,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
           <p className="label">Ride on from {endPlace} to</p>
           {home && (
             <button type="button" className={`chip ${isHome ? "chip-on" : ""}`} onClick={() => { setPlace(isHome ? null : home); setAfter(0); }}>
-              🏠 Home: {short(home.name)}
+              Home: {short(home.name)}
             </button>
           )}
           <PlacePicker label={home ? "Or another place" : "Place"} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} />
@@ -138,14 +128,14 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
           {place && <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)} on {fmtDay(addDays(tripEnd, 1 + extra))}</p>}
           {stayLonger
             ? <Count label={`Extra nights in ${endPlace}${place ? " first" : ""}`} value={extra} min={place ? 0 : 1} onChange={setExtra} />
-            : <button type="button" className="text-sm text-sea underline" onClick={() => { setStayLonger(true); if (!place) setExtra(1); }}>Stay longer in {endPlace}{place ? " first" : ""}</button>}
-          {!place && stayLonger && <p className="muted text-xs">You stay {extra} more night{extra > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, extra))}.</p>}
+            : <button type="button" className="lnk" onClick={() => { setStayLonger(true); if (!place) setExtra(1); }}>Stay longer in {endPlace}{place ? " first" : ""}</button>}
+          {!place && stayLonger && <p className="muted">You stay {extra} more night{extra > 1 ? "s" : ""} in {endPlace}. The trip ends {fmtDay(addDays(tripEnd, extra))}.</p>}
           {place && (
             <>
               {!isHome && (
                 <>
                   <Count label={`How many nights in ${short(place.name)}?`} value={after} min={0} onChange={setAfter} />
-                  {after === 0 && <p className="muted text-xs">0 = the trip ends when you arrive.</p>}
+                  {after === 0 && <p className="muted">0 = the trip ends when you arrive.</p>}
                   {after > 0 && accChips}
                 </>
               )}
@@ -157,7 +147,7 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
       {kind === "earlier" && (
         <>
           <Count label="Leave this many days earlier" value={n} min={1} onChange={setN} />
-          <p className="muted text-xs">The first ride moves earlier and you get {n} extra night{n > 1 ? "s" : ""} in {firstStop}. Later dates stay the same.</p>
+          <p className="muted">The first ride moves earlier and you get {n} extra night{n > 1 ? "s" : ""} in {firstStop}. Later dates stay the same.</p>
         </>
       )}
 
@@ -169,25 +159,21 @@ export default function AddDays({ tripId, start: tripStart, end: tripEnd, today,
               End later: {fmtRange(tripStart, addDays(tripEnd, n))}
             </button>
             {canEarlier && (
-              <button type="button" className="btn w-full" disabled={!ready} onClick={() => save("earlier")}>
+              <button type="button" className="btn-ghost w-full" disabled={!ready} onClick={() => save("earlier")}>
                 Start earlier: {fmtRange(addDays(tripStart, -n), tripEnd)}
               </button>
             )}
-            <p className="muted text-xs">
+            <p className="muted">
               End later: the days after the stop move back {n} day{n > 1 ? "s" : ""}.
               {canEarlier ? ` Start earlier: the days up to the stop move ${n} day${n > 1 ? "s" : ""} earlier, the end date stays.` : ""}
             </p>
-            <button type="button" className="btn-ghost w-full" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
           </div>
         )
       ) : (
-        <div className="flex gap-2">
-          <button type="button" className="btn flex-1" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : kind === "extend" && isHome ? "Add ride home" : "Add days"}</button>
-          <button type="button" className="btn-ghost" onClick={() => { setOpen(false); reset("nights"); }}>Cancel</button>
-        </div>
+        <button type="button" className="btn w-full" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : kind === "extend" && isHome ? "Add ride home" : "Add days"}</button>
       )}
       {error && <p className="text-alert">{error}</p>}
-      <p className="muted text-xs">New or changed days are planned on the Route planning tab by themselves.</p>
+      <p className="muted">New or changed days are planned by themselves.</p>
     </div>
   );
 }

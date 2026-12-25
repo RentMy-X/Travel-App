@@ -1,0 +1,34 @@
+/** Line icons of the new look, one weight and one size grid. */
+const PATHS = {
+  back: <path d="M15 5l-7 7 7 7" />,
+  next: <path d="M9 5l7 7-7 7" />,
+  route: <><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="5" r="2.5" /><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></>,
+  bag: <><path d="M6 8h12l1 12H5L6 8z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
+  info: <path d="M4 6h16M4 12h16M4 18h10" />,
+  more: <><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></>,
+  fuel: <path d="M4 20V5a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 14 5v15M3 20h12M4 10h10M14 13h2a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V9l-3-3" />,
+  bed: <><path d="M3 6v13M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11.5" r="1.8" /></>,
+  flag: <path d="M6 21V4h11l-2 4 2 4H6" />,
+  nav: <path d="M4 11l16-7-7 16-2-7-7-2z" />,
+  wind: <path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h7" />,
+  map: <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></>,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
+  pdf: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
+  cal: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4" /></>,
+  ferry: <path d="M4 14l8-3 8 3-2 5H6l-2-5zM7 12.8V8h10v4.8M12 8V4M3 21.5c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1" />,
+  border: <path d="M6 21V4M18 21V4M6 7h12v5H6M9 7l-2.5 5M13.5 7L11 12M18 7l-2.5 5" />,
+  bend: <path d="M3 19l6-11 4 7 2.5-4L21 19H3z" />,
+  skip: <><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></>,
+} as const;
+export type IconName = keyof typeof PATHS;
+
+export default function Icon({ name, size = 22, className = "", width = 2 }: { name: IconName; size?: number; className?: string; width?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {PATHS[name]}
+    </svg>
+  );
+}

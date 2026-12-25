@@ -316,7 +316,7 @@ export default function Wizard(props: {
           </div>
           <Summary it={it} accommodation={d.accommodation} />
           {error && <p className="text-sm text-alert">{error}</p>}
-          <p className="muted">Next you&apos;ll see the packing list and can add anything missing.</p>
+          <p className="muted">Next you&apos;ll see your route, day by day. The packing list is ready there too.</p>
         </section>
       )}
 

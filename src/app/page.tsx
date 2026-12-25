@@ -1,15 +1,17 @@
 import Link from "next/link";
-import Header from "@/components/Header";
+import Icon from "@/components/Icon";
+import OpenToday from "@/components/OpenToday";
+import { RowBody, Screen, ScreenHead } from "@/components/Screen";
+import TripMenu from "@/components/TripMenu";
 import CopyTrip from "@/components/CopyTrip";
 import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
-import { allModesOn, vehicles } from "@/lib/trips";
+import { allModesOn, dayLimits, vehicles } from "@/lib/trips";
 import { fmtRange, fmtRangeDays, iso, today } from "@/lib/dates";
-import { MODE_LABEL, type Place, type Trip } from "@/lib/types";
+import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/types";
 import { tripTitles } from "@/lib/title";
-import { distanceParts } from "@/lib/distance";
-import DistanceLine from "@/components/DistanceLine";
+import { nextStep } from "@/lib/tripSteps";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +33,8 @@ export default async function Home() {
       and (${all} or t.mode in ('motorcycle', 'moto_support')
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support')))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
-  const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place; day: string; mode: string; km: number | null }[]>`
-    select trip_id, from_place, to_place, day::text as day, mode, (fuel->>'route_km')::int as km from travel.legs order by trip_id, seq`;
-  const stayRows = await sql<{ trip_id: number; check_in: string; check_out: string }[]>`
-    select trip_id, check_in::text as check_in, check_out::text as check_out from travel.stays`;
-  const distanceLine = (x: (typeof trips)[number]) => distanceParts(
-    legRows.filter((l) => String(l.trip_id) === String(x.id)),
-    stayRows.filter((s) => String(s.trip_id) === String(x.id)), x.start_date, x.end_date);
+  const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place }[]>`
+    select trip_id, from_place, to_place from travel.legs order by trip_id, seq`;
   const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
@@ -52,68 +49,76 @@ export default async function Home() {
   const past = trips.filter((x) => x.end_date < t);
   const toReview = past.filter((x) => x.status !== "reviewed").length;
 
-  const row = (x: (typeof trips)[number], badge?: React.ReactNode) => (
-    <li key={x.id} className="card flex items-center gap-2 active:bg-sand">
-      <Link href={`/trips/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        {x.bike_id ? (
-          <span className="flex w-11 shrink-0 flex-col items-center self-start" title={MODE_LABEL[x.mode]}>
-            <BikeIcon kind={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon} color={bikes.find((b) => String(b.id) === String(x.bike_id))?.icon_color ?? "orange"} className="h-7 w-11" />
-            {x.support && <VanIcon className="mt-1 h-7 w-11" />}
-          </span>
-        ) : (
-          <span className="w-11 shrink-0 self-start text-center text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block break-words font-medium">{titles.get(String(x.id))!.title}</span>
-          {titles.get(String(x.id))!.route && <span className="block text-sm text-ink/80">{titles.get(String(x.id))!.route}</span>}
-          {extra(x) && <span className="block text-sm text-ink/80">{extra(x).replace(/^w/, "W")}</span>}
-          <span className="muted block">{fmtRangeDays(x.start_date, x.end_date)}</span>
-          <DistanceLine parts={distanceLine(x)} />
-        </span>
-        {badge}
-      </Link>
-      <span className="flex flex-col items-end gap-4">
-        {SHOW_COPY && <CopyTrip id={x.id} name={titles.get(String(x.id))!.title} />}
-        <DeleteTrip id={x.id} name={titles.get(String(x.id))!.title} dates={fmtRange(x.start_date, x.end_date)} versions={x.versions} />
-      </span>
-    </li>
-  );
+  // The next step on each card needs the whole plan of the trips still to come (past trips only need the review).
+  const live = [...now, ...upcoming].map((x) => x.id);
+  const legs = live.length ? (await sql<Leg[]>`select * from travel.legs where trip_id in ${sql(live)} order by trip_id, seq`).map((l) => ({ ...l, day: iso(l.day) })) : [];
+  const stays = live.length ? (await sql<Stay[]>`select * from travel.stays where trip_id in ${sql(live)} order by trip_id, seq`).map((s) => ({ ...s, check_in: iso(s.check_in), check_out: iso(s.check_out) })) : [];
+  const limitOf = await dayLimits();
+  const stepOf = (x: (typeof trips)[number]) => {
+    const own = <T extends { trip_id: number }>(rows: T[]) => rows.filter((r) => String(r.trip_id) === String(x.id));
+    return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, x, t);
+  };
+
+  const card = (x: (typeof trips)[number]) => {
+    const { title, route } = titles.get(String(x.id))!;
+    const step = stepOf(x);
+    const bike = bikes.find((b) => String(b.id) === String(x.bike_id));
+    return (
+      <li key={x.id} className="rounded-[18px] border border-line">
+        <div className="relative px-4 pt-4 pb-3">
+          <Link href={`/trips/${x.id}`} className="flex gap-3.5">
+            {x.bike_id ? (
+              <span className="flex w-[52px] shrink-0 flex-col items-center gap-1.5" title={MODE_LABEL[x.mode]}>
+                <BikeIcon kind={bike?.icon} color={bike?.icon_color ?? "orange"} className="h-[33px] w-[52px]" />
+                {x.support && <VanIcon className="h-[30px] w-12" />}
+              </span>
+            ) : (
+              <span className="w-[52px] shrink-0 text-center text-2xl" title={MODE_LABEL[x.mode]}>{MODE_ICON[x.mode]}</span>
+            )}
+            <span className="min-w-0 flex-1">
+              <b className="block pr-9 text-xl leading-tight break-words">{title}</b>
+              {route && <span className="mt-0.5 block leading-snug">{route}</span>}
+              <span className="block text-[15px] leading-snug text-muted">{fmtRangeDays(x.start_date, x.end_date)}</span>
+              {extra(x) && <span className="block text-[15px] leading-snug text-muted">{extra(x).replace(/^w/, "W")}</span>}
+            </span>
+          </Link>
+          <TripMenu name={title}>
+            {SHOW_COPY && <CopyTrip id={x.id} name={title} />}
+            <DeleteTrip id={x.id} name={title} dates={fmtRange(x.start_date, x.end_date)} versions={x.versions} />
+          </TripMenu>
+        </div>
+        <Link href={x.start_date <= t && x.end_date >= t ? `/trips/${x.id}/today` : `/trips/${x.id}`}
+          className={`flex min-h-12 items-center justify-between gap-3 border-t border-line px-4 py-2 font-semibold ${step.todo ? "text-sea-dark" : ""}`}>
+          <span>{step.line}</span><Icon name="next" size={18} />
+        </Link>
+      </li>
+    );
+  };
 
   return (
     <>
-      <Header title="My Trips" />
-      <main className="mx-auto max-w-xl space-y-6 px-4 py-5">
+      <ScreenHead title="My Trips" />
+      <Screen className="space-y-5">
         {now.length > 0 && (
-          <section className="space-y-2">
+          <section className="space-y-2.5">
+            <OpenToday href={`/trips/${now[0].id}/today`} />
             <h2 className="h2">Happening now</h2>
-            <ul className="space-y-2">
-              {now.map((x) => row(x))}
-            </ul>
+            <ul className="space-y-3.5">{now.map(card)}</ul>
           </section>
         )}
-
-        <section className="space-y-2">
-          <h2 className="h2">Coming up</h2>
-          {upcoming.length === 0 ? (
-            <p className="muted">No trips planned yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {upcoming.map((x) => row(x))}
-            </ul>
-          )}
+        <section className="space-y-2.5">
+          {now.length > 0 && <h2 className="h2">Coming up</h2>}
+          {upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : <ul className="space-y-3.5">{upcoming.map(card)}</ul>}
         </section>
-
         {past.length > 0 && (
-          <details className="group space-y-2">
-            <summary className="h2 cursor-pointer list-none">
-              <span className="inline-block transition group-open:rotate-90">▸</span> Past trips ({past.length}{toReview ? `, ${toReview} to review` : ""})
+          <details className="group border-b border-line">
+            <summary className="row cursor-pointer list-none">
+              <RowBody title="Past trips" sub={`${past.length} trip${past.length === 1 ? "" : "s"}${toReview ? `, ${toReview} to review` : ""}`} right={<Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />} />
             </summary>
-            <ul className="mt-2 space-y-2">
-              {past.map((x) => row(x, x.status !== "reviewed" ? <span className="rounded-full bg-sun-light px-2 py-1 text-xs font-medium text-sun">Review</span> : null))}
-            </ul>
+            <ul className="space-y-3.5 pt-1 pb-5">{past.map(card)}</ul>
           </details>
         )}
-      </main>
+      </Screen>
     </>
   );
 }

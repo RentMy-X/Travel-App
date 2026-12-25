@@ -1,7 +1,9 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree";
 
 @theme {
   /* White background; orange main accent; black and yellow secondary accents. ("sea" is the main accent.) */
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
   --color-paper: #ffffff;
   --color-ink: #111111;
   --color-muted: #5c5f62;
@@ -19,18 +21,24 @@ html, body { background: var(--color-paper); color: var(--color-ink); }
 body { -webkit-tap-highlight-color: transparent; }
 
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sea px-4 py-3 font-medium text-white active:bg-sea-dark disabled:opacity-50; }
-  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-3 font-medium text-ink active:bg-sand disabled:opacity-50; }
-  .btn-small { @apply rounded-lg px-3 py-2 text-sm; }
+  /* The one main button of a screen: big, bold, orange. White on this orange needs 19px bold or more to be readable. */
+  .btn { @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-[14px] bg-sea px-4 py-2.5 text-center text-[19px] leading-tight font-bold text-white active:bg-sea-dark disabled:opacity-50; }
+  .btn-ghost { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[14px] border border-line bg-white px-4 py-2.5 text-center font-semibold text-ink active:bg-sand disabled:opacity-50; }
+  .btn-small { @apply min-h-11 rounded-xl px-3.5 py-2 text-base leading-tight; }
   .input { @apply w-full rounded-xl border border-line bg-white px-3 py-3 text-base outline-none focus:border-sea; }
   .input-sm { @apply rounded-lg border border-line bg-white px-2 py-1.5 text-sm outline-none focus:border-sea; }
   .label { @apply mb-1 block text-sm font-medium text-muted; }
   .card { @apply rounded-2xl border border-line bg-white p-4; }
   .h1 { @apply text-2xl font-bold tracking-tight; }
-  .h2 { @apply text-lg font-semibold; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-2 text-sm; }
+  .h2 { @apply text-[19px] leading-tight font-bold; }
+  .chip { @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-left text-[15px]; }
   .chip-on { @apply border-ink bg-ink text-white; }
   .choice { @apply flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left active:bg-sand; }
   .choice-on { @apply border-sea ring-2 ring-sea; }
   .muted { @apply text-sm text-muted; }
+  /* New look (Dec 2026): lists of tappable rows, plain text links and small yellow tags. */
+  .row { @apply flex min-h-[58px] w-full items-center gap-3.5 border-t border-line py-2.5 text-left text-ink active:bg-sand; }
+  .lnk { @apply inline-flex min-h-11 items-center text-left text-base font-semibold text-sea-dark; }
+  .tag { @apply inline-block rounded-full bg-sun-light px-2.5 py-0.5 text-sm font-bold whitespace-nowrap text-[#854d0e]; }
+  .problem { @apply flex flex-col gap-3 rounded-2xl bg-sun-light p-4; }
 }

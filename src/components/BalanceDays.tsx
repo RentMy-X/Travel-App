@@ -27,7 +27,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
       try {
         const r = await balanceTowns(b.legB, target);
         setTowns(r.towns.length ? r.towns : null);
-        if (r.error) setError(r.towns.length ? r.error : `${r.error} Try again in a minute by tapping "Suggest a town near halfway" above.`);
+        if (r.error) setError(r.towns.length ? r.error : `${r.error} Try again in a minute by tapping the button again.`);
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }
@@ -49,13 +49,13 @@ export default function BalanceDays({ b }: { b: Balance }) {
   };
 
   return (
-    <div className="space-y-2 rounded-lg border border-sun bg-sun-light p-3 text-sm">
-      <p>
-        <b>{b.labelA.split(" · ")[0]} is short ({b.aKm} km) and {b.labelB.split(" · ")[0]} is long ({b.bKm} km).</b> Sleeping further on than {b.stop} would
-        make each day about {half} km.
-      </p>
+    <section className="problem">
+      <div>
+        <h2 className="text-[21px] leading-tight font-bold">A short day, then a long one</h2>
+        <p className="mt-1 leading-snug">{b.labelA.split(" · ")[0]} is {b.aKm} km and {b.labelB.split(" · ")[0].toLowerCase()} is {b.bKm} km. Sleep further on than {b.stop} and each day is about {half} km.</p>
+      </div>
       {!towns && (
-        <button type="button" className="btn-ghost btn-small" disabled={step !== "idle"} onClick={find}>
+        <button type="button" className="btn w-full" disabled={step !== "idle"} onClick={find}>
           {step === "finding" ? <Busy>Looking for towns…</Busy> : "Suggest a town near halfway"}
         </button>
       )}
@@ -63,8 +63,8 @@ export default function BalanceDays({ b }: { b: Balance }) {
         <ul className="space-y-2">
           {towns.map((t) => (
             <li key={t.name}>
-              <button type="button" className="w-full rounded-lg border border-line bg-white p-2 text-left active:bg-sand" disabled={step !== "idle"} onClick={() => use(t)}>
-                <span className="font-medium">Sleep in {t.name}</span>{t.fuel ? " ⛽" : <span className="muted"> (no Refueling Point found)</span>}
+              <button type="button" className="w-full rounded-[14px] border border-line bg-white px-3.5 py-2.5 text-left active:bg-sand" disabled={step !== "idle"} onClick={() => use(t)}>
+                <span className="font-semibold">Sleep in {t.name}</span>{t.fuel ? <span className="muted"> (fuel there)</span> : <span className="muted"> (no Refueling Point found)</span>}
                 <span className="muted block">{b.labelA.split(" · ")[0]} about {b.aKm + t.km} km, {b.labelB.split(" · ")[0]} about {b.bKm - t.km} km</span>
               </button>
             </li>
@@ -73,6 +73,6 @@ export default function BalanceDays({ b }: { b: Balance }) {
       )}
       {step === "moving" && <p className="muted flex items-center gap-2"><Spinner />Moving the stop and re-planning fuel for both days. This can take a minute…</p>}
       {error && <p className="text-alert">{error}</p>}
-    </div>
+    </section>
   );
 }
