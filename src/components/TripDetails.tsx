@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { saveSleepAndPlans, setSupportVehicle } from "@/app/actions";
+import { saveSleepAndPlans, setCamping, setGroup, setPace, setSupportVehicle } from "@/app/actions";
 import type { Vehicle } from "@/lib/types";
+import { isUndated } from "@/lib/dates";
 import { RowBody } from "./Screen";
+import Option from "./Option";
 import RenameTrip from "./RenameTrip";
 import MoveTrip from "./MoveTrip";
 import TripBike from "./TripBike";
@@ -96,24 +98,61 @@ function Support({ tripId, current, cars, onDone }: { tripId: number; current: n
   );
 }
 
+/** Two answers to pick from, saved with one button. */
+function Pick2<T extends string | boolean>({ value, options, note, save, onDone }: {
+  value: T | null; options: { v: T; t: string; s: string }[]; note?: string; save: (v: T) => Promise<{ error?: string }>; onDone: () => void;
+}) {
+  const [pick, setPick] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, run] = useWork();
+  return (
+    <div className="space-y-3">
+      {options.map((o) => <Option key={o.t} on={pick === o.v} pick={() => setPick(o.v)} title={o.t} sub={o.s} />)}
+      {note && <p className="muted">{note}</p>}
+      <button type="button" className="btn w-full" disabled={pending || pick === null || pick === value}
+        onClick={() => run(async () => { setError(null); const r = await save(pick!); if (r.error) setError(r.error); else onDone(); })}>
+        {pending ? <Busy>Saving…</Busy> : "Save"}
+      </button>
+      {error && <p className="font-semibold text-alert">{error}</p>}
+    </div>
+  );
+}
+
 /** The trip's own details, one line each; a tap opens the form for that line. */
 export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
   support: { id: number | null; name: string; cars: Vehicle[] } | null;
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
+  month: number | null; pace: { value: "leisurely" | "longer"; leisurely: number; longer: number } | null; group: boolean; camping: boolean | null;
 }) {
   const places = [...new Set(p.stays.map((s) => s.accommodation).filter(Boolean))].join(", ");
   return (
     <section>
       <Fold title="Name" sub={p.name.trim() || "Unnamed trip"} action="Rename">{(close) => <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />}</Fold>
-      <Fold title="Dates" sub={p.dates}>{(close) => <MoveTrip tripId={p.tripId} start={p.start} end={p.end} onDone={close} />}</Fold>
+      <Fold title="Dates" sub={p.dates} action={isUndated(p.start) ? "Set" : "Change"} start={p.edit === "dates"}>{(close) => <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} onDone={close} />}</Fold>
       {p.bikes && (
         <Fold title="Bike" sub={p.bike ? `${p.bike.name}, ${p.dayKm} km a day` : "Not chosen yet"} start={p.edit === "bike"}>
           {() => <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>}
         </Fold>
       )}
+      {p.pace && (
+        <Fold title="Pace" sub={p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
+          {(close) => <Pick2 value={p.pace!.value} save={(v) => setPace(p.tripId, v)} onDone={close} note="Your stops stay where they are. Days that are too long for the new pace get a suggestion."
+            options={[{ v: "leisurely", t: "Leisurely", s: `Up to ${p.pace!.leisurely} km a day` }, { v: "longer", t: "Longer days", s: `Up to ${p.pace!.longer} km a day` }]} />}
+        </Fold>
+      )}
+      {p.pace && (
+        <Fold title="Who is riding" sub={p.group ? "A group" : "Just me"}>
+          {(close) => <Pick2 value={p.group} save={(v) => setGroup(p.tripId, v)} onDone={close}
+            options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />}
+        </Fold>
+      )}
       {p.support && <Fold title="Support vehicle" sub={p.support.name}>{(close) => <Support tripId={p.tripId} current={p.support!.id} cars={p.support!.cars} onDone={close} />}</Fold>}
+      <Fold title="Camping" sub={p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No"} action={p.camping == null ? "Fill in" : "Change"}>
+        {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "Gear that is already on your packing list stays there. Take off what you leave at home." : undefined}
+          options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}
+      </Fold>
       <Fold title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"} action={places || p.activities.length ? "Change" : "Fill in"}>
         {(close) => <SleepAndPlans {...p} onDone={close} />}
       </Fold>

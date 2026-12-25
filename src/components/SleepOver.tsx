@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useWork } from "@/lib/useWork";
 import { addOvernightStop } from "@/app/actions";
-import { addDays, fmtDay } from "@/lib/dates";
+import { addDays, fmtDay, isUndated } from "@/lib/dates";
 import { stopTown } from "@/lib/stopTown";
 import type { FuelStop, Place } from "@/lib/types";
 import { days } from "@/lib/tripSteps";
@@ -62,12 +62,14 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
     );
   }
 
-  const canStart = addDays(tripStart, -1) >= today;
+  const undated = isUndated(tripStart);
+  const canStart = !undated && addDays(tripStart, -1) >= today;
   const end = (d: string) => fmtDay(d, { weekday: "short", day: "numeric", month: "long" }).replace(",", "");
+  const same = undated ? "the trip stays as long" : `still done on ${end(tripEnd)}`;
   const opts: { k: How; t: string; s: string }[] = [
-    { k: "push", t: "The trip ends a day later", s: `On ${end(addDays(tripEnd, 1))}` },
-    ...(spareNights >= 2 ? [{ k: "keep" as How, t: `One night less in ${to}`, s: `${days(spareNights - 1, "night")} there, still done on ${end(tripEnd)}` }] : []),
-    ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, still done on ${end(tripEnd)}` })),
+    { k: "push", t: "The trip ends a day later", s: undated ? "One day longer in all" : `On ${end(addDays(tripEnd, 1))}` },
+    ...(spareNights >= 2 ? [{ k: "keep" as How, t: `One night less in ${to}`, s: `${days(spareNights - 1, "night")} there, ${same}` }] : []),
+    ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, ${same}` })),
     ...(canStart && how === "start" ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
   ];
   const place: Place = { name: town.name, lat: town.lat, lon: town.lon };

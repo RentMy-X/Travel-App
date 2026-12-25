@@ -7,10 +7,9 @@ import Icon from "./Icon";
 /** Bottom navigation: My Trips, a big Plan a Trip button in the centre, Settings. */
 export default function BottomNav() {
   const path = usePathname();
-  // Inside a trip its own bar (TripBar) takes this place.
-  if (path.startsWith("/unlock") || path.startsWith("/preview") || (path.startsWith("/trips/") && !path.startsWith("/trips/new"))) return null;
+  // Inside a trip its own bar (TripBar) takes this place; planning a new one has its own button at the bottom.
+  if (path.startsWith("/unlock") || path.startsWith("/preview") || path.startsWith("/trips/")) return null;
   const tripsOn = path === "/";
-  const planOn = path.startsWith("/trips/new");
   const settingsOn = path.startsWith("/settings");
   const side = (on: boolean) => `flex w-20 flex-col items-center gap-0.5 py-2 text-[13px] font-semibold ${on ? "text-sea-dark" : "text-muted"}`;
 
@@ -24,7 +23,7 @@ export default function BottomNav() {
           My Trips
         </Link>
         <Link href="/trips/new" className="-mt-6 flex flex-col items-center gap-1 pb-2">
-          <span className={`flex size-16 items-center justify-center rounded-full bg-sea text-white shadow-lg ring-4 ring-white ${planOn ? "bg-sea-dark" : ""}`}>
+          <span className={`flex size-16 items-center justify-center rounded-full bg-sea text-white shadow-lg ring-4 ring-white`}>
             <svg viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
           </span>
           <span className="text-sm font-bold text-sea-dark">Plan a Trip</span>

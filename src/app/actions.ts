@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { tripTitles } from "@/lib/title";
@@ -13,6 +14,7 @@ import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
+import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
@@ -80,6 +82,44 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
     return t.id;
   });
 
+  await fillNewTrip(tripId);
+  // A new trip opens on its route first (new look, Dec 2026); packing is a later step.
+  redirect(`/trips/${tripId}`);
+}
+
+/** A new trip from "Plan a trip" (three steps, Jesse Dec 25). The app fills in the overnight towns once the trip is open. */
+export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } | void> {
+  const plan = buildPlan(p);
+  if (!plan) return { error: "Some trip details are missing." };
+  if (!p.bikeId) return { error: "Choose a motorcycle first." };
+  const name = p.name.trim();
+  // The same trip sent twice: open the one just made (see createTrip). The key holds every answer, so a changed plan is a new trip.
+  const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
+  const [dup] = await sql<{ id: number }[]>`
+    select id from travel.trips where plan_key = ${key} and created_at > now() - interval '3 minutes' order by id limit 1`;
+  if (dup) redirect(`/trips/${dup.id}`);
+  const suggest = p.suggest && plan.direction !== "sameday";
+  const car = p.support ? p.carId : null;
+  const tripId = await sql.begin(async (tx) => {
+    const [t] = await tx<{ id: number }[]>`
+      insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities, pace, is_group, camping, month, suggest_stops, plan_key)
+      values (${name}, 'Leisure', ${plan.direction}, ${plan.mode}, ${plan.start}, ${plan.end}, ${[]}::text[], ${p.pace}, ${p.group}, ${p.camping}, ${p.dated ? null : p.month}, ${suggest}, ${key})
+      returning id`;
+    for (const [seq, l] of plan.legs.entries()) {
+      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+        values (${t.id}, ${seq}, ${l.day}, ${plan.mode}, ${p.bikeId}, ${car}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)})`;
+    }
+    for (const [seq, s] of plan.stays.entries()) {
+      await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out) values (${t.id}, ${seq}, ${tx.json(s.place)}, ${s.check_in}, ${s.check_out})`;
+    }
+    return t.id;
+  });
+  await fillNewTrip(tripId);
+  redirect(`/trips/${tripId}`);
+}
+
+/** Packing list, checklist, weather and clothing for a trip that was just made. */
+async function fillNewTrip(tripId: number) {
   // Packing list and checklist from the master lists.
   const loaded = (await loadTrip(tripId))!;
   const { trip, legs, stays } = loaded;
@@ -102,8 +142,6 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   } catch {
     /* shown on the trip page */
   }
-  // A new trip opens on its route first (new look, Dec 2026); packing is a later step.
-  redirect(`/trips/${tripId}`);
 }
 
 /** An exact, separate copy of a trip (days, stops, routes and fuel plans, bike, packing list, checklist, weather), named "Copy of …". */
@@ -228,7 +266,7 @@ export async function moveTrip(tripId: number, newStart: string): Promise<{ erro
   const n = daysBetween(t.start_date, newStart);
   if (n === 0) return {};
   await sql.begin(async (tx) => {
-    await tx`update travel.trips set start_date = start_date + ${n}::int, end_date = end_date + ${n}::int where id = ${tripId}`;
+    await tx`update travel.trips set month = null, start_date = start_date + ${n}::int, end_date = end_date + ${n}::int where id = ${tripId}`;
     await tx`update travel.legs set day = day + ${n}::int where trip_id = ${tripId}`;
     await tx`update travel.stays set check_in = check_in + ${n}::int, check_out = check_out + ${n}::int where trip_id = ${tripId}`;
     await tx`delete from travel.weather_days where trip_id = ${tripId}`;
@@ -317,6 +355,37 @@ export async function setSupportVehicle(tripId: number, vehicleId: number | null
   return {};
 }
 
+/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes: no stop is moved. */
+export async function setPace(tripId: number, pace: "leisurely" | "longer"): Promise<{ error?: string }> {
+  if (pace !== "leisurely" && pace !== "longer") return { error: "Choose a pace." };
+  await sql`update travel.trips set pace = ${pace} where id = ${tripId}`;
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/** Alone or in a group: it only decides whether gear can be shared on the packing list. */
+export async function setGroup(tripId: number, group: boolean): Promise<{ error?: string }> {
+  await sql.begin(async (tx) => {
+    await tx`update travel.trips set is_group = ${group} where id = ${tripId}`;
+    // Alone again: the rider carries everything.
+    if (!group) await tx`update travel.trip_items set shared = false, other_carries = false where trip_id = ${tripId}`;
+  });
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/** Camping yes or no. Yes adds the camping gear; nothing is taken off the list. */
+export async function setCamping(tripId: number, camping: boolean): Promise<{ error?: string }> {
+  const before = await fittingItems(tripId);
+  await sql`update travel.trips set camping = ${camping} where id = ${tripId}`;
+  await refreshPacking(tripId, before);
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
 // ---------- Packing ----------
 type Remember = "all" | "like" | "kind" | "none";
 
@@ -347,11 +416,13 @@ export async function addTripItem(
   revalidatePath(`/trips/${tripId}`, "layout");
 }
 
-export async function setItem(id: number, patch: { packed?: boolean; unused?: boolean; qty?: number; location?: string }) {
+export async function setItem(id: number, patch: { packed?: boolean; unused?: boolean; qty?: number; location?: string; shared?: boolean; other_carries?: boolean }) {
   const [row] = await sql<{ trip_id: number }[]>`
     update travel.trip_items set
       packed = coalesce(${patch.packed ?? null}::boolean, packed),
       unused = coalesce(${patch.unused ?? null}::boolean, unused),
+      shared = coalesce(${patch.shared ?? null}::boolean, shared),
+      other_carries = coalesce(${patch.other_carries ?? null}::boolean, other_carries),
       qty = coalesce(${patch.qty ?? null}::numeric, qty),
       qty_manual = qty_manual or ${patch.qty != null},
       location = coalesce(${patch.location ?? null}::text, location)
@@ -912,7 +983,7 @@ export async function finishReview(tripId: number, notes: string) {
       await tx`update travel.packing_items pi set
           times_packed = times_packed + 1,
           times_unused = times_unused + (case when ti.unused then 1 else 0 end)
-        from travel.trip_items ti where ti.trip_id = ${tripId} and ti.item_id = pi.id and ti.source <> 'forgot' and not ti.removed
+        from travel.trip_items ti where ti.trip_id = ${tripId} and ti.item_id = pi.id and ti.source <> 'forgot' and not ti.removed and not ti.other_carries
           and (ti.packed or not exists (select 1 from travel.trip_items x where x.trip_id = ${tripId} and x.packed))`;
     }
     await tx`update travel.trips set status = 'reviewed', review_notes = ${notes.trim() || null} where id = ${tripId}`;

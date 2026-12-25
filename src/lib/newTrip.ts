@@ -1,0 +1,97 @@
+import { addDays, daysBetween, UNDATED_START } from "./dates";
+import type { Direction, Mode, Place, TripMode } from "./types";
+
+/** What the rider fills in on Plan a trip (three steps). */
+export type PlanStop = { place: Place | null; nights: number };
+export type TripPlan = {
+  shape: "return" | "loop" | "oneway";
+  start: Place | null; destination: Place | null;
+  via: Place[]; // places to ride through on the way there (only when the app suggests the towns)
+  suggest: boolean; // the app finds the overnight towns; otherwise the rider's own stops
+  there: PlanStop[]; back: PlanStop[]; // own stops, before and after the destination
+  loop: PlanStop[]; // the places on a loop
+  bikeId: number | null; pace: "leisurely" | "longer";
+  dated: boolean; startDate: string;
+  endDate: string; // back home, or (one way) staying until; "" = not given
+  stayNights: number; // without dates: nights at the destination of a return trip
+  month: number | null;
+  group: boolean; camping: boolean;
+  support: boolean; carId: number | null;
+  name: string;
+};
+
+export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[] };
+export type PlannedStay = { place: Place; check_in: string; check_out: string; added: boolean };
+export type Planned = { direction: Direction; mode: TripMode & Mode; start: string; end: string; legs: PlannedLeg[]; stays: PlannedStay[] };
+
+const filled = (list: PlanStop[]) => list.filter((s): s is { place: Place; nights: number } => !!s.place);
+
+/** The rider's answers as riding days and nights. Null while a place or date is missing, or the dates run backwards. */
+export function buildPlan(p: TripPlan): Planned | null {
+  if (!p.start) return null;
+  const start = p.dated ? p.startDate : UNDATED_START;
+  if (!start) return null;
+  const mode = p.support ? "moto_support" : "motorcycle";
+  const legs: PlannedLeg[] = [];
+  const stays: PlannedStay[] = [];
+  let day = start, from = p.start, pass: Place[] = [];
+  const ride = (to: Place) => { legs.push({ day, from, to, via: pass }); from = to; pass = []; };
+  // A stop without a night is a place to ride through on that day.
+  const sleep = (s: { place: Place; nights: number }) => {
+    if (s.nights < 1) { pass.push(s.place); return; }
+    ride(s.place);
+    stays.push({ place: s.place, check_in: day, check_out: addDays(day, s.nights), added: false });
+    day = addDays(day, s.nights);
+  };
+
+  if (p.shape === "loop") {
+    const stops = filled(p.loop);
+    if (!stops.length) return null;
+    stops.forEach(sleep);
+    ride(p.start);
+    return { direction: "circular", mode, start, end: day, legs, stays };
+  }
+
+  if (!p.destination) return null;
+  const there = p.suggest ? [] : filled(p.there), back = p.suggest ? [] : filled(p.back);
+  const via = p.suggest ? p.via.filter((v) => v.name) : [];
+  pass = [...via];
+  if (p.shape === "oneway") {
+    there.forEach(sleep);
+    ride(p.destination);
+    if (p.dated && p.endDate && p.endDate < start) return null;
+    if (p.dated && p.endDate > day) {
+      stays.push({ place: p.destination, check_in: day, check_out: p.endDate, added: false });
+      day = p.endDate;
+    }
+    return { direction: "oneway", mode, start, end: day, legs, stays };
+  }
+
+  if (p.dated && (!p.endDate || p.endDate < start)) return null;
+  const others = [...there, ...back].reduce((a, s) => a + s.nights, 0);
+  // With dates, the nights that are left are spent at the destination; at least one, unless it is a day trip.
+  const wanted = p.dated ? daysBetween(start, p.endDate) - others : p.stayNights;
+  const nights = p.dated && others > 0 ? Math.max(1, wanted) : Math.max(0, wanted);
+  if (nights === 0 && others === 0) {
+    const turn = [...pass, ...there.map((s) => s.place)];
+    pass = turn;
+    ride(p.destination);
+    pass = [...via].reverse().concat(back.map((s) => s.place));
+    ride(p.start);
+    return { direction: "sameday", mode, start, end: start, legs, stays };
+  }
+  there.forEach(sleep);
+  sleep({ place: p.destination, nights });
+  if (nights > 0) pass = [...via].reverse();
+  back.forEach(sleep);
+  ride(p.start);
+  return { direction: "return", mode, start, end: day, legs, stays };
+}
+
+/** Riding days a stretch will take, before the towns are known: towns are never spaced perfectly, so not quite the full limit. */
+export const daysFor = (km: number, limit: number) => (km <= limit ? 1 : Math.ceil(km / (limit * 0.93)));
+
+export type RoadLeg = { from: Place; to: Place; via: Place[] };
+const key = (ps: Place[]) => ps.map((p) => `${p.lat},${p.lon}`).join("|");
+/** The same road for two rides, whichever way it is ridden. */
+export const roadKey = (l: RoadLeg) => { const ps = [l.from, ...l.via, l.to]; const a = key(ps), b = key([...ps].reverse()); return a < b ? a : b; };

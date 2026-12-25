@@ -3,7 +3,7 @@ import PackList from "@/components/PackList";
 import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
 import { categories, hasSupport, involvesBike, rarelyUsed, tripItems, tripModes } from "@/lib/trips";
-import { fmtRange, iso } from "@/lib/dates";
+import { fmtRange, isUndated, iso } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
@@ -49,6 +49,8 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
         <PackList
           tripId={+id}
           kind={t.trip.kind}
+          group={!!t.trip.is_group}
+          undated={isUndated(t.trip.start_date)}
           support={hasSupport(t.trip, t.legs)}
           bike={involvesBike(t.trip, t.legs)}
           items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}

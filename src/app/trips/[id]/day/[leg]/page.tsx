@@ -30,7 +30,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const oneLink = googleParts(points).length === 1;
   return (
     <>
-      <ScreenHead back={`/trips/${id}`} title={`${dayNo(start, leg.day)}, ${fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")}`}
+      <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.length ? `, through ${leg.via.map((v) => short(v.name)).join(", ")}` : ""}`} />
       {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} /></div>}
       <Screen className="space-y-4 !pt-4">

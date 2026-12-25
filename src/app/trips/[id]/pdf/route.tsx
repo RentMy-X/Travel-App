@@ -4,7 +4,8 @@ import { borderCountries } from "@/lib/borders";
 import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
-import { daysBetween, eachDay, fmtDay, fmtRange, iso, today, tripDay } from "@/lib/dates";
+import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
+import { paceKm } from "@/lib/limits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
 import { geoapifyKey } from "@/lib/geoapify";
@@ -143,10 +144,10 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
       <Page size="A4" style={st.page}>
         <Text style={st.h1}>{title}</Text>
         {routeLine ? <Text style={{ fontSize: 11, color: MUTED }}>{routeLine}</Text> : null}
-        <Text style={{ fontSize: 11, marginTop: 2 }}>{fmtRange(start, end)} · {days.length} days</Text>
+        <Text style={{ fontSize: 11, marginTop: 2 }}>{isUndated(start) ? fmtRangeDays(start, end) : `${fmtRange(start, end)} · ${days.length} days`}</Text>
         <View style={{ marginTop: 8, gap: 2 }}>
           {bike && (
-            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ?? "—"} km per day · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
+            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ? paceKm(bike.max_day_km, trip.pace) : "—"} km per day{trip.pace === "leisurely" ? " (leisurely pace)" : ""} · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
           )}
           <Text><Text style={st.bold}>Total riding: </Text>{Math.round(total)} km over {road.length} riding days{unplanned ? ` (${unplanned} day${unplanned > 1 ? "s" : ""} not planned yet)` : ""}</Text>
           <Text><Text style={st.bold}>Overnight stops: </Text>{stays.map((s) => `${short(s.place.name)} (${daysBetween(s.check_in, s.check_out)})`).join(", ") || "none"}</Text>
@@ -166,7 +167,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
               <View key={d} style={st.day} wrap={false}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={st.bold}>{tripDay(start, d)}: {here ? `Rest day in ${short(here.place.name)}` : "Rest day"}</Text>
-                  <Text style={st.muted}>{weatherText(w)}</Text>
+                  {isUndated(d) ? null : <Text style={st.muted}>{weatherText(w)}</Text>}
                 </View>
               </View>
             );
@@ -201,7 +202,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
                   {l.mode !== "air" && l.twisty_choice === "accept" && Number(l.twisty_for) === l.fuel?.route_km && <Text>Twisty, mountainous day: you lowered the day limit for it.</Text>}
                   {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. Day limit 100 km lower for time at the border.</Text>}
-                  <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>
+                  {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>}
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>
               </View>
@@ -209,7 +210,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
           });
         })}
 
-        <View wrap={false}>
+        {clothing.lines.length > 0 && <View wrap={false}>
           <Text style={st.h2}>Clothing rules used for this trip</Text>
           <View style={[st.row, st.bold]}>
             <Text style={{ width: 150 }}>Item</Text><Text style={{ width: 50 }}>Qty</Text><Text style={{ flex: 1 }}>Why</Text>
@@ -219,7 +220,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
               <Text style={{ width: 150 }}>{c.rule.name}</Text><Text style={{ width: 50 }}>{c.qty}</Text><Text style={{ flex: 1 }}>{c.why}</Text>
             </View>
           ))}
-        </View>
+        </View>}
 
         <Text fixed style={{ position: "absolute", bottom: 16, left: 32, right: 32, fontSize: 7, color: MUTED }}
           render={({ pageNumber, totalPages }) => `${title} · made ${fmtDay(new Date().toISOString().slice(0, 10), { day: "numeric", month: "short", year: "numeric" })} · page ${pageNumber} of ${totalPages}`} />

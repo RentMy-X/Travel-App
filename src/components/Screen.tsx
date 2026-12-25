@@ -2,13 +2,14 @@ import Link from "next/link";
 import Icon, { type IconName } from "./Icon";
 
 /** A screen's heading: back arrow (or none on the main screens), title and one line under it. */
-export function ScreenHead({ title, sub, back, right }: { title: string; sub?: React.ReactNode; back?: string; right?: React.ReactNode }) {
+export function ScreenHead({ title, sub, back, onBack, right }: { title: string; sub?: React.ReactNode; back?: string; onBack?: () => void; right?: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-[1000] bg-paper/95 backdrop-blur">
-      <div className={`mx-auto flex max-w-xl items-center gap-1 ${back ? "px-2 py-2.5" : "px-5 pt-4 pb-2.5"}`}>
+      <div className={`mx-auto flex max-w-xl items-center gap-1 ${back || onBack ? "px-2 py-2.5" : "px-5 pt-4 pb-2.5"}`}>
+        {onBack && <button type="button" aria-label="Back" onClick={onBack} className="flex size-11 shrink-0 items-center justify-center rounded-xl active:bg-sand"><Icon name="back" size={24} /></button>}
         {back && <Link href={back} aria-label="Back" className="flex size-11 shrink-0 items-center justify-center rounded-xl active:bg-sand"><Icon name="back" size={24} /></Link>}
         <div className="min-w-0 flex-1">
-          <h1 className={`${back ? "text-[22px]" : "text-[30px]"} leading-tight font-bold tracking-tight break-words`}>{title}</h1>
+          <h1 className={`${back || onBack ? "text-[22px]" : "text-[30px]"} leading-tight font-bold tracking-tight break-words`}>{title}</h1>
           {sub && <div className="text-[15px] leading-snug text-muted">{sub}</div>}
         </div>
         {right}

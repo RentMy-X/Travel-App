@@ -51,6 +51,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Ride through a place" sub={leg.via.length ? `Now through ${leg.via.map((v) => short(v.name)).join(", ")}` : "Match the route in your GPS"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
+          {lim.leisurely && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on this trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
           <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />
           <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
         </section>

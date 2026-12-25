@@ -9,7 +9,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
   const t = await loadTrip(+id);
   if (!t) notFound();
   const items = await tripItems(+id);
-  const taken = items.filter((i) => i.source !== "forgot");
+  const taken = items.filter((i) => i.source !== "forgot" && !i.other_carries);
   // Only items that were ticked as packed, unless nothing was ticked at all.
   const shown = taken.some((i) => i.packed) ? taken.filter((i) => i.packed) : taken;
   return (

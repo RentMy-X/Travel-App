@@ -1,5 +1,6 @@
 "use client";
 
+import { nudge } from "./Nudge";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { planLeg } from "@/lib/planClient";
@@ -39,7 +40,7 @@ export default function AutoPlan({ days }: { days: { id: number; label: string; 
         setNow(d.label);
         await planLeg(d.id, true);
         did = true;
-        router.refresh();
+        router.refresh(); nudge();
       }
       setNow(null);
       running.current = false;

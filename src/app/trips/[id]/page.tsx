@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import AutoPlan from "@/components/AutoPlan";
 import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
-import { Screen, ScreenHead } from "@/components/Screen";
+import { RowLink, Screen, ScreenHead } from "@/components/Screen";
+import SuggestStops from "@/components/SuggestStops";
 import { sql } from "@/lib/db";
-import { daysBetween, fmtDay, fmtRange, iso, today } from "@/lib/dates";
+import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { dayFacts, dayNo, dayProblem, days, nextStep, problemTag, restRuns, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
@@ -21,7 +22,7 @@ export default async function Route({ params }: { params: Promise<{ id: string }
   const start = iso(trip.start_date), end = iso(trip.end_date), now = today();
   const limitOf = await dayLimits();
   const [pack] = await sql<{ packed: number; total: number }[]>`
-    select count(*) filter (where packed)::int as packed, count(*)::int as total from travel.trip_items where trip_id = ${trip.id} and not removed`;
+    select count(*) filter (where packed)::int as packed, count(*)::int as total from travel.trip_items where trip_id = ${trip.id} and not removed and not other_carries`;
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, pack, now);
@@ -36,7 +37,7 @@ export default async function Route({ params }: { params: Promise<{ id: string }
 
   return (
     <>
-      <ScreenHead back="/" title={tripTitles(trip.name, trip.direction, legs).title} sub={fmtRange(start, end)} />
+      <ScreenHead back="/" title={tripTitles(trip.name, trip.direction, legs).title} sub={isUndated(start) ? fmtRangeDays(start, end) : fmtRange(start, end)} />
       <Screen>
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
@@ -50,7 +51,7 @@ export default async function Route({ params }: { params: Promise<{ id: string }
           {step.button && (step.external
             ? <a href={step.href} className="btn w-full">{step.button}</a>
             : <Link href={step.href!} className="btn w-full">{step.button}</Link>)}
-          <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />
+          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : <AutoPlan days={legs.filter((l) => l.mode !== "air" && !l.fuel && l.vehicle_id).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}` }))} />}
           {step.after && <p className="text-[15px] leading-snug text-muted">{step.after}</p>}
         </section>
 
@@ -64,7 +65,7 @@ export default async function Route({ params }: { params: Promise<{ id: string }
             const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const body = (
               <>
-                <span className="w-[62px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
+                <span className="w-[76px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] leading-snug font-semibold">{isHome ? `Home, ${home}` : short(l.to_place.name)}</span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug text-muted">
@@ -81,9 +82,9 @@ export default async function Route({ params }: { params: Promise<{ id: string }
                 {l.mode === "air" ? <div className="row">{body}</div> : <Link href={`/trips/${id}/day/${l.id}`} className="row !gap-3">{body}<Icon name="next" size={18} className="text-[#8a8d90]" /></Link>}
                 {rest && (
                   <Link href={`/trips/${id}/rest/${rest.next.id}`} className="row !gap-3">
-                    <span className="w-[62px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted">
+                    <span className="w-[76px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted">
                       <b className="block text-base text-ink">{dayNo(start, rest.days[0])}{rest.days.length > 1 && `–${daysBetween(start, rest.days[rest.days.length - 1]) + 1}`}</b>
-                      {rest.days.length < 3 ? rest.days.map((d) => fmtDay(d, { weekday: "short" })).join(", ") : `${fmtDay(rest.days[0], { weekday: "short" })} – ${fmtDay(rest.days[rest.days.length - 1], { weekday: "short" })}`}
+                      {isUndated(start) ? "" : rest.days.length < 3 ? rest.days.map((d) => fmtDay(d, { weekday: "short" })).join(", ") : `${fmtDay(rest.days[0], { weekday: "short" })} – ${fmtDay(rest.days[rest.days.length - 1], { weekday: "short" })}`}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[17px] leading-snug font-semibold text-muted">Rest in {short(l.to_place.name)}</span>
@@ -96,6 +97,7 @@ export default async function Route({ params }: { params: Promise<{ id: string }
               </div>
             );
           })}
+          {isUndated(start) && !trip.suggest_stops && <RowLink href={`/trips/${id}/details?edit=dates`} icon="cal" title="Set your dates" sub="For the weather and your clothing plan" />}
           <div className="border-t border-line"><Link href={`/trips/${id}/add`} className="lnk">Add days or a stop</Link></div>
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
         </section>

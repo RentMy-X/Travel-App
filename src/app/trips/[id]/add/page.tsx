@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import AddDays, { type AddKind } from "@/components/AddDays";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
-import { daysBetween, fmtRange, iso, today } from "@/lib/dates";
+import { daysBetween, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { dayNo, short } from "@/lib/tripSteps";
 import { loadTrip, options } from "@/lib/trips";
 
@@ -41,7 +41,7 @@ export default async function Add({ params, searchParams }: { params: Promise<{ 
         <RowLink href={`${base}?do=nights`} icon="bed" title={TITLES.nights} sub="Extra nights at one of your stops" />
         <RowLink href={`${base}?do=stop`} icon="flag" title={TITLES.stop} sub="A new place to sleep between two stops" />
         <RowLink href={`${base}?do=extend`} icon="route" title={TITLES.extend} sub={`Your trip now ends ${last === home ? `at home, in ${home}` : `in ${last}`}`} />
-        <RowLink href={`${base}?do=earlier`} icon="cal" title={TITLES.earlier} sub="Extra time at your first stop" />
+        {!isUndated(start) && <RowLink href={`${base}?do=earlier`} icon="cal" title={TITLES.earlier} sub="Extra time at your first stop" />}
       </Screen>
     </>
   );

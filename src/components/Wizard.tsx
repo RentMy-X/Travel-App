@@ -320,8 +320,7 @@ export default function Wizard(props: {
         </section>
       )}
 
-      {/* Sits just above the app's bottom bar. */}
-      <nav className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-[1000] border-t border-line bg-paper/95 backdrop-blur">
+      <nav className="fixed inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] z-[1000] border-t border-line bg-paper/95 backdrop-blur">
         {hint && <p className="mx-auto max-w-xl px-4 pt-2 text-sm font-medium text-alert">{hint}</p>}
         <div className="mx-auto flex max-w-xl gap-2 px-4 py-3">
           {idx > 0 && <button type="button" className="btn-ghost flex-1" onClick={back}>Back</button>}

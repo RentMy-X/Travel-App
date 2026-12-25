@@ -5,12 +5,13 @@ import ActionButton from "@/components/ActionButton";
 import Icon from "@/components/Icon";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import TripDetails from "@/components/TripDetails";
-import { daysBetween, fmtDay, fmtRange, fmtRangeDays, iso, today, tripDay } from "@/lib/dates";
+import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { distanceParts } from "@/lib/distance";
 import { haversineKm } from "@/lib/geo";
 import { days, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
+import { paceKm } from "@/lib/limits";
 import { dayLimits, options, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { DIRECTION_LABEL } from "@/lib/types";
@@ -57,7 +58,9 @@ export default async function Details({ params, searchParams }: { params: Promis
     [parts[1].replace("average ", "").replace(" per riding day", ""), "average riding day"],
     [parts[2].replace("longest day ", ""), "longest day"],
   ] : null;
-  const until = daysBetween(today(), start);
+  const undated = isUndated(start);
+  const until = undated ? 0 : daysBetween(today(), start);
+  const fullKm = limitOf({ vehicle_id: bike?.id ?? null }).km;
   const seasonal = weather.some((w) => w.source === "seasonal");
   const lows = weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
   const range = lows.length && highs.length ? `${Math.min(...lows)}–${Math.max(...highs)}°` : "";
@@ -73,20 +76,23 @@ export default async function Details({ params, searchParams }: { params: Promis
         ) : <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
         <p className="!mt-3 text-[15px] text-muted">{DIRECTION_LABEL[trip.direction]}{until > 0 ? `. Leaving in ${days(until)}` : ""}.</p>
 
-        <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={fmtRangeDays(start, end)} edit={edit}
-          bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null }).km}
+        <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
+          bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}
           support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? { id: supportId, name: cars.find((v) => String(v.id) === String(supportId))?.name ?? (trip.mode === "moto_support" ? "Comes along, not chosen yet" : "None"), cars: cars.filter((v) => v.active || String(v.id) === String(supportId)) } : null}
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
-          activities={trip.activities} accommodations={accommodations} allActivities={allActivities} />
+          activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
+          month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
+          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm } : null} />
 
         <section className="border-b border-line">
           <details className="group">
             <summary className="row cursor-pointer list-none">
-              <RowBody title="Weather" right={chevron} sub={`${range ? `${range}, ` : ""}${seasonal ? `typical for these dates. The forecast comes ${FORECAST_DAYS} days ahead` : weather.length ? "from the forecast" : "not known yet"}`} />
+              <RowBody title="Weather" right={chevron} sub={undated ? "Appears once you set dates" : `${range ? `${range}, ` : ""}${seasonal ? `typical for these dates. The forecast comes ${FORECAST_DAYS} days ahead` : weather.length ? "from the forecast" : "not known yet"}`} />
             </summary>
             <div className="space-y-3 pb-5">
               {weatherError && <p className="text-alert">{weatherError}</p>}
-              {weather.length === 0 && !weatherError && <p className="muted">No weather yet. Past days are not looked up.</p>}
+              {undated && <p className="muted">Give the trip its dates first, under Dates above.</p>}
+              {!undated && weather.length === 0 && !weatherError && <p className="muted">No weather yet. Past days are not looked up.</p>}
               <ul>
                 {weather.map((w) => (
                   <li key={`${w.day}-${w.place}`} className="flex items-center gap-3 py-2 text-[15px] leading-snug">
@@ -97,12 +103,12 @@ export default async function Details({ params, searchParams }: { params: Promis
                   </li>
                 ))}
               </ul>
-              <ActionButton action={refreshWeather.bind(null, trip.id)} pendingText="Refreshing…">Refresh the weather</ActionButton>
-              <p className="muted">{seasonal ? `Days more than ${FORECAST_DAYS} days away show typical weather, the average of the last 5 years. They change to the YR forecast by themselves when you open the trip closer to the date.` : "Forecast from YR (MET Norway)."} Weather data: MET Norway (CC BY 4.0), Open-Meteo.</p>
+              {!undated && <ActionButton action={refreshWeather.bind(null, trip.id)} pendingText="Refreshing…">Refresh the weather</ActionButton>}
+              {!undated && <p className="muted">{seasonal ? `Days more than ${FORECAST_DAYS} days away show typical weather, the average of the last 5 years. They change to the YR forecast by themselves when you open the trip closer to the date.` : "Forecast from YR (MET Norway)."} Weather data: MET Norway (CC BY 4.0), Open-Meteo.</p>}
             </div>
           </details>
           <details className="group">
-            <summary className="row cursor-pointer list-none"><RowBody title="How clothing is worked out" sub={clothing.unknownWeather ? "Weather not known yet, so only the basic rules apply" : "From the weather and your own rules"} right={chevron} /></summary>
+            <summary className="row cursor-pointer list-none"><RowBody title="How clothing is worked out" sub={undated ? "Appears once you set dates, because it follows the weather" : clothing.unknownWeather ? "Weather not known yet, so only the basic rules apply" : "From the weather and your own rules"} right={chevron} /></summary>
             <div className="space-y-2 pb-5">
               <ul className="space-y-1.5 text-[15px] leading-snug">
                 {clothing.lines.map((l) => <li key={l.rule.id} className="flex justify-between gap-3"><span><b>{l.qty}</b> {l.rule.name}</span><span className="text-right text-muted">{l.why}</span></li>)}
@@ -128,7 +134,7 @@ export default async function Details({ params, searchParams }: { params: Promis
         <div className="flex flex-col items-start gap-1">
           {resetPlan && (
             <ActionButton action={resetTrip.bind(null, trip.id)} confirmTitle="Start this trip over?" className="lnk" pendingText="Starting over…"
-              confirmSub={`A new version: ${resetPlan.route}, ${days(resetPlan.days)} from ${fmtDay(start)}. Build it up from there by adding days or stops.`}
+              confirmSub={`A new version: ${resetPlan.route}, ${days(resetPlan.days)}${undated ? "" : ` from ${fmtDay(start)}`}. Build it up from there by adding days or stops.`}
               confirmText="Reset the planning?" confirmNote="This version is kept: you can go back to it under Trip details.">
               Reset: start the planning over
             </ActionButton>
