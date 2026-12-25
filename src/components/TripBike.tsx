@@ -45,7 +45,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: numbe
         </div>
       ) : (
         <>
-          {saved && <p className="font-semibold">Saved. This trip now uses the {saved}. Its days are being planned again.</p>}
+          {saved && <p className="font-semibold">Saved. This trip now uses the {saved}. Its days are planned again with the new limits.</p>}
           {bike && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="muted">Max per day</dt><dd>{dayKm} km</dd>

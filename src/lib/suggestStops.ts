@@ -53,16 +53,19 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
 export async function withTowns(
   legs: PlannedLeg[], stays: PlannedStay[], trip: { direction: string; start: string; end: string; undated: boolean },
   limit: number, route: (points: Place[]) => Promise<{ line: Pt[]; route_km: number }>, lookup: Lookup, borderOff = 0,
-): Promise<{ legs: PlannedLeg[]; stays: PlannedStay[]; end: string }> {
+): Promise<{ legs: PlannedLeg[]; stays: PlannedStay[]; end: string; gaps: number }> {
   // The towns for each ride. The same road back uses the same towns the other way round.
   const found = new Map<string, { from: string; towns: Place[]; cut: Place[][] }>();
+  let gaps = 0; // roads with fewer towns than the limit asks for
   const split: { towns: Place[]; via: Place[][] }[] = [];
   for (const l of legs) {
+    if (l.fixed) { split.push({ towns: [], via: [l.via] }); continue; }
     const k = roadKey(l);
     let f = found.get(k);
     if (!f) {
       const r = await route([l.from, ...l.via, l.to]);
       const towns = await townsAlong(r.line, r.route_km, limit, lookup, [l.from.name, l.to.name, ...l.via.map((v) => v.name)], borderOff);
+      if (towns.length < Math.ceil(r.route_km / limit) - 1) gaps++;
       const cum = [0];
       for (let i = 1; i < r.line.length; i++) cum.push(cum[i - 1] + haversineKm(r.line[i - 1], r.line[i]));
       const at = (p: Place) => cum[r.line.reduce((b, pt, i) => (haversineKm(pt, [p.lat, p.lon]) < haversineKm(r.line[b], [p.lat, p.lon]) ? i : b), 0)];
@@ -98,5 +101,5 @@ export async function withTowns(
     outStays.push({ ...stay, check_in: day, check_out: addDays(day, nights) });
     day = addDays(day, nights);
   });
-  return { legs: outLegs, stays: outStays, end: day };
+  return { legs: outLegs, stays: outStays, end: day, gaps };
 }

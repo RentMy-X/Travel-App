@@ -20,7 +20,8 @@ export type TripPlan = {
   name: string;
 };
 
-export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[] };
+/** A `fixed` ride is not split into days. */
+export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[]; fixed?: boolean };
 export type PlannedStay = { place: Place; check_in: string; check_out: string; added: boolean };
 export type Planned = { direction: Direction; mode: TripMode & Mode; start: string; end: string; legs: PlannedLeg[]; stays: PlannedStay[] };
 

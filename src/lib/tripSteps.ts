@@ -1,4 +1,5 @@
 import { limitState } from "./limits";
+import { askNewTowns } from "./newTowns";
 import { daysBetween, fmtDay, iso, isUndated, restDays, tripDay } from "./dates";
 import type { DayLimit } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
@@ -72,7 +73,24 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean): string {
   return parts.join(", ");
 }
 
-export type Step = { title: string; sub: string; button?: string; href?: string; external?: boolean; after?: string; line: string; todo: boolean };
+export type Step = { title: string; sub: string; button?: string; href?: string; external?: boolean; after?: string; line: string; todo: boolean; newTowns?: boolean };
+
+/** "Suggest new towns?" after a bike or pace change, or null when there is nothing to ask. */
+export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null {
+  const l = t.legs.find((x) => x.mode !== "air");
+  if (!l) return null;
+  const { km: limit, bike, leisurely } = limitOf({ ...l, fuel: null });
+  if (!askNewTowns(t, limit, today)) return null;
+  const who = `${bike ? ` for the ${bike.name}` : ""}${leisurely ? " at a leisurely pace" : ""}`;
+  const more = limit > t.trip.towns_km!;
+  const then = isUndated(iso(t.trip.start_date)) ? `the trip may get ${more ? "shorter" : "longer"}` : `you may be home ${more ? "earlier" : "later"}`;
+  return {
+    title: `Suggest new towns${who}?`,
+    sub: `You can ride up to ${limit} km a day now. Your towns were chosen for ${t.trip.towns_km} km a day. With new towns, ${then}.`,
+    after: "Your destination, rest days and towns you chose yourself stay.",
+    line: "Next: new towns, or keep yours?", todo: true, newTowns: true,
+  };
+}
 
 /** The one thing to do next on a trip. `line` is the short version on the trip's card. */
 export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: number }, today: string): Step {
@@ -96,6 +114,8 @@ export function nextStep(t: T, limitOf: LimitOf, pack: { packed: number; total: 
       : { title: "Today is a rest day", sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest day", todo: false };
   }
 
+  const ask = newTownsStep(t, limitOf, today);
+  if (ask) return ask;
   if (!legs.length) return { title: "Add your first day", sub: "This trip has no days yet.", line: "No days yet", todo: true };
   const all = road.map((l) => ({ l, p: dayProblem(t, l, limitOf) })).filter((x): x is { l: Leg; p: Problem } => !!x.p);
   // Days still being worked out are not the rider's job, unless planning them failed.

@@ -33,6 +33,8 @@ export type Trip = {
   pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
   /** Still true while the app is choosing the overnight towns. */
   suggest_stops?: boolean;
+  /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */
+  towns_km?: number | null;
 };
 
 export type Leg = {

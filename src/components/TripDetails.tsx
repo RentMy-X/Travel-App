@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { saveSleepAndPlans, setCamping, setGroup, setPace, setSupportVehicle } from "@/app/actions";
 import type { Vehicle } from "@/lib/types";
@@ -10,6 +10,7 @@ import { RowBody } from "./Screen";
 import Option from "./Option";
 import RenameTrip from "./RenameTrip";
 import MoveTrip from "./MoveTrip";
+import NewTowns from "./NewTowns";
 import TripBike from "./TripBike";
 import { Busy } from "./Spinner";
 
@@ -125,7 +126,9 @@ export default function TripDetails(p: {
   support: { id: number | null; name: string; cars: Vehicle[] } | null;
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
   month: number | null; pace: { value: "leisurely" | "longer"; leisurely: number; longer: number } | null; group: boolean; camping: boolean | null;
+  newTowns: { title: string; sub: string; after?: string } | null;
 }) {
+  const asked = useRef(!!p.newTowns).current; // already open when the page was opened
   const places = [...new Set(p.stays.map((s) => s.accommodation).filter(Boolean))].join(", ");
   return (
     <section>
@@ -138,9 +141,19 @@ export default function TripDetails(p: {
       )}
       {p.pace && (
         <Fold title="Pace" sub={p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
-          {(close) => <Pick2 value={p.pace!.value} save={(v) => setPace(p.tripId, v)} onDone={close} note="Your stops stay where they are. Days that are too long for the new pace get a suggestion."
+          {(close) => <Pick2 value={p.pace!.value} save={(v) => setPace(p.tripId, v)} onDone={close} note="Your towns only change if you say so."
             options={[{ v: "leisurely", t: "Leisurely", s: `Up to ${p.pace!.leisurely} km a day` }, { v: "longer", t: "Longer days", s: `Up to ${p.pace!.longer} km a day` }]} />}
         </Fold>
+      )}
+      {p.newTowns && (
+        <div className="my-4 space-y-3.5 rounded-[18px] bg-sand p-[18px]">
+          <div>
+            <h2 className="mb-1 text-xl leading-tight font-bold">{p.newTowns.title}</h2>
+            <p className="leading-snug">{p.newTowns.sub}</p>
+          </div>
+          <NewTowns tripId={p.tripId} reveal={!asked} />
+          <p className="text-[15px] leading-snug text-muted">{p.newTowns.after}</p>
+        </div>
       )}
       {p.pace && (
         <Fold title="Who is riding" sub={p.group ? "A group" : "Just me"}>

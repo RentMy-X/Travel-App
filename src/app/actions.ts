@@ -357,7 +357,7 @@ export async function setSupportVehicle(tripId: number, vehicleId: number | null
   return {};
 }
 
-/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes: no stop is moved. */
+/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes; the trip then asks about new towns (lib/newTowns.ts). */
 export async function setPace(tripId: number, pace: "leisurely" | "longer"): Promise<{ error?: string }> {
   if (pace !== "leisurely" && pace !== "longer") return { error: "Choose a pace." };
   await sql`update travel.trips set pace = ${pace} where id = ${tripId}`;
@@ -617,7 +617,7 @@ export async function balanceTowns(legId: number, targetKm: number): Promise<{ t
   }
 }
 
-/** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. */
+/** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. The rider picked it, so it is kept from now on. */
 export async function moveOvernight(legAId: number, legBId: number, place: Place): Promise<{ error?: string }> {
   const rows = await sql<{ id: number; trip_id: number; day: string; from_place: Place; to_place: Place; via: Place[] }[]>`
     select id, trip_id, day::text as day, from_place, to_place, via from travel.legs where id in (${legAId}, ${legBId})`;
@@ -631,7 +631,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   const moved = b.via.filter((v) => haversineKm(ll(old), ll(v)) < split);
   const kept = b.via.filter((v) => haversineKm(ll(old), ll(v)) >= split);
   await sql.begin(async (tx) => {
-    await tx`update travel.stays set place = ${tx.json(place)}
+    await tx`update travel.stays set place = ${tx.json(place)}, keep = true
       where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null where id = ${legAId}`;
     await tx`update travel.legs set from_place = ${tx.json(place)}, via = ${tx.json(kept)}, fuel = null, over_ok_km = null where id = ${legBId}`;
@@ -865,8 +865,8 @@ export async function addOvernightStop(
     await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
         ${tx.json(place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
-    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added)
-      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added})`;
+    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep)
+      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added}, true)`;
     await tx`update travel.stays s set seq = o.n from (
       select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${leg.trip_id}) o
       where s.id = o.id`;

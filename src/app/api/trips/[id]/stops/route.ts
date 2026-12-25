@@ -33,7 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
     const saved = await sql.begin(async (tx) => {
       // Only the first of two requests (two tabs, a second visit) writes the towns.
-      const mine = await tx`update travel.trips set suggest_stops = false, end_date = ${plan.end},
+      const mine = await tx`update travel.trips set suggest_stops = false, towns_km = ${limit}, end_date = ${plan.end},
         direction = ${trip.direction === "sameday" && plan.end > trip.start_date ? "return" : trip.direction} where id = ${id} and suggest_stops and start_date = ${trip.start_date} returning id`;
       if (!mine.length) return false;
       await tx`delete from travel.legs where trip_id = ${id}`;
