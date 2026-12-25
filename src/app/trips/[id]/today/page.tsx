@@ -6,6 +6,9 @@ import TodayRide from "@/components/TodayRide";
 import { fmtDay, iso, today } from "@/lib/dates";
 import { balanceFor, dayFacts, dayNo, dayProblem, short } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
+import TipsWaiting, { DayTips } from "@/components/TipRows";
+import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
+import { loadTips } from "@/lib/tipsDb";
 import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** Today's ride, for on the road. The app opens here during a trip. */
@@ -17,19 +20,23 @@ export default async function Today({ params }: { params: Promise<{ id: string }
   const start = iso(t.trip.start_date), trip = `/trips/${id}`;
   const rides = t.legs.filter((l) => l.day === now);
   const limitOf = await dayLimits();
+  const tips = await loadTips();
   const next = t.legs.find((l) => l.day > now);
   const stayOf = (l: (typeof rides)[number]) => t.stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
   const from = rides[0]?.from_place.name, to = rides[rides.length - 1]?.to_place.name;
   return (
     <>
       <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${rides.reduce((a, l) => a + l.fuel!.route_km, 0)} km` : ""}` : "Rest day"} />
-      <Screen>
+      <Screen className="space-y-4 !pb-24">
+        <TipsWaiting tips={tips} />
         {rides.map((l) => {
           if (l.mode === "air") return <p key={l.id} className="text-[17px]">Flight from {short(l.from_place.name)} to {short(l.to_place.name)}.</p>;
           const p = dayProblem(t, l, limitOf);
           return l.fuel ? (
             <div key={l.id} className="space-y-4">
-              <TodayRide leg={l} stay={stayOf(l)} trip={trip} />
+              <TodayRide leg={l} stay={stayOf(l)} trip={trip} blocked={blockedOn(tips, l.day)} />
+              {l.vehicle_id && needsPlan(l, tips) && <AutoPlan days={[{ id: l.id, failed: !!l.fuel_error, label: "today again, around the closed fuel stop", sig: `${l.id}:${l.vehicle_id}:${fuelSig(tips)}` }]} />}
+              <DayTips tips={tipsOnDay(tips, l)} />
               <RowLink href={`${trip}/day/${l.id}`} icon="route" title="Map and changes for today" sub={p ? "There is something to decide on this day" : undefined} />
             </div>
           ) : (

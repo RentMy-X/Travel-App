@@ -18,6 +18,7 @@ import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, viaKm } from "@/lib/visits";
 import { appNight } from "@/lib/newTowns";
+import { loadTips, tipOpts } from "@/lib/tipsDb";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Passcode ----------
@@ -486,15 +487,15 @@ export async function nextDayTank(legId: number, plan: FuelPlan) {
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
-  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry });
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry, ...c.tips });
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
 
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
-  const [leg] = await sql<{ trip_id: number; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
-    select trip_id, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
+  const [leg] = await sql<{ trip_id: number; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
+    select trip_id, day::text as day, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
       ferry_choice_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_ferry,
       route_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_route from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
@@ -502,7 +503,8 @@ export async function fuelContext(legId: number) {
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
   const startUsed = await tankAtStart(legId);
-  return { startUsed, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
+  const tips = tipOpts(await loadTips(), leg.day);
+  return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {

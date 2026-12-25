@@ -13,6 +13,9 @@ import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
 import { balanceFor, dayContext, dayNo, dayProblem, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip } from "@/lib/trips";
+import { DayTips } from "@/components/TipRows";
+import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
+import { loadTips } from "@/lib/tipsDb";
 import { windDue } from "@/lib/wind";
 
 /** One riding day: map, the one thing to decide, the stops, and the ways to change it. */
@@ -24,6 +27,8 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const { leg, start } = c;
   const limitOf = await dayLimits();
   const lim = limitOf(leg);
+  const tips = await loadTips();
+  const here = tipsOnDay(tips, leg);
   const problem = dayProblem(t, leg, limitOf);
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
@@ -33,12 +38,13 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
-      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} /></div>}
-      <Screen className="space-y-4 !pt-4 !pb-20">
+      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x) }))} /></div>}
+      <Screen className="space-y-4 !pt-4 !pb-32">
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
-        {!f && leg.vehicle_id && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}` }]} />}
+        {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
-        {f && <DayStops leg={leg} stay={c.stay} base={base} />}
+        {f && <DayStops leg={leg} stay={c.stay} base={base} blocked={blockedOn(tips, leg.day)} />}
+        <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} />}
         <DayNotes leg={leg} limit={lim} base={base} />
         {f && (

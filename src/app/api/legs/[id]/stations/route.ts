@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if ("error" in c) return Response.json({ error: c.error }, { status: 400 });
   const from = Number(new URL(req.url).searchParams.get("from") ?? 0);
   try {
-    return Response.json({ max_km: c.vehicle.max_km, stations: await stationsInReach(c.points, c.vehicle, from, { skipped: c.skipped, route: c.route, ferry: c.ferry, startUsed: c.startUsed }) });
+    return Response.json({ max_km: c.vehicle.max_km, stations: await stationsInReach(c.points, c.vehicle, from, { skipped: c.skipped, route: c.route, ferry: c.ferry, startUsed: c.startUsed, ...c.tips }) });
   } catch (e) {
     return Response.json({ error: `Refueling Points could not be looked up (${(e as Error).message}). Try again in a minute.` }, { status: 502 });
   }
@@ -40,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const pins = body.action === "choose" ? [...keepPins, { lat: body.station.lat, lon: body.station.lon }] : keepPins;
   let plan: FuelPlan;
   try {
-    plan = await planFuel(c.points, c.vehicle, { skipped, pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry });
+    plan = await planFuel(c.points, c.vehicle, { skipped, pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry, ...c.tips });
   } catch (e) {
     return Response.json({ error: `The day could not be planned again (${(e as Error).message}). Nothing was changed.` }, { status: 502 });
   }

@@ -9,6 +9,7 @@ import { stopName } from "@/lib/tripSteps";
 import type { FuelStop } from "@/lib/types";
 import { NavigateBig } from "./Navigate";
 import { RowBody, RowLink } from "./Screen";
+import { emptyTip, openTip } from "./TipHost";
 import { Busy } from "./Spinner";
 
 /** One fuel stop: navigate, check if it's open, never use it again, or use another within reach. The rest of the day follows. */
@@ -52,6 +53,9 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
       <NavigateBig place={stop} label={`Fuel: ${town}`} />
       <section>
         <RowLink external href={googleCheck(stop)} icon="map" title="See what is open there" sub="Opens the fuel stations around it in Google Maps" />
+        <button type="button" className="row" onClick={() => openTip(emptyTip({ lat: stop.lat, lon: stop.lon, place: town, type: "fuel", station: true, radius_m: 150 }))}>
+          <RowBody icon="tip" title="Add a tip about this stop" sub="Closed, no fuel, or a good stop" />
+        </button>
         <button type="button" className="row" onClick={() => send("skip", { lat: stop.lat, lon: stop.lon, label: stop.name }, "Skipping it and planning the day again…")}>
           <RowBody icon="skip" title="Don't use this one" sub="It is skipped on every trip, and another one is used, maybe in the same town. Undo it under Settings" />
         </button>

@@ -5,6 +5,7 @@ import type { Leg, Stay } from "@/lib/types";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
+import { inSpot, type Spot } from "@/lib/tips";
 import Icon, { type IconName } from "./Icon";
 import { NavigateIcon } from "./Navigate";
 
@@ -23,7 +24,7 @@ export function StopRow({ icon, title, children, right, last = false }: { icon: 
 }
 
 /** The day as a line of stops: start, fuel stops, and where you sleep. */
-export default function DayStops({ leg, stay, base }: { leg: Leg; stay?: Stay; base: string }) {
+export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; stay?: Stay; base: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const visits = viaKm(leg).filter((v) => v.place.visit);
@@ -41,6 +42,7 @@ export default function DayStops({ leg, stay, base }: { leg: Leg; stay?: Stay; b
         {visits.filter((v) => v.km <= s.km && v.km > (f.stops[i - 1]?.km ?? -1)).map(visitRow)}
         <StopRow icon="fuel" title={`Refuel: ${stopName(s.name)}`} right={<NavigateIcon place={s} label={`Fuel: ${stopName(s.name)}`} />}>
           <p>{i ? `${s.gap_km} km further` : f.start_used ? `${s.km} km from the start, ${s.gap_km} km on this tank` : `${s.km} km from the start`}{s.pinned ? ", your choice" : ""}</p>
+          {inSpot(s, blocked) && <p className="font-semibold text-alert">Reported closed or without fuel</p>}
           {s.warn && <p className="font-semibold text-alert">Beyond your bike&apos;s range</p>}
           {s.for_next_day && <p className="font-semibold text-[#854d0e]">Fill up here: no fuel found in {to}</p>}
           <Link href={`${base}/stop/${i}`} className="lnk !text-[15px]">Skip or swap</Link>

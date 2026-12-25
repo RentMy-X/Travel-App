@@ -1,0 +1,146 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { keepTip, loadWaiting, newId, sendTips, useWaitingTips, waitingTip, type TipInput } from "@/lib/tipStore";
+import { tipTime } from "@/lib/tips";
+import Icon from "./Icon";
+import { nudge } from "./Nudge";
+import { Busy } from "./Spinner";
+import TipForm from "./TipForm";
+
+/** What the form starts with. No place yet: the rider chooses one. */
+export type TipDraft = Omit<TipInput, "lat" | "lon"> & { lat: number | null; lon: number | null; has_photo?: boolean; id?: number; noStation?: boolean; isNew?: boolean };
+export const emptyTip = (more: Partial<TipDraft> = {}): TipDraft => ({
+  client_id: newId(), lat: null, lon: null, accuracy_m: null, source: "place", place: null, type: null, fuel_status: null, note: "", radius_m: 300, spotted_at: new Date().toISOString(), isNew: true, ...more,
+});
+
+let openForm: ((t: TipDraft) => void) | null = null;
+/** Open the tip screen from anywhere: a new tip, or one that is there already. */
+export const openTip = (t: TipDraft) => openForm?.(t);
+
+type Sheet = { step: "finding" } | { step: "saved"; tip: TipInput } | { step: "nowhere"; why: string } | { step: "done"; text: string; bad?: boolean };
+
+const position = () => new Promise<GeolocationPosition>((ok, no) => {
+  if (!navigator.geolocation) return no(new Error("none"));
+  navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+});
+
+/** Where the button shows: My Trips, the route, the riding days and the list of tips. Not on forms, packing and settings. */
+const SHOW = [/^\/$/, /^\/tips$/, /^\/offline$/, /^\/trips\/\d+$/, /^\/trips\/\d+\/(today|day\/\d+|rest\/\d+)$/];
+
+/** "Add a tip" (Jesse, Dec 25): one tap saves the spot; the details can come now, at the next stop or in the evening. Mounted once in the layout. */
+export default function TipHost() {
+  const path = usePathname(), router = useRouter();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [form, setForm] = useState<TipDraft | null>(null);
+  const waiting = useWaitingTips();
+  const asked = useRef(0);
+
+  useEffect(() => { openForm = (t) => { setSheet(null); setForm(t); }; return () => { openForm = null; }; }, []);
+
+  const send = useCallback(async () => {
+    if (await sendTips()) { router.refresh(); nudge(); }
+  }, [router]);
+  useEffect(() => {
+    if (path === "/unlock") return;
+    void loadWaiting().then(send);
+    const again = () => { if (document.visibilityState === "visible") void send(); };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    // The phone doesn't always say when the signal is back.
+    const t = setInterval(again, 60_000);
+    return () => { window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path === "/unlock", send]);
+  // The "no signal" screen (public/sw.js), so the button also works when the app is opened without signal.
+  useEffect(() => {
+    if (path === "/unlock" || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage("refresh")).catch(() => {});
+  }, [path === "/unlock"]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!sheet || sheet.step === "finding" || sheet.step === "nowhere") return;
+    const t = setTimeout(() => setSheet(null), sheet.step === "done" ? 6000 : 30000);
+    return () => clearTimeout(t);
+  }, [sheet]);
+
+  const tap = async () => {
+    const turn = ++asked.current;
+    const at = new Date().toISOString();
+    setSheet({ step: "finding" });
+    try {
+      const { coords } = await position();
+      if (turn !== asked.current) return;
+      const tip: TipInput = {
+        client_id: newId(), lat: +coords.latitude.toFixed(6), lon: +coords.longitude.toFixed(6), accuracy_m: Math.round(coords.accuracy), source: "gps",
+        place: null, type: null, fuel_status: null, note: "", radius_m: 300, spotted_at: at,
+      };
+      await keepTip(tip);
+      setSheet({ step: "saved", tip });
+      void send();
+    } catch (e) {
+      if (turn !== asked.current) return;
+      const denied = (e as GeolocationPositionError)?.code === 1;
+      setSheet({ step: "nowhere", why: denied ? "The app may not use your location. Allow it in your phone's settings, or choose the place yourself." : "Your phone can't find where you are right now. Try again, or choose the place yourself." });
+    }
+  };
+  const drop = (t: TipInput) => { void keepTip({ ...t, photo: null, deleted: true }).then(send); setSheet(null); };
+
+  const inTrip = path.startsWith("/trips/");
+  const visible = SHOW.some((r) => r.test(path)) && !form && !sheet;
+  // Above the bar at the bottom; the day screen has a second bar.
+  const bottom = /\/day\/\d+$/.test(path) ? "bottom-[calc(var(--trip-bar-h)+68px+env(safe-area-inset-bottom))]" : inTrip ? "bottom-[calc(var(--trip-bar-h)+14px+env(safe-area-inset-bottom))]" : "bottom-[calc(96px+env(safe-area-inset-bottom))]";
+  return (
+    <>
+      {visible && (
+        <div className={`pointer-events-none fixed inset-x-0 z-[1000] ${bottom}`}>
+          <div className="mx-auto flex max-w-xl justify-end px-4">
+            <button type="button" onClick={tap} className="pointer-events-auto flex min-h-[52px] items-center gap-2 rounded-full bg-ink py-2 pr-5 pl-4 text-base font-bold text-white shadow-lg ring-2 ring-white active:opacity-80">
+              <Icon name="tip" size={24} className="text-[#facc15]" />Add a tip
+            </button>
+          </div>
+        </div>
+      )}
+      {sheet && !form && (
+        <div className="fixed inset-x-0 bottom-0 z-[1500] px-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+          <div role="status" className="mx-auto max-w-xl rounded-[20px] bg-ink p-5 text-white shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                {sheet.step === "finding" && <p className="text-xl font-bold"><Busy>Saving this spot</Busy></p>}
+                {sheet.step === "saved" && <><p className="text-xl font-bold">Spot saved, {tipTime(sheet.tip)}</p><p className="mt-0.5 leading-snug text-white/80">Riding? That&apos;s all for now. The app asks for the details when you open it at your next stop.</p></>}
+                {sheet.step === "nowhere" && <><p className="text-xl font-bold">Spot not saved</p><p className="mt-0.5 leading-snug text-white/80">{sheet.why}</p></>}
+                {sheet.step === "done" && <p className={`text-lg leading-snug font-bold ${sheet.bad ? "text-[#facc15]" : ""}`}>{sheet.text}</p>}
+              </div>
+              <button type="button" aria-label="Close" className="-mt-2 -mr-2 flex size-12 shrink-0 items-center justify-center" onClick={() => { asked.current++; setSheet(null); }}><Icon name="close" size={24} /></button>
+            </div>
+            {sheet.step === "saved" && (
+              <>
+                <button type="button" className="mt-4 flex min-h-14 w-full items-center justify-center rounded-[14px] bg-[#facc15] text-[19px] font-bold text-ink" onClick={() => openTip(sheet.tip)}>Add the details now</button>
+                <div className="mt-1 flex flex-wrap justify-between gap-x-5">
+                  <button type="button" className="min-h-12 font-semibold" onClick={() => { drop(sheet.tip); openTip(emptyTip()); }}>It&apos;s about another place</button>
+                  <button type="button" className="min-h-12 text-white/80" onClick={() => drop(sheet.tip)}>Don&apos;t keep it</button>
+                </div>
+              </>
+            )}
+            {sheet.step === "nowhere" && (
+              <>
+                <button type="button" className="mt-4 flex min-h-14 w-full items-center justify-center rounded-[14px] bg-[#facc15] text-[19px] font-bold text-ink" onClick={() => openTip(emptyTip())}>Choose the place</button>
+                <button type="button" className="mt-1 min-h-12 w-full font-semibold" onClick={tap}>Try again</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {form && <TipForm key={form.client_id} start={form} waiting={waiting.find((w) => w.client_id === form.client_id)}
+        close={() => setForm(null)}
+        save={async (t, text) => {
+          const { kept } = await keepTip(t);
+          setForm(null);
+          await send();
+          const left = waitingTip(t.client_id), failed = left?.failed;
+          setSheet({ step: "done", bad: !!failed || (!!left && !kept), text: failed ?? (!left ? text : kept ? "Saved on your phone. It sends itself when there is signal." : "No signal, and your phone can't keep the tip. Leave the app open until there is signal.") });
+        }} />}
+    </>
+  );
+}

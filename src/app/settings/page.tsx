@@ -7,8 +7,8 @@ import { maxDayKm, vehicles } from "@/lib/trips";
 export default async function Settings() {
   const vs = await vehicles();
   const dayKm = await maxDayKm();
-  const [n] = await sql<{ items: number; skipped: number }[]>`
-    select (select count(*)::int from travel.packing_items where active) as items, (select count(*)::int from travel.skipped_stations) as skipped`;
+  const [n] = await sql<{ items: number; skipped: number; tips: number }[]>`
+    select (select count(*)::int from travel.packing_items where active) as items, (select count(*)::int from travel.skipped_stations) as skipped, (select count(*)::int from travel.tips) as tips`;
   const [rule] = await sql<{ name: string; per_day: number }[]>`select name, per_day from travel.clothing_rules where active and per_day > 0 order by sort limit 1`;
   return (
     <>
@@ -26,6 +26,7 @@ export default async function Settings() {
         <RowLink href="/settings/clothing" title="Clothing amounts" sub={rule ? `For example, ${rule.name.toLowerCase()}: ${Number(rule.per_day)} a day` : undefined} />
         <RowLink href="/settings/choices" title="Activities and places to sleep" />
         <RowLink href="/settings/skipped" title="Skipped Refueling Points" sub={n.skipped ? `${n.skipped} skipped` : "None"} />
+        <RowLink href="/tips" title="Your tips" sub={n.tips ? `${n.tips} tip${n.tips === 1 ? "" : "s"}` : "None yet"} />
         <div className="border-t border-line"><Link href="/settings/more" className="lnk">More settings</Link></div>
       </section>
     </>
