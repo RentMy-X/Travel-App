@@ -16,7 +16,8 @@ export function limitState(leg: Pick<Leg, "mode" | "fuel" | "over_ok_km">, dayKm
 }
 
 /** On the route: within this many metres of the road. Jesse (Dec 22): a detour of 1.5 km or less (750 m each way)
- * counts as beside the road, like Kroonstad Ultra City on the N1; only further out is a stop labelled with its detour. */
+ * counts as beside the road, like Kroonstad Ultra City on the N1; a stop further out is used only when nothing closer is in range.
+ * The detour is never shown (Jesse, Dec 25), but it still counts when choosing a stop. */
 export const ON_ROUTE_M = 750;
 
 /**

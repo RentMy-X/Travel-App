@@ -1,6 +1,5 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { ON_ROUTE_M } from "@/lib/limits";
 import { mapsLink } from "@/lib/geo";
 import type { Leg, Stay } from "@/lib/types";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
@@ -42,7 +41,6 @@ export default function DayStops({ leg, stay, base }: { leg: Leg; stay?: Stay; b
         {visits.filter((v) => v.km <= s.km && v.km > (f.stops[i - 1]?.km ?? -1)).map(visitRow)}
         <StopRow icon="fuel" title={`Refuel: ${stopName(s.name)}`} right={<NavigateIcon place={s} label={`Fuel: ${stopName(s.name)}`} />}>
           <p>{i ? `${s.gap_km} km further` : f.start_used ? `${s.km} km from the start, ${s.gap_km} km on this tank` : `${s.km} km from the start`}{s.pinned ? ", your choice" : ""}</p>
-          {s.off_route && s.offset_m > ON_ROUTE_M && <p className="font-semibold text-[#854d0e]">About {Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour: nothing on the route in range</p>}
           {s.warn && <p className="font-semibold text-alert">Beyond your bike&apos;s range</p>}
           {s.for_next_day && <p className="font-semibold text-[#854d0e]">Fill up here: no fuel found in {to}</p>}
           <Link href={`${base}/stop/${i}`} className="lnk !text-[15px]">Skip or swap</Link>

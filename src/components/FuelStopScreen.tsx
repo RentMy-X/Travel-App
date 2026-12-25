@@ -4,7 +4,6 @@ import { nudge } from "./Nudge";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StationChoice } from "@/lib/fuel";
-import { ON_ROUTE_M } from "@/lib/limits";
 import { googleCheck } from "@/lib/nav";
 import { stopName } from "@/lib/tripSteps";
 import type { FuelStop } from "@/lib/types";
@@ -20,6 +19,9 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
   const [error, setError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const town = stopName(stop.name);
+  // Only towns are named, never brands (Jesse, Dec 25): the rider picks the station there. So one row per town
+  // (with the station closest to the road), and not the town this stop is already in.
+  const towns = list && list.filter((s) => stopName(s.town) !== town && !list.some((o) => o !== s && o.town === s.town && (o.offset_m < s.offset_m || (o.offset_m === s.offset_m && o.km < s.km))));
 
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -49,20 +51,19 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
       {error && <p className="font-semibold text-alert">{error}</p>}
       <NavigateBig place={stop} label={`Fuel: ${town}`} />
       <section>
-        <RowLink external href={googleCheck(stop)} icon="map" title="Check if it is open" sub="Opens the Refueling Point in Google Maps" />
+        <RowLink external href={googleCheck(stop)} icon="map" title="See what is open there" sub="Opens the fuel stations around it in Google Maps" />
         <button type="button" className="row" onClick={() => send("skip", { lat: stop.lat, lon: stop.lon, label: stop.name }, "Skipping it and planning the day again…")}>
-          <RowBody icon="skip" title="Don't use this one" sub="It is skipped on every trip. Undo it under Settings" />
+          <RowBody icon="skip" title="Don't use this one" sub="It is skipped on every trip, and another one is used, maybe in the same town. Undo it under Settings" />
         </button>
       </section>
       <section>
-        <h2 className="h2 mb-2">Use another one instead</h2>
+        <h2 className="h2 mb-2">Refuel in another town instead</h2>
         {!list && !listError && <p className="py-3"><Busy>Looking for others within reach…</Busy></p>}
         {listError && <p>{listError} <button type="button" className="lnk" onClick={() => { setListError(null); setRound(round + 1); }}>Try again</button></p>}
-        {list?.length === 0 && <p className="muted">No other Refueling Points within reach of your last fill-up.</p>}
-        {list?.map((s) => (
+        {towns?.length === 0 && <p className="muted">No other towns with fuel within reach of your last fill-up.</p>}
+        {towns?.map((s) => (
           <button key={`${s.lat},${s.lon}`} type="button" className="row" onClick={() => send("choose", { lat: s.lat, lon: s.lon }, "Using this one and planning the rest of the day…")}>
-            <RowBody title={`${s.brand || "Refueling Point"}, ${s.town}`}
-              sub={`${s.gap_km} km from the last fill-up, ${s.offset_m <= ON_ROUTE_M ? "on your route" : `about ${Math.max(1, Math.round((s.offset_m * 2) / 1000))} km detour`}${s.cluster > 1 ? `, ${s.cluster} Refueling Points here` : ""}`} />
+            <RowBody title={stopName(s.town)} sub={`${s.gap_km} km from the last fill-up`} />
           </button>
         ))}
       </section>
