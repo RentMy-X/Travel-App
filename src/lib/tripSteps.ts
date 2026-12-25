@@ -63,7 +63,7 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
 }
 
 /** The grey line under a day's destination: km, fuel stops and anything special that is already settled. */
-export function dayFacts(l: Leg, lim: DayLimit, long: boolean): string {
+export function dayFacts(l: Leg, lim: DayLimit, long: boolean, places = true): string {
   if (l.mode === "air") return "Flight";
   const f = l.fuel;
   if (!f) return "";
@@ -71,12 +71,20 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean): string {
   if (l.mode !== "car" && !lim.visits && f.route_km < lim.km / 2) parts.push("short day");
   if (limitState(l, lim.km) === "accepted") parts.push("long day accepted");
   if (!long) parts.push(f.stops.length ? days(f.stops.length, "fuel stop") : "no fuel stop");
-  if (l.from_place.visit) parts.push(`first visiting ${short(l.from_place.name)}`);
-  for (const v of l.via) if (v.visit) parts.push(`visiting ${short(v.name)}`);
+  if (places && l.from_place.visit) parts.push(`first visiting ${short(l.from_place.name)}`);
+  if (places) for (const v of l.via) if (v.visit) parts.push(`visiting ${short(v.name)}`);
   if (lim.border) parts.push("border crossing");
   if (f.ferry?.chosen === "ferry") parts.push(lim.ferry?.time === "unknown" ? "check the ferry times" : "ferry");
   if (lim.twisty?.choice) parts.push(lim.twisty.choice === "accept" ? `twisty, limit ${lim.twisty.suggestKm} km` : `twisty, limit kept at ${lim.twisty.beforeKm} km`);
   return parts.join(", ");
+}
+
+/** The places on the way, on their own line under a day's start and end: "Via De Aar, visiting Bloemfontein". Empty when there are none. */
+export function dayPlaces(l: Leg): string {
+  const parts = l.from_place.visit ? [`first visiting ${short(l.from_place.name)}`] : [];
+  l.via.forEach((v, i) => parts.push(`${v.visit ? "visiting " : i && !l.via[i - 1].visit ? "" : "via "}${short(v.name)}`));
+  const s = parts.join(", ");
+  return s && s[0].toUpperCase() + s.slice(1);
 }
 
 /** The box at the top of a trip. `head` is its small heading (none for "the app is busy"); `line` is the short version on the trip's card. */
