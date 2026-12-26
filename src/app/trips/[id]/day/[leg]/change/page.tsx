@@ -8,9 +8,9 @@ import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
 import { viaText } from "@/lib/visits";
 
 /** Every way to change one riding day, as a short menu; each opens on its own screen. */
-export default async function ChangeDayPage({ params, searchParams }: { params: Promise<{ id: string; leg: string }>; searchParams: Promise<{ do?: string }> }) {
+export default async function ChangeDayPage({ params, searchParams }: { params: Promise<{ id: string; leg: string }>; searchParams: Promise<{ do?: string; to?: string }> }) {
   const { id, leg: legId } = await params;
-  const what = (await searchParams).do;
+  const { do: what, to: goTo } = await searchParams;
   const t = await loadTrip(+id);
   const c = t && dayContext(t, legId);
   if (!t || !c) redirect(`/trips/${id}`);
@@ -23,11 +23,14 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   // Too long, but the rider may ride it anyway: a little over the limit, or within the bike's normal limit on a leisurely trip.
   const keep = state === "over" || (state === "far" && !!lim.longKm && leg.fuel!.route_km <= lim.longKm);
 
+  // Home within this day's reach, skipping the nights in between: its own row, so that it is easy to find (Jesse, Dec 26).
+  const home = c.later.find((l) => l.home && l.km <= (lim.longKm ?? lim.km));
+
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
       <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={lim.longKm ?? lim.km} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
-        finalEnd={c.last ? to : undefined} /></Screen>
+        finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></Screen>
     </>
   );
   if (what === "via") return (
@@ -51,6 +54,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
       <Screen>
         {leg.mode === "car" && <PickCar legId={leg.id} value={leg.vehicle_id} vehicles={cars} />}
         <section>
+          {home && <RowLink href={`${base}/change?do=end&to=home`} icon="route" title={`Ride home to ${short(home.place.name)}`} sub={`${home.km} km, home ${home.freed > 1 ? `${home.freed} days` : "a day"} earlier`} />}
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Now ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />

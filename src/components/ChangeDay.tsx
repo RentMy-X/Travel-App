@@ -7,7 +7,7 @@ import { useWork } from "@/lib/useWork";
 import { setLegVehicle } from "@/app/actions";
 import { planLeg, useLegBusy } from "@/lib/planClient";
 import type { Fixed } from "@/lib/fixedDays";
-import type { Vehicle } from "@/lib/types";
+import type { Place, Vehicle } from "@/lib/types";
 import ChangeEnd, { type LaterEnd, type NowEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
 import { RowBody } from "./Screen";
@@ -42,7 +42,7 @@ export function PickCar({ legId, value, vehicles }: { legId: number; value: numb
   );
 }
 
-export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string }) {
+export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; pick?: Place }) {
   const router = useRouter();
   return <ChangeEnd {...p} onDone={() => router.push(trip)} />;
 }
