@@ -72,7 +72,7 @@ function weatherText(w: WeatherDay | undefined): string {
 }
 
 function stopLine(s: FuelStop): string {
-  return `km ${Math.round(s.km)}: ${stopName(s.name)}${s.warn ? ` (${s.warn})` : ""}`;
+  return `km ${Math.round(s.km)}: ${stopName(s.name)}${s.warn ? ` (${s.warn})` : s.long_km ? ` (fill up: your next fuel is ${s.long_km} km further)` : ""}`;
 }
 
 async function safeMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap | null> {
@@ -197,6 +197,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   {f ? (
                     <>
                       <Text style={{ marginTop: 3 }}>{f.stops.length ? "Fuel stops:" : "No fuel stop needed."}</Text>
+                      {f.start_long_km && <Text>  Leave with a full tank: your next fuel is {f.start_long_km} km further.</Text>}
                       {f.stops.map((s, i) => <Text key={i}>  {stopLine(s)}</Text>)}
                       {f.stops.length > 0 && <Text style={st.muted}>Last {Math.round(f.final_gap_km)} km to {short(l.to_place.name)} after the last stop.</Text>}
                       {f.warnings.map((x, i) => <Text key={i} style={{ color: "#b42318" }}>{x}</Text>)}

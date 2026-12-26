@@ -4,7 +4,7 @@ import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
-import { crossesElsewhere } from "./borders";
+import { closerParts, crossesElsewhere } from "./borders";
 import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number; title?: string; preferred?: boolean };
@@ -342,7 +342,7 @@ function isClosed(t: Record<string, unknown>): boolean {
 }
 
 export { ON_ROUTE_M } from "./limits";
-import { ON_ROUTE_M } from "./limits";
+import { closerKm, ON_ROUTE_M } from "./limits";
 
 export type FuelOpts = {
   skipped?: { lat: number; lon: number }[]; // stations the rider skipped: never suggested again
@@ -363,7 +363,8 @@ async function stationsOnRoute(places: Place[], opts: FuelOpts) {
   const stations = (await stationsAlong(samples, 1500, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
   // On a ferry the bike isn't ridden (Jesse, Dec 24): distances count riding km only, so km at sea use no fuel.
   const sea = r.sea ?? [];
-  const ride = (k: number) => k - sea.reduce((t, [a, b]) => t + Math.max(0, Math.min(k, b) - a), 0);
+  const ride = (k: number) => k === Infinity ? k : k - sea.reduce((t, [a, b]) => t + Math.max(0, Math.min(k, b) - a), 0);
+  const closer = closerParts(r.line).map(([a, b]) => [ride(a), ride(b)] as const);
   if (sea.length) {
     for (const s of stations) s.km = ride(s.km);
     for (const s of samples) s.km = ride(s.km);
@@ -373,17 +374,31 @@ async function stationsOnRoute(places: Place[], opts: FuelOpts) {
   const uniq: Station[] = [];
   for (const s of stations) if (!uniq.some((u) => Math.abs(u.km - s.km) < 0.3 && haversineKm([u.lat, u.lon], [s.lat, s.lon]) < 0.4)) uniq.push(s);
   for (const s of uniq) s.cluster = uniq.filter((u) => haversineKm([u.lat, u.lon], [s.lat, s.lon]) <= 2).length;
-  return { r, samples, uniq };
+  return { r, samples, uniq, closer };
 }
+
+/** The closer distance is "about": a stop or the day's end may be this much further, without a word about it. */
+const SLACK_KM = 20;
 
 /**
  * Plan fuel stops (Jesse, Dec 22: major towns and stations on the route). From each fill-up, take the best station
  * on the road between 60% of the planned refuel distance and the vehicle's maximum range (never beyond it):
  * busy places and known brands win, later is better. A station off the road is used only when nothing on the road is
  * within range, without naming the detour. Stations the rider chose are always used; skipped ones never.
+ *
+ * In African countries beyond the slow borders (Jesse, Dec 26) a tank is planned for closerKm instead of the usual refuel
+ * distance, from the last fill-up before the border on. Where no station is that close, the bike's normal distance counts,
+ * and the fill-up before that stretch says how far the next one is.
  */
 export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts = {}): Promise<FuelPlan> {
-  const { r, samples, uniq } = await stationsOnRoute(places, opts);
+  const { r, samples, uniq, closer } = await stationsOnRoute(places, opts);
+  // Fuel where the day ends (Jesse, Dec 23): a station within about 5 km of the end. A failed lookup is "unknown", never "no fuel".
+  const end = r.line[r.line.length - 1];
+  let destFuel: boolean | undefined = uniq.some((s) => s.km >= r.km - 6 && haversineKm(end, [s.lat, s.lon]) <= 5);
+  if (!destFuel) {
+    try { destFuel = (await stationsAlong([{ pt: end, km: r.km }], 5000, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150))).length > 0; }
+    catch (e) { console.error("Fuel lookup at the destination failed", e); destFuel = undefined; }
+  }
   const kmOf = (p: { lat: number; lon: number }) => samples.reduce((b, s) => (haversineKm(s.pt, [p.lat, p.lon]) < haversineKm(b.pt, [p.lat, p.lon]) ? s : b), samples[0]);
   const pins = (opts.pins ?? []).map((p) => {
     const s = kmOf(p);
@@ -401,6 +416,39 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   let back = 0;
   const away = (s: { offset_m: number }) => s.offset_m / 1000;
   const gap = (s: { km: number; offset_m: number }) => s.km + away(s) - pos + back;
+  const closeKm = closerKm(vehicle.refuel_km);
+  // A border town just across still counts as the normal side.
+  const isCloser = (a: number, b: number) => vehicle.kind === "motorcycle" && closer.some(([x, y]) => Math.min(b, y) - Math.max(a, x) > SLACK_KM / 2);
+  const add = (s: Station, warn?: string) => {
+    stops.push({ km: Math.round(s.km), name: s.name, lat: s.lat, lon: s.lon, offset_m: s.offset_m, gap_km: Math.round(gap(s)), warn, off_route: s.offset_m > ON_ROUTE_M, brand: s.brand });
+    pos = s.km;
+    back = away(s);
+  };
+  /** The next stop where stops are planned closer together, or undefined when the usual rules (or riding on to the end) do as well. */
+  const closerStop = (): Station | undefined => {
+    const pin = pins.find((p) => p.km > pos + 1);
+    const from = pos, b = back;
+    const ahead = uniq.filter((s) => s.km > Math.max(from + 5, passedKm) && s.km < r.km - 5 && gap(s) <= vehicle.max_km && (!pin || s.km <= pin.km));
+    // A tank that stays in a normal country may last its normal distance; the last fill-up before the border counts for what follows.
+    // No stop shortly before a town with fuel where the day ends.
+    const worthIt = (s: Station) => destFuel === false || r.km - s.km > closeKm / 4;
+    const target = (s: { km: number }) => (isCloser(from, s.km) ? closeKm : vehicle.refuel_km);
+    const fits = ahead.filter((s) => gap(s) <= (isCloser(from, s.km) ? closeKm + SLACK_KM : vehicle.max_km) && s.km - from + b >= closeKm / 3 && worthIt(s));
+    // Better a stop from which the next one, or the end, is close enough too.
+    const goesOn = fits.filter((s) => {
+      const left = r.km - s.km + away(s);
+      return left <= closeKm + (destFuel === false ? 0 : SLACK_KM) || uniq.some((n) => n.km > s.km + closeKm / 3 && n.km + away(n) - s.km + away(s) <= closeKm + SLACK_KM);
+    });
+    const list = goesOn.length ? goesOn : fits;
+    if (!list.length) {
+      // Nothing close enough: the first station after that.
+      const next = ahead.filter((s) => gap(s) > closeKm && worthIt(s));
+      return next.find((s) => s.offset_m <= ON_ROUTE_M) ?? next[0];
+    }
+    const best = (l: Station[]) => l.reduce<Station | undefined>((x, s) => (x && stopScore(x, from, target(x)) >= stopScore(s, from, target(s)) ? x : s), undefined);
+    const far = list.filter((s) => s.km - from + b >= target(s) * 0.6);
+    return best(far.filter((s) => s.offset_m <= ON_ROUTE_M)) ?? best(far) ?? list.filter((s) => s.offset_m <= ON_ROUTE_M).pop() ?? list[list.length - 1];
+  };
   for (;;) {
     const pin = pins.find((p) => p.km > pos + 1);
     if (pin && gap(pin) <= vehicle.max_km) {
@@ -409,7 +457,13 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
       back = away(pin);
       continue;
     }
-    if (r.km - pos + back <= vehicle.max_km) break;
+    const toEnd = r.km - pos + back;
+    if (toEnd <= vehicle.max_km && (!isCloser(pos, r.km) || toEnd <= (destFuel === false ? closeKm : closeKm + SLACK_KM))) break;
+    if (isCloser(pos, r.km)) {
+      const s = closerStop();
+      if (s) { add(s); continue; }
+      if (toEnd <= vehicle.max_km) break;
+    }
     let reachable = uniq.filter((s) => s.km > pos + 5 && gap(s) <= vehicle.max_km && (!pin || s.km <= pin.km));
     if (pos < passedKm && reachable.some((s) => s.km > passedKm)) reachable = reachable.filter((s) => s.km > passedKm);
     // Stopping early only adds stops (Jesse, Dec 22: "I'm going to fill up at home"): look between 60% of the usual
@@ -429,19 +483,10 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
       warn = `${Math.round(gap(pick))} km since last fill-up: beyond the ${vehicle.max_km} km range. Carry extra fuel or check for Refueling Points OSM doesn't know about.`;
       warnings.push(warn);
     }
-    stops.push({ km: Math.round(pick.km), name: pick.name, lat: pick.lat, lon: pick.lon, offset_m: pick.offset_m, gap_km: Math.round(gap(pick)), warn, off_route: pick.offset_m > ON_ROUTE_M, brand: pick.brand });
-    pos = pick.km;
-    back = away(pick);
+    add(pick, warn);
   }
-  // Fuel where the day ends (Jesse, Dec 23): a station within about 5 km of the end. If there is none, don't count on
-  // filling up there: fill up at the last station before it, so the range also covers the start of the next day.
-  // A failed lookup is "unknown", never "no fuel".
-  const end = r.line[r.line.length - 1];
-  let destFuel: boolean | undefined = uniq.some((s) => s.km >= r.km - 6 && haversineKm(end, [s.lat, s.lon]) <= 5);
-  if (!destFuel) {
-    try { destFuel = (await stationsAlong([{ pt: end, km: r.km }], 5000, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150))).length > 0; }
-    catch (e) { console.error("Fuel lookup at the destination failed", e); destFuel = undefined; }
-  }
+  // No fuel where the day ends: don't count on filling up there. Fill up at the last station before it, so the range
+  // also covers the start of the next day.
   let extra: FuelStop | undefined;
   if (destFuel === false && r.km - pos > 30) {
     const before = uniq.filter((s) => s.km > pos + 5 && s.km < r.km - 5);
@@ -453,6 +498,13 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
       back = away(last);
     }
   }
+  // Where the next fuel is further than planned for this country, the fill-up before it says so.
+  let start_long_km: number | undefined;
+  [...stops.map((s) => ({ km: s.km, gap: s.gap_km })), { km: Math.round(r.km), gap: destFuel === false ? 0 : Math.round(r.km - pos + back) }].forEach((n, i) => {
+    const from = stops[i - 1], a = from?.km ?? 0;
+    if (n.gap <= closeKm + SLACK_KM || !isCloser(a, n.km)) return;
+    if (from) from.long_km = n.km - a; else start_long_km = n.km;
+  });
   const names = await nameStops(stops.map((s) => ({ lat: s.lat, lon: s.lon, city: s.name || undefined })));
   stops.forEach((s, i) => (s.name = names[i]));
   const endName = places[places.length - 1].name.split(",")[0];
@@ -469,6 +521,8 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,
     max_km: vehicle.max_km,
+    closer_km: isCloser(0, r.km) ? closeKm : 0,
+    ...(start_long_km ? { start_long_km } : {}),
     stops,
     final_gap_km: Math.round(r.km - pos + back),
     dest_fuel: destFuel ?? null,
