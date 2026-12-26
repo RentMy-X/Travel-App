@@ -33,12 +33,15 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
   const points = dayPoints(leg);
+  // While a choice between two roads is open, both are on the map in the colours of their buttons (Jesse, Dec 26).
+  const choice = problem === "ferry" ? { other: f?.ferry?.other, planFirst: true }
+    : problem === "route" ? { other: f?.route_alt?.other, planFirst: f?.route_alt?.kind !== "shorter" } : undefined;
   const oneLink = googleParts(points).length === 1;
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
-      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x) }))} /></div>}
+      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x) }))} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-32">
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}

@@ -98,7 +98,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
           <p className="mt-1 leading-snug">{ferryName(fe.text) ? `${ferryName(fe.text)}: ` : "The ferry is "}about {fe.sea_km} km at sea, {sail} sailing plus waiting. With the ferry you ride {fe.ride_km} km. The road route without it is {fe.road_km} km.</p>
         </div>
         <button type="button" className="btn w-full" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Keep the road (${fe.road_km} km)`)}</button>
-        <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("ferry", () => setFerryChoice(leg.id, "ferry"))}>{label("ferry", `Take the ferry (${fe.ride_km} km riding)`)}</button>
+        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("ferry", () => setFerryChoice(leg.id, "ferry"))}>{label("ferry", `Take the ferry (${fe.ride_km} km riding)`)}</button>
         {err}
       </section>
     );
@@ -113,7 +113,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
         <section className="problem">
           <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. The shorter road may include {a.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}.</p></div>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${a.short_km} km`)}</button>
-          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${a.long_km} km`)}</button>
+          <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${a.long_km} km`)}</button>
           {err}
         </section>
       );
@@ -122,7 +122,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       <section className="problem">
         <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {a.long_km} km. A shorter one of {a.short_km} km may include gravel or dirt road riding, or a smaller border post.</p></div>
         <button type="button" className="btn w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `Keep the usual route (${a.long_km} km)`)}</button>
-        <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${a.short_km} km)`)}</button>
+        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${a.short_km} km)`)}</button>
         {err}
       </section>
     );
