@@ -18,6 +18,7 @@ import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
 import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
+import { me } from "@/lib/riders";
 
 /** The trip's first screen: the one next step if there is one, then the days as a short list. */
 export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string; by?: string; early?: string }> }) {
@@ -32,7 +33,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
   const [newest] = await sql<{ id: number; version: number }[]>`
-    select id, version from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
+    select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
   const replan = <AutoPlan total={legs.filter((l) => l.mode !== "air").length} days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;

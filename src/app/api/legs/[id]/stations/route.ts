@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { fuelContext, nextDayTank } from "@/app/actions";
 import { planFuel, stationsInReach } from "@/lib/fuel";
 import type { FuelPlan } from "@/lib/types";
+import { owns } from "@/lib/own";
 
 // Plain requests, not server actions: looking up stations can take a while and must not hold up other buttons.
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export const maxDuration = 120;
 /** GET ?from=<km>: stations the bike can reach from a fill-up at that point of the day ("Choose another within reach"). */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
   const c = await fuelContext(+id);
   if ("error" in c) return Response.json({ error: c.error }, { status: 400 });
   const from = Number(new URL(req.url).searchParams.get("from") ?? 0);
@@ -28,6 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
   const body = (await req.json()) as { action: "skip" | "choose"; stop: number; station: { lat: number; lon: number; label?: string } };
   const c = await fuelContext(+id);
   if ("error" in c) return Response.json({ error: c.error }, { status: 400 });

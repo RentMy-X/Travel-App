@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isDoor } from "@/lib/paths";
 import Icon from "./Icon";
 
 /** Bottom navigation: My Trips, a big Plan a Trip button in the centre, Settings. */
 export default function BottomNav() {
   const path = usePathname();
   // Inside a trip its own bar (TripBar) takes this place; planning a new one has its own button at the bottom.
-  if (path.startsWith("/unlock") || path.startsWith("/preview") || path.startsWith("/trips/")) return null;
+  if (isDoor(path) || path.startsWith("/preview") || path.startsWith("/trips/")) return null;
   const tripsOn = path === "/";
-  const settingsOn = path.startsWith("/settings");
+  const settingsOn = path.startsWith("/settings") || path.startsWith("/admin");
   const side = (on: boolean) => `flex w-20 flex-col items-center gap-0.5 py-2 text-[13px] font-semibold ${on ? "text-sea-dark" : "text-muted"}`;
 
   return (

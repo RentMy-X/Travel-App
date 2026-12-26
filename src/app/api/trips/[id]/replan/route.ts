@@ -3,6 +3,7 @@ import { routeLine, townsNear } from "@/lib/fuel";
 import type { FuelPlan } from "@/lib/types";
 import { planStops } from "@/lib/replan";
 import { today } from "@/lib/dates";
+import { owns } from "@/lib/own";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -10,6 +11,7 @@ export const maxDuration = 300;
 /** Work out a new set of overnight stops for the trip's bike. Changes nothing: the rider accepts it separately. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { keep?: string[] };
   const t = await loadTrip(+id);
   if (!t) return Response.json({ error: "This trip no longer exists." }, { status: 404 });

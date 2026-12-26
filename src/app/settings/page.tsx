@@ -1,18 +1,34 @@
 import Link from "next/link";
 import BikeIcon, { VanIcon } from "@/components/BikeIcon";
+import Icon from "@/components/Icon";
 import { RowLink } from "@/components/Screen";
+import { listRiders, rider as loggedIn } from "@/lib/riders";
 import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
 import { maxDayKm, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
+  const rider = await loggedIn();
   const vs = await vehicles();
   const dayKm = await maxDayKm();
-  const [n] = await sql<{ items: number; skipped: number; tips: number }[]>`
-    select (select count(*)::int from travel.packing_items where active) as items, (select count(*)::int from travel.skipped_stations) as skipped, (select count(*)::int from travel.tips) as tips`;
-  const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where active and days_per_item is not null order by sort limit 1`;
+  const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
+    select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
+      (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
+  // Only for admins: what waits for them.
+  const riders = rider.is_admin ? (await listRiders()).length : 0;
+  const [check] = rider.is_admin ? await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id}` : [];
+  const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where rider_id = ${rider.id} and active and days_per_item is not null order by sort limit 1`;
   return (
     <>
+      {rider.is_admin && (
+        <section aria-label="Admin" className="rounded-2xl bg-ink px-4 py-3.5 text-white">
+          <p className="text-sm font-semibold text-[#facc15]">Admin, other riders never see this</p>
+          <Link href="/admin" className="flex min-h-[52px] items-center">
+            <span className="flex-1"><b className="block text-lg leading-tight">Admin page</b><span className="text-[15px] text-[#d4d4d4]">{check?.n ? `${check.n} tip${check.n === 1 ? "" : "s"} to check` : "No tips to check"}, {riders} rider{riders === 1 ? "" : "s"}</span></span>
+            <Icon name="next" size={18} />
+          </Link>
+        </section>
+      )}
       <section>
         {vs.map((v) => (
           <RowLink key={v.id} href={`/settings/vehicle/${v.id}`} title={v.name}
@@ -27,7 +43,12 @@ export default async function Settings() {
         <RowLink href="/settings/clothing" title="Clothing amounts" sub={rule ? `For example, ${rule.name.toLowerCase()}: ${lastsText(Number(rule.days_per_item))}` : undefined} />
         <RowLink href="/settings/choices" title="Activities and places to sleep" />
         <RowLink href="/settings/skipped" title="Skipped Refueling Points" sub={n.skipped ? `${n.skipped} skipped` : "None"} />
-        <RowLink href="/tips" title="Your tips" sub={n.tips ? `${n.tips} tip${n.tips === 1 ? "" : "s"}` : "None yet"} />
+        <RowLink href="/tips" title="Your tips" sub={n.tips ? `${n.tips} tip${n.tips === 1 ? "" : "s"}, ${n.shared === n.tips ? "" : `${n.shared} `}shared with other riders` : "None yet"} />
+      </section>
+      <section>
+        <h2 className="h2 mb-2">You</h2>
+        <RowLink href="/settings/account" title="Your account" sub={rider.email ?? undefined} />
+        <RowLink href="/welcome/tour" title="Welcome Tour" sub="See it again" />
         <div className="border-t border-line"><Link href="/settings/more" className="lnk">More settings</Link></div>
       </section>
     </>

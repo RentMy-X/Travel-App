@@ -8,6 +8,7 @@ import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
 import { visitShare } from "./visits";
 import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
+import { me } from "./riders";
 
 /**
  * On a trip of more than one day, a stop without a night is not a day of its own: it becomes a via point
@@ -101,7 +102,7 @@ async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Pr
 }
 
 export async function loadTrip(id: number) {
-  const [trip] = await sql<Trip[]>`select * from travel.trips where id = ${id}`;
+  const [trip] = await sql<Trip[]>`select * from travel.trips where id = ${id} and rider_id = ${await me()}`;
   if (!trip) return null;
   trip.start_date = iso(trip.start_date);
   trip.end_date = iso(trip.end_date);
@@ -120,18 +121,18 @@ export async function loadTrip(id: number) {
 }
 
 export async function vehicles(): Promise<Vehicle[]> {
-  return sql<Vehicle[]>`select * from travel.vehicles order by active desc, kind, name`;
+  return sql<Vehicle[]>`select * from travel.vehicles where rider_id = ${await me()} order by active desc, kind, name`;
 }
 
 export async function options(type: "kind" | "activity" | "accommodation"): Promise<string[]> {
-  const rows = await sql<{ value: string }[]>`select value from travel.options where type = ${type} order by sort, value`;
+  const rows = await sql<{ value: string }[]>`select value from travel.options where rider_id = ${await me()} and type = ${type} order by sort, value`;
   return rows.map((r) => r.value);
 }
 
 /** The packing list's groups: the app's own first, then any the rider added. */
 export async function categories(): Promise<string[]> {
   const rows = await sql<{ c: string }[]>`
-    select distinct category as c from travel.packing_items where active
+    select distinct category as c from travel.packing_items where rider_id = ${await me()} and active
     union select distinct category from travel.default_items order by 1`;
   return [...CATEGORIES, ...rows.map((r) => r.c).filter((c) => !CATEGORIES.includes(c))];
 }
@@ -145,7 +146,7 @@ export async function normaliseCategory(c: string): Promise<string> {
 
 /** Clothing is packed for at most this many days; longer trips assume laundry. */
 export async function laundryDays(): Promise<number> {
-  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'laundry_days'`;
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'laundry_days'`;
   const n = Number(r?.value);
   return Number.isFinite(n) && n > 0 ? n : 7;
 }
@@ -172,9 +173,9 @@ type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; 
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
-    select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
+    select id, name, max_day_km from travel.vehicles where rider_id = ${await me()} and kind = 'motorcycle'`;
   // Leisurely trips: a share of the bike's limit, before anything else is taken off.
-  const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where pace = 'leisurely'`).map((r) => String(r.id)));
+  const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where rider_id = ${await me()} and pace = 'leisurely'`).map((r) => String(r.id)));
   const borders = new Map<unknown, string[] | null>();
   const at = (leg: LimitLeg, leisurely: boolean): DayLimit => {
     const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
@@ -225,12 +226,12 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
 /** General daily limit, for days without a motorcycle that has its own. */
 /** Air, car-only and mixed trips are switched off for now (Jesse, Dec 2026). One setting brings them back. */
 export async function allModesOn(): Promise<boolean> {
-  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'all_modes'`;
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'all_modes'`;
   return r?.value === "on";
 }
 
 export async function maxDayKm(): Promise<number> {
-  const [r] = await sql<{ value: string }[]>`select value from travel.settings where key = 'max_day_km'`;
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'max_day_km'`;
   const n = Number(r?.value);
   return Number.isFinite(n) && n > 0 ? n : 400;
 }
@@ -369,7 +370,7 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
  */
 export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
   if (trip.status === "reviewed" || trip.end_date < today()) return;
-  const master = await sql<PackingItem[]>`select * from travel.packing_items where active order by sort, id`;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active order by sort, id`;
   const fit = matchItems(master, trip, legs, stays);
   const support = hasSupport(trip, legs);
   await sql.begin(async (tx) => {

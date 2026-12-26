@@ -2,9 +2,10 @@ import ActionButton from "@/components/ActionButton";
 import { allowStation } from "@/app/actions";
 import { sql } from "@/lib/db";
 import { stopName } from "@/lib/tripSteps";
+import { me } from "@/lib/riders";
 
 export default async function Skipped() {
-  const skipped = await sql<{ id: number; label: string; skipped_at: string }[]>`select id, label, skipped_at::date::text as skipped_at from travel.skipped_stations order by skipped_at desc`;
+  const skipped = await sql<{ id: number; label: string; skipped_at: string }[]>`select id, label, skipped_at::date::text as skipped_at from travel.skipped_stations where rider_id = ${await me()} order by skipped_at desc`;
   if (!skipped.length) return <p>None. Choose &quot;Don&apos;t use this one&quot; on a fuel stop, and that Refueling Point is never suggested again.</p>;
   return (
     <>

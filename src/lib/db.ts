@@ -1,24 +1,33 @@
-import postgres from "postgres";
-
-declare global {
-  var __sql: ReturnType<typeof postgres> | undefined;
-}
+import type { TransactionSql } from "postgres";
+import { raw } from "./rawDb";
+import { me } from "./riders";
 
 /**
- * Postgres client (Supabase transaction pooler, port 6543). All tables live in the "travel" schema.
- * Avoid running several queries at once with Promise.all: postgres.js would pipeline them on one
- * connection, which can leave Supabase's pooler waiting forever. The role's statement_timeout (30 s)
- * and the short idle timeout below stop a stuck connection from blocking the app.
+ * The database for everything a rider has. Every query runs in a transaction that first tells the database which rider is
+ * logged in; the database then shows and changes only that rider's rows (row level security, db/0026_riders_lock.sql).
+ * Nobody logged in: the query never runs, and the rider is sent to the login screen.
  */
-export const sql =
-  globalThis.__sql ??
-  postgres(process.env.DATABASE_URL!, {
-    prepare: false,
-    max: 5,
-    idle_timeout: 10,
-    max_lifetime: 60 * 5,
-    connect_timeout: 10,
-    types: { numeric: { to: 1700, from: [1700], serialize: String, parse: Number } },
-  });
+async function asRider<T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> {
+  const rider = await me();
+  return (await raw.begin(async (tx) => {
+    await tx`select set_config('travel.rider', ${String(rider)}, true)`;
+    return work(tx);
+  })) as T;
+}
 
-globalThis.__sql = sql;
+/** A query is only run when it is awaited, so that it can also be a part of another query (sql`... ${sql`and active`}`). */
+function lazy(first: unknown, ...rest: unknown[]) {
+  const q = (raw as unknown as (...a: unknown[]) => Promise<unknown>)(first, ...rest);
+  if (!Array.isArray((first as { raw?: unknown })?.raw)) return q; // sql(values), sql("table"): a helper, not a query
+  const run = () => asRider(async (tx) => await tx`${q as never}`);
+  return Object.assign(q, {
+    then: (ok?: ((v: unknown) => unknown) | null, no?: ((e: unknown) => unknown) | null) => run().then(ok, no),
+    catch: (no?: ((e: unknown) => unknown) | null) => run().catch(no),
+    finally: (f?: (() => void) | null) => run().finally(f),
+  });
+}
+
+export const sql = Object.assign(lazy, {
+  json: raw.json,
+  begin: (work: (tx: TransactionSql) => Promise<unknown>) => asRider(work),
+}) as unknown as Pick<typeof raw, "json"> & { begin<T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> } & typeof raw;

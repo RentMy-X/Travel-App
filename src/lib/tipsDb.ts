@@ -3,16 +3,16 @@ import { today } from "./dates";
 import { haversineKm } from "./geo";
 import { blockedOn, blocks, goodStops, inSpot, tipDay, TIP_KM, type Tip } from "./tips";
 import type { FuelPlan } from "./types";
+import { me } from "./riders";
 
-/**
- * The tips that count for the rider, newest first. Everything in the table is the owner's own for now; once other
- * riders can join this becomes "my own, plus approved ones of others".
- */
+/** The tips that count for the rider, newest first: their own (also while they wait for the check, or if they aren't shared), and approved ones of others. */
 export async function loadTips(): Promise<Tip[]> {
+  const rider = await me();
   const rows = await sql<(Omit<Tip, "spotted_at"> & { spotted_at: Date })[]>`
     select t.id, client_id, lat, lon, radius_m, accuracy_m, source, place, type, fuel_status, note, spotted_at,
-      exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo
-    from travel.tips t where status <> 'rejected' order by spotted_at desc, id desc`;
+      exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo,
+      t.rider_id is not distinct from ${rider} as mine, t.status
+    from travel.tips t where t.rider_id = ${rider} or t.status = 'approved' order by spotted_at desc, id desc`;
   return rows.map((r) => ({ ...r, spotted_at: r.spotted_at.toISOString() }));
 }
 
@@ -29,7 +29,7 @@ export function tipOpts(tips: Tip[], day: string) {
  */
 export async function markDays(before: Tip[], after: Tip[], spots: { lat: number; lon: number; radius_m: number }[]) {
   const legs = await sql<{ id: number; day: string; fuel: FuelPlan }[]>`
-    select id, day::text as day, fuel from travel.legs where fuel is not null and mode <> 'air' and day >= ${today()}`;
+    select id, day::text as day, fuel from travel.legs where rider_id = ${await me()} and fuel is not null and mode <> 'air' and day >= ${today()}`;
   const ids = legs.filter(({ day, fuel }) => {
     const was = blockedOn(before, day), now = blockedOn(after, day);
     const near = (km: number, pts: [number, number][]) => spots.some((s) => pts.some((p) => haversineKm(p, [s.lat, s.lon]) <= km));

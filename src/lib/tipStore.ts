@@ -102,6 +102,15 @@ export async function keepTip(t: TipInput): Promise<{ kept: boolean }> {
   return { kept: ok };
 }
 
+/** Another rider uses this phone now, or the rider logged out: nothing stays behind. */
+export async function clearTips() {
+  await loadWaiting();
+  await disk("readwrite", (s) => s.clear());
+  show([]); showArrived([]);
+}
+/** Finished or not, everything that isn't in the app yet. */
+export const notSent = () => list.length;
+
 let sending: Promise<number> | null = null;
 /** Send everything that waits. Returns how many arrived. */
 export function sendTips(): Promise<number> {
@@ -117,7 +126,7 @@ export function sendTips(): Promise<number> {
       try {
         const { rev: _rev, failed: _failed, ...body } = t;
         const r = await fetch("/api/tips", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
-        if (r.redirected) break; // the passcode is asked again: keep it until the rider is in
+        if (r.redirected) break; // logged out: keep it until the rider is in again
         if (r.status === 400) failed = ((await r.json()) as { error: string }).error;
         else if (!r.ok) continue;
       } catch { break; } // no signal

@@ -5,6 +5,7 @@ import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
 import { TWISTY } from "@/lib/limits";
 import { visitCosts } from "@/lib/visits";
+import { owns } from "@/lib/own";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -15,6 +16,7 @@ export const maxDuration = 120;
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${id}`;
   if (!row) return Response.json({ error: "That day no longer exists." }, { status: 404 });
   const t = await loadTrip(Number(row.trip_id));

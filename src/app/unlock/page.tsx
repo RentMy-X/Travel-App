@@ -1,21 +1,22 @@
-"use client";
+import { cookies } from "next/headers";
+import Door, { Sand } from "@/components/Door";
+import DoorForm from "@/components/DoorForm";
+import { PASS_COOKIE, passToken } from "@/lib/auth";
+import { ownerLogin } from "@/lib/riders";
 
-import { useActionState } from "react";
-import { unlock } from "../actions";
+export const dynamic = "force-dynamic";
 
-export default function Unlock() {
-  const [error, action, pending] = useActionState(unlock, null);
+/** Once: Jesse chooses a login, on a phone that already has the passcode. After that: the passcode as a spare key for Jesse's own login. */
+export default async function Unlock() {
+  const code = process.env.APP_PASSCODE, owner = await ownerLogin();
+  const first = !!owner && !owner.email;
+  const known = first && !!code && (await cookies()).get(PASS_COOKIE)?.value === (await passToken(code));
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-6">
-      <div className="text-center text-5xl">📍</div>
-      <h1 className="h1 text-center">Trips</h1>
-      <form action={action} className="space-y-3">
-        <label className="label" htmlFor="code">Passcode</label>
-        <input id="code" name="code" type="password" inputMode="text" autoComplete="current-password" className="input" autoFocus />
-        {error && <p className="text-sm text-alert">{error}</p>}
-        <button className="btn w-full" disabled={pending}>Open</button>
-        <p className="muted text-center">You only need this once on each device.</p>
-      </form>
-    </main>
+    <Door title={known ? `Hello ${owner.name}` : first ? "The first login" : "Spare key"} sub={first ? "The app now has a login for each rider." : "For the owner of the app only."}>
+      <p className="leading-snug">{first ? "Everything that is in the app now stays yours: trips, bikes, packing list, settings and tips." : "With the passcode you set a new email address and password for your own login. Other phones have to log in again."}</p>
+      <DoorForm way={{ on: "owner", first, known }} button="Save my login">
+        {first && <Sand title="Keep your passcode"><p>It becomes your spare key: with it you can set a new password for your own login, if you ever forget it.</p></Sand>}
+      </DoorForm>
+    </Door>
   );
 }

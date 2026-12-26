@@ -7,6 +7,7 @@ import { fmtRange, isUndated, iso } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
+import { me } from "@/lib/riders";
 
 export default async function Pack({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,7 +18,7 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
   const modes = tripModes(t.trip, t.legs);
   const notes = await sql<{ id: number; name: string; start_date: string; end_date: string; review_notes: string }[]>`
     select t.id, t.name, t.start_date, t.end_date, t.review_notes from travel.trips t
-    where t.id <> ${+id} and t.review_notes is not null
+    where t.rider_id = ${await me()} and t.id <> ${+id} and t.review_notes is not null
       and (t.kind = ${t.trip.kind} or t.mode = any(${[...modes, t.trip.mode]}::text[]))
     order by t.start_date desc limit 5`;
 

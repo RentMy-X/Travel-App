@@ -1,5 +1,7 @@
 import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { sql } from "@/lib/db";
+import { owns } from "@/lib/own";
+import { countPdf } from "@/lib/riders";
 import { borderCountries } from "@/lib/borders";
 import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
@@ -92,6 +94,7 @@ function errorPage(id: string, msg: string): Response {
 
 export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+  if (!(await owns("trips", id))) return new Response("Trip not found", { status: 404 });
   try {
     return await makePdf(id, true);
   } catch (e) {
@@ -232,6 +235,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
     </Document>
   );
   const buf = await renderToBuffer(doc);
+  await countPdf().catch((e) => console.error("Counting the PDF failed", e));
   const file = `${title.replace(/[^\w\- ]+/g, "").trim() || "trip"}.pdf`;
   return new Response(new Uint8Array(buf), {
     headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${file}"` },

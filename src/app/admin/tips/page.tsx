@@ -1,0 +1,30 @@
+import { notFound } from "next/navigation";
+import { Screen, ScreenHead } from "@/components/Screen";
+import TipCheck from "@/components/TipCheck";
+import { daysBetween, fmtDay, today } from "@/lib/dates";
+import { sql } from "@/lib/db";
+import { admin } from "@/lib/riders";
+import { tipDay, tipTitle, type Tip } from "@/lib/tips";
+
+/** Finished tips of other riders that wait for a yes or no. Nothing here says whose they are. */
+export default async function TipsToCheck() {
+  const me = await admin();
+  if (!me) notFound();
+  const tips = await sql<(Pick<Tip, "id" | "lat" | "lon" | "place" | "type" | "fuel_status" | "note" | "has_photo"> & { spotted_at: Date; seen: string })[]>`
+    select id, lat, lon, place, type, fuel_status, note, spotted_at, updated_at::text as seen, exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo
+    from travel.tips t where status = 'new' and type is not null and rider_id is distinct from ${me.id} order by spotted_at, id`;
+  const when = (d: Date) => { const day = tipDay({ spotted_at: d.toISOString() }), n = daysBetween(day, today()); return n <= 0 ? "today" : n === 1 ? "yesterday" : n < 7 ? `${n} days ago` : fmtDay(day, { day: "numeric", month: "short", year: "numeric" }); };
+  return (
+    <>
+      <ScreenHead back="/admin" title="Tips to check" sub="From other riders" />
+      <Screen>
+        {!tips.length && <p>Nothing to check.</p>}
+        {tips.map((t) => (
+          <TipCheck key={`${t.id}-${t.seen}`} id={Number(t.id)} seen={t.seen} lat={t.lat} lon={t.lon} title={tipTitle(t)} note={t.note} photo={t.has_photo}
+            sub={[t.place && t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(","), when(t.spotted_at)].filter(Boolean).join(", ")} />
+        ))}
+        <p className="text-[15px] leading-snug text-muted">Approve: all riders see it, and a closed station changes their fuel stops. Do not share: it stays with the rider who added it. Your own tips are approved at once.</p>
+      </Screen>
+    </>
+  );
+}

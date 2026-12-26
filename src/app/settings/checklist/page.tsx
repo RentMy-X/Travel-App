@@ -1,9 +1,10 @@
 import SaveButton from "@/components/SaveButton";
 import { saveCheckTemplate } from "@/app/actions";
 import { sql } from "@/lib/db";
+import { me } from "@/lib/riders";
 
 export default async function ChecklistSettings() {
-  const rows = await sql<{ id: number; text: string; modes: string[]; active: boolean }[]>`select * from travel.check_templates order by sort, id`;
+  const rows = await sql<{ id: number; text: string; modes: string[]; active: boolean }[]>`select * from travel.check_templates where rider_id = ${await me()} order by sort, id`;
   return (
     <>
       <p className="muted">Pre-departure checks. Modes: air, car, motorcycle, moto_support (comma separated). Empty means every trip.</p>

@@ -7,10 +7,11 @@ import { sql } from "@/lib/db";
 import { toInput } from "@/lib/itemInput";
 import { categories, options } from "@/lib/trips";
 import type { PackingItem } from "@/lib/types";
+import { me } from "@/lib/riders";
 
 export default async function OwnItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [i] = /^\d+$/.test(id) ? await sql<PackingItem[]>`select * from travel.packing_items where id = ${id}` : [];
+  const [i] = /^\d+$/.test(id) ? await sql<PackingItem[]>`select * from travel.packing_items where id = ${id} and rider_id = ${await me()}` : [];
   if (!i && id !== "new") notFound();
   const back = "/settings/packing";
   return (

@@ -1,0 +1,31 @@
+import { redirect } from "next/navigation";
+import BikeWizard from "@/components/BikeWizard";
+import BetaNotice from "@/components/BetaNotice";
+import BikeIcon from "@/components/BikeIcon";
+import Door from "@/components/Door";
+import TourOffer from "@/components/TourOffer";
+import { rider } from "@/lib/riders";
+import { vehicles } from "@/lib/trips";
+
+export const dynamic = "force-dynamic";
+
+/** A new rider's first screens, one after the other: the Beta notice, the first bike, and the offer of the Welcome Tour. */
+export default async function Welcome() {
+  const r = await rider();
+  if (r.welcome === "beta") return <BetaNotice />;
+  if (r.welcome === "bike") return <BikeWizard />;
+  if (r.welcome === "done") redirect("/");
+  const bike = (await vehicles()).find((v) => v.kind === "motorcycle");
+  return (
+    <Door title="Your bike is ready">
+      {bike && (
+        <section className="flex items-center gap-3.5 rounded-[18px] border border-line p-4">
+          <BikeIcon kind={bike.icon} color={bike.icon_color} className="h-10 w-16 shrink-0" />
+          <div className="min-w-0"><b className="block text-[19px] leading-tight break-words">{bike.name}</b><span className="text-[15px] leading-snug text-muted">{bike.max_day_km} km a day, fuel every {bike.refuel_km} km, never more than {bike.max_km} km</span></div>
+        </section>
+      )}
+      <p className="leading-snug">Your packing list is ready too. It starts with the usual things for a bike trip, and you change it as you like.</p>
+      <TourOffer />
+    </Door>
+  );
+}

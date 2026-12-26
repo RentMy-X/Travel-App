@@ -2,12 +2,13 @@ import SaveButton from "@/components/SaveButton";
 import { RowLink } from "@/components/Screen";
 import { saveAllModes, saveMaxDayKm } from "@/app/actions";
 import { allModesOn, maxDayKm } from "@/lib/trips";
+import { isAdmin } from "@/lib/admin";
 import { mapServiceStatus } from "@/lib/geoapify";
 
 export default async function More() {
   const dayKm = await maxDayKm();
   const allModes = await allModesOn();
-  const mapService = await mapServiceStatus();
+  const mapService = (await isAdmin()) ? await mapServiceStatus() : null;
   return (
     <>
       <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
@@ -30,7 +31,7 @@ export default async function More() {
         <SaveButton label="Save" />
       </form>
       <RowLink href="/settings/checklist" title="Checklist" sub="Things to do before a trip" />
-      <p className="muted border-t border-line pt-3">Map service: {mapService}</p>
+      {mapService && <p className="muted border-t border-line pt-3">Map service: {mapService}</p>}
     </>
   );
 }

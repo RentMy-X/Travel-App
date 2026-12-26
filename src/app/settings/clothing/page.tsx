@@ -8,10 +8,11 @@ import { sql } from "@/lib/db";
 import { ruleText } from "@/lib/packing";
 import { laundryDays } from "@/lib/trips";
 import type { ClothingRule } from "@/lib/types";
+import { me } from "@/lib/riders";
 
 /** How long one of each clothing item lasts the rider (Jesse, Dec 22 and 26: days per item, not items per day). */
 export default async function ClothingAmounts() {
-  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules order by sort, id`;
+  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} order by sort, id`;
   const laundry = await laundryDays();
   const off = rules.filter((r) => !r.active);
   const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;

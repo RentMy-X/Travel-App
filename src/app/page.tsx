@@ -13,6 +13,8 @@ import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/ty
 import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
 import TipsWaiting from "@/components/TipRows";
+import { me, rider } from "@/lib/riders";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,8 @@ const SHOW_COPY = false;
 const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcycle: "🏍️", moto_support: "🏍️🚙", mixed: "🔀" };
 
 export default async function Home() {
+  // A new rider first gets the Beta notice, a first bike and the offer of the tour.
+  if ((await rider()).welcome !== "done") redirect("/welcome");
   const all = await allModesOn();
   const trips = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number })[]>`
     select t.*,
@@ -29,12 +33,12 @@ export default async function Home() {
            exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support,
            (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions
     from travel.trips t
-    where not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
+    where t.rider_id = ${await me()} and not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
       and (${all} or t.mode in ('motorcycle', 'moto_support')
        or exists (select 1 from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support')))
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place }[]>`
-    select trip_id, from_place, to_place from travel.legs order by trip_id, seq`;
+    select trip_id, from_place, to_place from travel.legs where rider_id = ${await me()} order by trip_id, seq`;
   const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
@@ -112,7 +116,12 @@ export default async function Home() {
         )}
         <section className="space-y-2.5">
           {now.length > 0 && <h2 className="h2">Coming up</h2>}
-          {upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : <ul className="space-y-3.5">{upcoming.map(card)}</ul>}
+          {!trips.length ? (
+            <Link href="/trips/new" className="block rounded-[18px] bg-sand p-[18px]">
+              <h2 className="text-[22px] leading-tight font-bold">Where do you want to go first?</h2>
+              <p className="mt-1 leading-snug">You need a start and a destination. Dates can wait.</p>
+            </Link>
+          ) : upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : <ul className="space-y-3.5">{upcoming.map(card)}</ul>}
         </section>
         {past.length > 0 && (
           <details className="group border-b border-line">

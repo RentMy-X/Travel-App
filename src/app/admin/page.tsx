@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
+import { fmtDay } from "@/lib/dates";
+import { sql } from "@/lib/db";
+import { admin, listRiders } from "@/lib/riders";
+
+type Totals = { trips: number; km: number; ridden: number; tripDays: number | null; activeDays: number; riders: number; pdfs: number; tips: number };
+
+export default async function Admin() {
+  const me = await admin();
+  if (!me) notFound();
+  const riders = await listRiders();
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}`;
+  const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
+  const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
+  const stats: [string, string][] = [
+    [String(a.trips), `${s(a.trips, "trip")} planned`], [`${a.km.toLocaleString("en-US")} km`, "planned"],
+    [String(a.ridden), `${s(a.ridden, "trip")} ridden`], [a.tripDays == null ? "–" : `${Number(a.tripDays)} ${s(Number(a.tripDays), "day")}`, "average trip"],
+    [String(a.activeDays), `${s(a.activeDays, "day")} with someone in the app`], [String(a.tips), `${s(a.tips, "tip")} added`],
+    [String(a.pdfs), `trip ${s(a.pdfs, "PDF")} downloaded`], [String(a.riders), `${s(a.riders, "rider")} used the app`],
+  ];
+  return (
+    <>
+      <ScreenHead back="/settings" title="Admin page" sub="Only admins see this" />
+      <Screen className="space-y-6 !pb-16">
+        <section>
+          <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
+          <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />
+        </section>
+        <section>
+          <h2 className="h2 mb-2">Riders</h2>
+          {riders.map((r) => {
+            const sub = !r.joined ? (r.link ? "Invited, link not used yet" : "Invited, link out of date") : [r.blocked && "Blocked", r.is_admin && "Admin", `Joined ${fmtDay(r.joined, { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean).slice(0, 2).join(", ");
+            return r.id === me.id
+              ? <div key={r.id} className="row active:!bg-transparent"><RowBody icon="user" title={r.name} sub="Admin, this is you" right={<span />} /></div>
+              : <RowLink key={r.id} href={`/admin/rider/${r.id}`} icon="user" title={r.name} sub={sub} />;
+          })}
+          <div className="border-t border-line pt-3.5"><Link href="/admin/invite" className="btn w-full">Invite a rider</Link></div>
+        </section>
+        <section>
+          <h2 className="h2">Activity in the app</h2>
+          <p className="mb-2 text-[15px] text-muted">All riders together, last 30 days</p>
+          <dl className="grid grid-cols-2 gap-x-5">
+            {stats.map(([v, l]) => <div key={l} className="flex flex-col-reverse justify-end border-t border-line py-3"><dt className="text-[15px] leading-snug text-muted">{l}</dt><dd className="text-[26px] leading-tight font-bold">{v}</dd></div>)}
+          </dl>
+        </section>
+        <p className="text-[15px] leading-snug text-muted">Totals only: no names, towns or routes. While there are only two riders, you can still work out the other one&apos;s part by taking off your own.</p>
+      </Screen>
+    </>
+  );
+}
