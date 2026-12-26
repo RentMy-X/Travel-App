@@ -125,7 +125,10 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
       ?? calm.find(keeps) ?? calm[0] ?? near.find((t) => t.km <= from + reach);
     // Nothing within reach: the nearest town past it, and the day screen will say it is too long.
     if (!pick) {
-      const past = (await lookup(line, from + reach * 1.25)).filter((t) => !used.has(short(t.name)) && t.km > from + reach && total - t.km > 15 / scale).sort((a, b) => a.km - b.km);
+      let past: TownOption[] = [];
+      for (let at = from + reach * 1.25, n = 0; !past.length && n < 4 && at < total; at += 120, n++) {
+        past = (await lookup(line, at)).filter((t) => !used.has(short(t.name)) && t.km > from + reach && total - t.km > 15 / scale).sort((a, b) => a.km - b.km);
+      }
       if (!past.length) break;
       pick = past[0];
     }
@@ -207,7 +210,7 @@ export async function withTowns(
       found.set(k, f);
     }
     const same = f.from === `${l.from.lat},${l.from.lon}`;
-    split.push(same ? { towns: f.towns, via: f.cut } : { towns: [...f.towns].reverse(), via: [...f.cut].reverse().map((v) => [...v].reverse()) });
+    split.push(same ? { towns: f.towns, via: f.cut } : { towns: [...f.towns].reverse(), via: [...f.cut].reverse().map((vs) => [...vs].reverse().map((v) => l.via.find((x) => samePlace(x, v)) ?? v)) });
   }
 
   const extra = split.reduce((a, s) => a + s.towns.length, 0);

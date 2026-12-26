@@ -50,14 +50,24 @@ function direct({ trip, legs, stays }: T): (l: Leg) => boolean {
 }
 
 /** A visit after which the rider rode on: with other days, that is a new question. */
-const asked = (p: Place): Place => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.visit ? { visit: p.visit } : {}) });
+const asked = (p: Place): Place => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.visit ? { visit: p.visit } : {}), ...(p.back ? { back: true } : {}) });
 
 /**
  * The trip without the app's own towns, ready to be split into days again. `fixed` rides are left as they are.
  * `auto`: the app plans again without asking, so it adds no night between towns the rider chose.
+ * `drop`: only the rides through these places change, and they no longer go there.
  */
-export function withoutTowns(t: T, limit: number, today: string, auto = false): { legs: PlannedLeg[]; stays: PlannedStay[] } {
-  const gone = movable(t, today);
+export function withoutTowns(t: T, limit: number, today: string, auto = false, drop?: Place[]): { legs: PlannedLeg[]; stays: PlannedStay[] } {
+  const all = movable(t, today);
+  const only = drop && new Set(t.legs.filter((l) => l.via.some((v) => drop.includes(v))));
+  // The whole ride such a day belongs to: the days before and after it, up to a night that stays.
+  if (only) for (const l of [...only]) {
+    const i = t.legs.indexOf(l);
+    for (let j = i; j > 0 && all.has(t.legs[j - 1]); j--) only.add(t.legs[j - 1]);
+    for (let j = i; all.has(t.legs[j]); j++) only.add(t.legs[j + 1]);
+  }
+  const gone = only ? new Set([...all].filter((l) => only.has(l))) : all;
+  const viaOf = (l: Leg) => (drop ? l.via.filter((v) => !drop.includes(v)) : l.via);
   const splits = auto ? direct(t) : () => true;
   const legs: PlannedLeg[] = [];
   let open: PlannedLeg | null = null;
@@ -65,13 +75,27 @@ export function withoutTowns(t: T, limit: number, today: string, auto = false): 
     const joined: PlannedLeg | null = open;
     // A ride made of several days gets the last one's day, so that the night at its end is still found.
     const ride: PlannedLeg = joined
-      ? { ...joined, day: l.day, to: l.to_place, via: [...joined.via, ...(l.from_place.visit ? [l.from_place] : []), ...l.via].map(asked) }
-      : { day: l.day, from: l.from_place, to: l.to_place, via: l.via, fixed: l.mode === "air" || l.day <= today || limitState(l, limit) === "accepted" || !splits(l) };
+      ? { ...joined, day: l.day, to: l.to_place, via: [...joined.via, ...(l.from_place.visit ? [l.from_place] : []), ...viaOf(l)].map(asked) }
+      : { day: l.day, from: l.from_place, to: l.to_place, via: viaOf(l), fixed: only ? !only.has(l) : l.mode === "air" || l.day <= today || limitState(l, limit) === "accepted" || !splits(l) };
     if (gone.has(l)) open = { ...ride, fixed: false };
     else { legs.push(ride); open = null; }
   }
   const dropped = new Set([...gone].map((l) => nightAfter(t.stays, l)));
   return { legs, stays: t.stays.filter((s) => !dropped.has(s)).map((s) => ({ place: s.place, check_in: s.check_in, check_out: s.check_out, added: s.added })) };
+}
+
+/**
+ * Places a there-and-back trip rides through once more, only because the app used to put every town on the way there on the
+ * way back too (Jesse, Dec 26: that must not be assumed). Not the ones the rider asked for (`back`), and only days to come.
+ */
+export function passedAgain({ trip, legs }: Pick<T, "trip" | "legs">, today: string): Place[] {
+  if (trip.direction !== "return" || trip.towns_km == null || trip.suggest_stops) return [];
+  const been: Place[] = [], again: Place[] = [];
+  for (const l of legs) {
+    if (l.mode !== "air" && l.day > today) again.push(...l.via.filter((v) => !v.back && been.some((b) => samePlace(b, v))));
+    been.push(...l.via, l.to_place);
+  }
+  return again;
 }
 
 /** The new last day: days after the last ride or night, if any, are kept. */

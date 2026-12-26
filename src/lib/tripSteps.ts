@@ -1,7 +1,7 @@
 import { FAR_KM, limitState, stretchKm } from "./limits";
 import { crowKm, haversineKm } from "./geo";
 import { lateVisit, samePlace } from "./visits";
-import { appNight, askNewTowns } from "./newTowns";
+import { appNight, askNewTowns, passedAgain } from "./newTowns";
 import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
 import type { DayLimit, dayLimits } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
@@ -101,7 +101,7 @@ export function dayPlaces(l: Leg): string {
 }
 
 /** The box at the top of a trip. `head` is its small heading (none for "the app is busy"); `line` is the short version on the trip's card. */
-export type Step = { head?: string; title: string; sub: string; button?: string; href?: string; after?: string; line: string; todo: boolean; newTowns?: boolean };
+export type Step = { head?: string; title: string; sub: string; button?: string; href?: string; after?: string; line: string; todo: boolean; newTowns?: "all" | "back" };
 const NEXT = "Next step";
 
 /** "Suggest new towns?" after a bike or pace change, or null when there is nothing to ask. */
@@ -117,7 +117,20 @@ export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null
     head: NEXT, title: `Suggest new towns${who}?`,
     sub: `You can ride up to ${limit} km a day now. Your towns were chosen for ${t.trip.towns_km} km a day. With new towns, ${then}.`,
     after: "Your destination, rest days and towns you chose yourself stay.",
-    line: "Next: new towns, or keep yours?", todo: true, newTowns: true,
+    line: "Next: new towns, or keep yours?", todo: true, newTowns: "all",
+  };
+}
+
+/** "Ride through Paternoster again?" for trips from before Dec 26, or null. */
+function backStep(t: T, today: string): Step | null {
+  const names = [...new Set(passedAgain(t, today).map((p) => short(p.name)))];
+  if (!names.length) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return {
+    head: NEXT, title: `Ride through ${list} again?`,
+    sub: `Your way back goes through ${list}, because you added ${names.length === 1 ? "it" : "them"} for the way there.`,
+    after: `With the normal route home, the app chooses new towns for that part. ${isUndated(iso(t.trip.start_date)) ? "The trip may get shorter." : "You may be home earlier."} The rest of the trip stays.`,
+    line: `Next: ${list} on the way back too?`, todo: true, newTowns: "back",
   };
 }
 
@@ -148,6 +161,8 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
 
   const ask = newTownsStep(t, limitOf, today);
   if (ask) return ask;
+  const again = backStep(t, today);
+  if (again) return again;
   if (!legs.length) return { title: "Add your first day", sub: "This trip has no days yet.", line: "No days yet", todo: true };
   const all = road.map((l) => ({ l, p: dayProblem(t, l, limitOf) })).filter((x): x is { l: Leg; p: Problem } => !!x.p);
   // Days still being worked out are not the rider's job, unless planning them failed.

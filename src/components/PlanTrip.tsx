@@ -283,6 +283,12 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
                   <div key={i} id={`via-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
                     <PlacePicker label="On the way" value={v.place} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(place) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, place } : y))); }} />
                     {v.place && <StopTime stop={v} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, ...x } : y))); }} />}
+                    {v.place && p.shape === "return" && (
+                      <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-2.5 font-semibold">
+                        <span>Also on the way back<span className="block text-[15px] font-normal text-muted">{!v.back ? "Now only on the way there" : v.nights > 0 ? "One more night there" : v.visit ? "Visit it again" : "Ride through it again"}</span></span>
+                        <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={!!v.back} onChange={(e) => setVia(via.map((y, j) => (j === i ? { ...y, back: e.target.checked } : y)))} />
+                      </label>
+                    )}
                     {!v.place && <button type="button" className="lnk" onClick={() => { setHint(null); setVia(via.filter((_, j) => j !== i)); }}>Remove</button>}
                   </div>
                 ))}

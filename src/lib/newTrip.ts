@@ -2,8 +2,8 @@ import { addDays, daysBetween, UNDATED_START } from "./dates";
 import type { Direction, Mode, Place, TripMode, Visit } from "./types";
 
 /** What the rider fills in on Plan a trip (three steps). */
-/** `visit`: without a night, how long the rider stops there. */
-export type PlanStop = { place: Place | null; nights: number; visit?: Visit };
+/** `visit`: without a night, how long the rider stops there. `back`: a town on the way there that is also on the way back. */
+export type PlanStop = { place: Place | null; nights: number; visit?: Visit; back?: boolean };
 export type TripPlan = {
   shape: "return" | "loop" | "oneway";
   start: Place | null; destination: Place | null;
@@ -57,9 +57,9 @@ export function buildPlan(p: TripPlan): Planned | null {
   }
 
   if (!p.destination) return null;
-  // Towns on the way there are visited once: the way back only passes them.
+  // A town on the way there is only on the way back too when the rider says so (Jesse, Dec 26): then for one night, the same visit, or to ride through.
   const there = p.suggest ? filled(p.via) : filled(p.there);
-  const back = p.suggest ? filled(p.via).reverse().map((s) => ({ place: s.place, nights: 0 })) : filled(p.back);
+  const back = p.suggest ? filled(p.via).filter((s) => s.back).reverse().map((s) => ({ place: { ...s.place, back: true }, nights: Math.min(1, s.nights), visit: s.visit })) : filled(p.back);
   if (p.shape === "oneway") {
     there.forEach(sleep);
     ride(p.destination);

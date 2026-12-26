@@ -70,7 +70,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
             {step.sub && <p className="leading-snug">{step.sub}</p>}
           </div>
           {step.button && <Link href={step.href!} className="btn w-full">{step.button}</Link>}
-          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} /> : replan}
+          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} back={step.newTowns === "back"} /> : replan}
           {step.after && <p className="text-[15px] leading-snug text-muted">{step.after}</p>}
         </section>}
         {!step && replan}
