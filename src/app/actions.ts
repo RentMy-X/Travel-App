@@ -19,7 +19,7 @@ import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
-import { lateVisit, samePlace, viaKm } from "@/lib/visits";
+import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
 import { shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
@@ -877,7 +877,8 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
   if (samePlace(place, a.to_place)) return { error: `This day already ends in ${place.name.split(",")[0]}.` };
   const [trip] = await sql<{ direction: string }[]>`select direction from travel.trips where id = ${cur.trip_id}`;
   // A stop on the way home with the same name is another night, not where this day goes on to.
-  const go = stopsAhead(legs, i, trip.direction === "circular").find((l) => l.to_place.name === place.name);
+  const go = stopsAhead(legs, i, trip.direction === "circular").find((l) => sameTown(l.to_place, place));
+  if (go) place = go.to_place; // the town as the trip knows it
   const j = go ? legs.indexOf(go) : -1;
 
   if (j === -1 && !legs[i + 1] && last === "rideOn") {
@@ -958,7 +959,8 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
   if (daysBetween(day, b.day) < 1) return { error: "That day already has travel. Reload the page." };
   const x = b.from_place;
   const [trip] = await sql<{ direction: string }[]>`select direction from travel.trips where id = ${cur.trip_id}`;
-  const go = stopsAhead(legs, i, trip.direction === "circular", true).find((l) => l.to_place.name === place.name);
+  const go = stopsAhead(legs, i, trip.direction === "circular", true).find((l) => sameTown(l.to_place, place));
+  if (go) place = go.to_place;
   const k = go ? legs.indexOf(go) : -1;
   if (place.name === x.name || haversineKm([x.lat, x.lon], [place.lat, place.lon]) < 3)
     return { error: `You're already in ${x.name.split(",")[0]} that day. Pick a different town to ride to, or keep it as a rest day.` };

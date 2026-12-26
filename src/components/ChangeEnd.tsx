@@ -8,7 +8,7 @@ import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
 import { acceptOverLimit, changeDayEnd } from "@/app/actions";
 import type { Place } from "@/lib/types";
-import { samePlace } from "@/lib/visits";
+import { samePlace, sameTown } from "@/lib/visits";
 
 /** A place where a later day ends: picking it skips the days in between. */
 export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number;
@@ -21,7 +21,7 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
   const [place, setPlace] = useState<Place | null>(null);
   const { pending, run, note } = useChange(onDone);
   const short = (n: string) => n.split(",")[0];
-  const hit = place ? later.find((l) => l.place.name === place.name) : undefined;
+  const hit = place ? later.find((l) => sameTown(l.place, place)) : undefined;
   // The town the day ends in now, picked again.
   const same = !!place && samePlace(place, now.place);
   const near = later.filter((l) => l.km <= reach);
