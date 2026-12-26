@@ -18,18 +18,20 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   const trip = `/trips/${id}`, base = `${trip}/day/${leg.id}`;
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const day = dayNo(start, leg.day);
-  const lim = (await dayLimits())(leg);
+  const limitOf = await dayLimits(), lim = limitOf(leg);
+  // Another end means another road, so what comes off for the twisty road of now doesn't count for it.
+  const free = limitOf({ ...leg, fuel: leg.fuel && { ...leg.fuel, twisty_km: 0 } }), reach = free.longKm ?? free.km;
   const state = limitState(leg, lim.km);
   // Too long, but the rider may ride it anyway: a little over the limit, or within the bike's normal limit on a leisurely trip.
   const keep = state === "over" || (state === "far" && !!lim.longKm && leg.fuel!.route_km <= lim.longKm);
 
   // Home within this day's reach, skipping the nights in between: its own row, so that it is easy to find (Jesse, Dec 26).
-  const home = c.later.find((l) => l.home && l.km <= (lim.longKm ?? lim.km));
+  const home = c.later.find((l) => l.home && l.km <= reach);
 
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
-      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={lim.longKm ?? lim.km} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
+      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
         finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></Screen>
     </>
   );

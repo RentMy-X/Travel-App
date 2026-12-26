@@ -15,8 +15,8 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
   if (!t || !run) redirect(`/trips/${id}`);
   const start = iso(t.trip.start_date);
   const j = t.legs.findIndex((l) => l.id === run.next.id);
-  // As far as the bike goes in a day at its normal pace.
-  const lim = (await dayLimits())(run.next), reach = lim.longKm ?? lim.km;
+  // As far as the bike goes in a day at its normal pace. Riding on takes another road, so twisty road on the present one doesn't count.
+  const { fuel } = run.next, lim = (await dayLimits())({ ...run.next, fuel: fuel && { ...fuel, twisty_km: 0 } }), reach = lim.longKm ?? lim.km;
   const place = short(run.after.to_place.name);
   const stay = t.stays.find((s) => s.check_in === run.after.day && s.place.name === run.after.to_place.name);
   return (

@@ -10,7 +10,7 @@ import type { Balance } from "@/components/BalanceDays";
 import type { LaterEnd } from "@/components/ChangeEnd";
 
 /** What the rider still has to decide on a riding day, worked out in one place so every screen says the same. */
-export type Problem = "bike" | "unplanned" | "ferry" | "route" | "ferryTime" | "twisty" | "visit" | "long" | "balance";
+export type Problem = "bike" | "unplanned" | "ferry" | "route" | "ferryTime" | "visit" | "long" | "balance";
 type LimitOf = Awaited<ReturnType<typeof dayLimits>>;
 type T = { trip: Trip; legs: Leg[]; stays: Stay[] };
 
@@ -59,7 +59,6 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   if (f.ferry && !f.ferry.only && !f.ferry.decided) return "ferry";
   if (f.route_alt && !f.route_alt.decided) return "route";
   if (lim.ferry && !lim.ferry.time) return "ferryTime";
-  if (lim.twisty && !lim.twisty.choice) return "twisty";
   // A visit that leaves little time to ride: sleep there? Not when the day still gets where it has to be.
   const tooLong = ["over", "far"].includes(limitState(l, lim.km));
   if ((tooLong || appNight(t, l)) && lateVisit(l, lim)) return "visit";
@@ -85,7 +84,6 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
     case "ferry": return "Ferry or road?";
     case "route": return "Choose a route";
     case "ferryTime": return "Check the ferry times";
-    case "twisty": return "Twisty: go slower?";
     case "visit": return `Sleep in ${short(lateVisit(l, lim)?.place.name ?? "")}?`;
     case "long": return `${l.fuel!.route_km - lim.km} km too long`;
     case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${l.fuel!.route_km} km` : "Short, then long";
@@ -106,7 +104,7 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean, places = true): s
   if (places) for (const v of l.via) if (v.visit) parts.push(`visiting ${short(v.name)}`);
   if (lim.border) parts.push("border crossing");
   if (f.ferry?.chosen === "ferry") parts.push(lim.ferry?.time === "unknown" ? "check the ferry times" : "ferry");
-  if (lim.twisty?.choice) parts.push(lim.twisty.choice === "accept" ? `twisty, limit ${lim.twisty.suggestKm} km` : `twisty, limit kept at ${lim.twisty.beforeKm} km`);
+  if (lim.twisty && f.route_km > lim.twisty.lowKm) parts.push("twisty road");
   return parts.join(", ");
 }
 
@@ -218,14 +216,13 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
       case "ferry": return step(each ? "Choose ferry or road" : `Ferry or road on ${nameOf(l)}?`, `${daysText} can go by ferry or by road.`, `Choose for ${nameOf(l)}`, "choose ferry or road");
       case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one that may include gravel or dirt road riding.`, `Choose for ${nameOf(l)}`, "choose a route");
       case "ferryTime": return step("Check the ferry times", `How much of ${nameOf(l)} the ferry takes decides how far you can still ride.`, `Open ${nameOf(l)}`, "check the ferry times");
-      case "twisty": return step(each ? `${same.length} days with twisty roads` : `Twisty roads on ${nameOf(l)}`, `${daysText} will be slower. Choose whether to ride fewer kilometres.`, `Open ${nameOf(l)}`, "decide on twisty roads");
       case "visit": {
         const name = short(lateVisit(l, lim)?.place.name ?? "");
         return step(`Sleep in ${name}?`, `On ${nameOf(l)} you get there late, so little time is left to ride on.`, `Open ${nameOf(l)}`, `sleep in ${name}?`);
       }
       case "long": {
         const limits = new Set(same.map((x) => limitOf(x.l).km));
-        const why = limits.size === 1 && !lim.visits ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
+        const why = limits.size === 1 && !same.some((x) => { const m = limitOf(x.l); return m.visits || m.border || m.ferry || (m.twisty && !m.twisty.kept); }) ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
         return step(`Fix ${days(same.length, "long day")}`, `${daysText} ${each ? "are" : "is"} longer than ${why}.`, `Fix ${nameOf(l)}`, `fix ${days(same.length, "long day")}`);
       }
       case "balance": if (balanceFor(t, l.id, limitOf)?.skip) return step(`Only ${l.fuel!.route_km} km on ${nameOf(l)}`, "You can ride on to the next stop the same day.", `Open ${nameOf(l)}`, `look at ${nameOf(l)}`);
