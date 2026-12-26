@@ -12,13 +12,15 @@ import { samePlace, sameTown } from "@/lib/visits";
 
 /** A place where a later day ends: picking it skips the days in between. */
 export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number;
+  /** The trip's last ride ends there, back where it started. */
+  home: boolean;
   /** The first place on fixed days there or after it, and (when it is this one) where the free days can go before the ride. */
   fixed?: Fixed; wait?: "leaveLater" | "rest" };
 /** Where the day ends now. `keep`: it is too long, but the rider may ride it anyway. */
 export type NowEnd = { place: Place; day: string; km: number | null; keep: boolean; leisurely: boolean };
 
-export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }: { legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; onDone: () => void }) {
-  const [place, setPlace] = useState<Place | null>(null);
+export default function ChangeEnd({ legId, later, reach, now, finalEnd, pick, onDone }: { /** Chosen already when the screen opens. */ pick?: Place; legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; onDone: () => void }) {
+  const [place, setPlace] = useState<Place | null>(pick ?? null);
   const { pending, run, note } = useChange(onDone);
   const short = (n: string) => n.split(",")[0];
   const hit = place ? later.find((l) => sameTown(l.place, place)) : undefined;
@@ -113,7 +115,13 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
       {place && hit && hit.freed === 0 && (
         <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
       )}
-      {place && hit && hit.freed > 0 && (
+      {place && hit?.home && hit.freed > 0 && !hit.wait && (
+        <div className="space-y-2">
+          <p>{hit.km} km, straight home. The trip ends {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier, and the {hit.freed > 1 ? "nights" : "night"} in between {hit.freed > 1 ? "are" : "is"} dropped.</p>
+          <button type="button" className="btn w-full" disabled={pending} onClick={() => save("earlier", "endHere", !!hit.fixed)}>{pending ? <Busy>Saving…</Busy> : `Ride home to ${short(place.name)}`}</button>
+        </div>
+      )}
+      {place && hit && hit.freed > 0 && !(hit.home && !hit.wait) && (
         <div className="space-y-2">
           <p className="text-sm font-medium">You&apos;ll reach {short(place.name)} {nights(hit.freed)} early. What should happen?</p>
           {hit.wait && (

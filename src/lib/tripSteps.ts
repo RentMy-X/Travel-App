@@ -263,7 +263,7 @@ export function laterEnds({ trip, legs, stays }: T, i: number, day: string, rest
   return stopsAhead(legs, i, trip.direction === "circular", rest).filter((l) => !past(l)).map((l) => {
     const f = fixedAround({ trip, stays }, l, daysBetween(day, l.day));
     return {
-    place: l.to_place, fixed: f.after ?? undefined, wait: f.own && !rest ? wait : undefined, label: dayNo(iso(trip.start_date), l.day), freed: daysBetween(day, l.day),
+    place: l.to_place, fixed: f.after ?? undefined, wait: f.own && !rest ? wait : undefined, label: dayNo(iso(trip.start_date), l.day), home: l === legs[legs.length - 1] && samePlace(l.to_place, legs[0].from_place), freed: daysBetween(day, l.day),
     hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
     km: Math.round(legs.slice(i, legs.indexOf(l) + 1).reduce((a, x) => a + km(x), 0)),
     };
