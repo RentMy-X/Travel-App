@@ -21,11 +21,21 @@ export const stopName = (name: string) => { const n = name.split(" · ").pop()!;
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
 export const days = (n: number, word = "day") => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** The places of a day and the one after it: "Keep it a short day" holds until one of them changes. */
+export const shortKey = (a: Leg, b: Leg) => [a.from_place, ...a.via, a.to_place, ...b.via, b.to_place].map((p) => `${p.lat},${p.lon}`).join("|");
+const withNext = (legs: Leg[], legId: number | string) => {
+  const road = legs.filter((l) => l.mode !== "air"), i = road.findIndex((l) => String(l.id) === String(legId));
+  return [road[i], road[i + 1]] as [Leg | undefined, Leg | undefined];
+};
+/** The rider said to leave this short day as it is. */
+export function keptShort(legs: Leg[], legId: number | string): boolean {
+  const [a, b] = withNext(legs, legId);
+  return !!a?.short_ok && !!b && a.short_ok === shortKey(a, b);
+}
+
 /** A short day (under half the limit) ending at a stop the app added, followed by a long day: suggest moving that stop. */
 export function balanceFor({ trip, legs, stays }: T, legId: number | string, limitOf: LimitOf): Balance | undefined {
-  const road = legs.filter((l) => l.mode !== "air");
-  const i = road.findIndex((l) => String(l.id) === String(legId));
-  const a = road[i], b = road[i + 1], start = iso(trip.start_date);
+  const [a, b] = withNext(legs, legId), start = iso(trip.start_date);
   if (!a?.fuel || !b?.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return undefined;
   const stay = stays.find((s) => s.added && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
   if (!stay || limitOf(b).longer || limitOf(a).visits || a.fuel.route_km >= limitOf(a).km / 2 || b.fuel.route_km < limitOf(b).km * 0.75) return undefined;
@@ -46,7 +56,7 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   const tooLong = ["over", "far"].includes(limitState(l, lim.km));
   if ((tooLong || appNight(t, l)) && lateVisit(l, lim)) return "visit";
   if (tooLong) return "long";
-  if (balanceFor(t, l.id, limitOf)) return "balance";
+  if (!keptShort(t.legs, l.id) && balanceFor(t, l.id, limitOf)) return "balance";
   return null;
 }
 

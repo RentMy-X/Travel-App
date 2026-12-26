@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import type { Progress } from "@/lib/progress";
 import { Busy } from "./Spinner";
 
@@ -18,8 +21,22 @@ export default function ProgressBar({ pct, children }: { pct: number | null; chi
   );
 }
 
-/** Progress of choosing towns: the share of the road that has its nights. */
+const SLOW_MS = 60_000;
+
+/** Progress of choosing towns: the share of the road that has its nights. It says so when one town takes unusually long. */
 export function TownsProgress({ p }: { p: Progress | null }) {
+  const at = `${p?.total}:${p?.km}`;
+  const [slow, setSlow] = useState<string | null>(null);
+  useEffect(() => { const t = setTimeout(() => setSlow(at), SLOW_MS); return () => clearTimeout(t); }, [at]);
+  return (
+    <div className="space-y-2">
+      <TownsBar p={p} />
+      {slow === at && <p className="text-sm">This part takes longer than usual, because the map service is slow. The app goes on trying, and keeps the towns it has found.</p>}
+    </div>
+  );
+}
+
+function TownsBar({ p }: { p: Progress | null }) {
   if (!p?.total) return <ProgressBar pct={null}>Looking up the road…</ProgressBar>;
   return (
     <ProgressBar pct={(100 * (p.km ?? 0)) / p.total}>

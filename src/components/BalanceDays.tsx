@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import Spinner, { Busy } from "./Spinner";
-import { balanceTowns, moveOvernight } from "@/app/actions";
+import { balanceTowns, keepShortDay, moveOvernight } from "@/app/actions";
 import type { TownOption } from "@/lib/fuel";
 import type { Place } from "@/lib/types";
 
@@ -14,7 +14,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
   const [towns, setTowns] = useState<TownOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Which action is running; the transition's pending flag says whether it still is.
-  const [mode, setMode] = useState<"finding" | "moving">("finding");
+  const [mode, setMode] = useState<"finding" | "moving" | "keeping">("finding");
   const [pending, start] = useWork();
   const step = pending ? mode : "idle";
   const half = Math.round((b.aKm + b.bKm) / 2);
@@ -48,6 +48,19 @@ export default function BalanceDays({ b }: { b: Balance }) {
     });
   };
 
+  const keep = () => {
+    setMode("keeping");
+    start(async () => {
+      setError(null);
+      try {
+        const r = await keepShortDay(b.legA, true);
+        if (r.error) setError(r.error);
+      } catch {
+        setError("That didn't go through. Reload the page and try again.");
+      }
+    });
+  };
+
   return (
     <section className="problem">
       <div>
@@ -71,6 +84,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
           ))}
         </ul>
       )}
+      <button type="button" className="btn-ghost w-full" disabled={step !== "idle"} onClick={keep}>{step === "keeping" ? <Busy>Saving…</Busy> : "Keep it a short day"}</button>
       {step === "moving" && <p className="muted flex items-center gap-2"><Spinner />Moving the stop and re-planning fuel for both days. This can take a minute…</p>}
       {error && <p className="text-alert">{error}</p>}
     </section>
