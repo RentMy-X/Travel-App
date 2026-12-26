@@ -18,9 +18,10 @@ import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 
 /** The trip's first screen: the one next step if there is one, then the days as a short list. */
-export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string }> }) {
+export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string; by?: string; early?: string }> }) {
   const { id } = await params;
-  const was = Number((await searchParams).was) || 0; // days before the app chose new towns
+  const { was: before, by, early } = await searchParams;
+  const was = Number(before) || 0; // days before the app chose new towns
   const t = await tripWithWeather(+id);
   if (!t) notFound();
   const { trip, legs, stays, weather, weatherError } = t;
@@ -34,6 +35,9 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const replan = <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
   const long = daysBetween(start, end) + 1;
+  // For the message after the app planned the trip again by itself: the limit it used.
+  const ride = legs.find((l) => l.mode !== "air");
+  const limit = ride && limitOf({ vehicle_id: ride.vehicle_id, trip_id: trip.id, mode: ride.mode });
 
   const dateCol = (d: string) => fmtDay(d, { weekday: "short", day: "numeric" }).replace(",", "");
   const temps = (list: string[]) => {
@@ -49,7 +53,10 @@ export default async function Route({ params, searchParams }: { params: Promise<
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}
         {was > 0 && (
-          <p className="rounded-[14px] bg-sun-light px-3.5 py-3">Your days have new towns. {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `, and ends on ${fmtDay(end)}`}.`}</p>
+          <p className="rounded-[14px] bg-sun-light px-3.5 py-3">
+            {by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : " for a leisurely pace"}, up to ${limit.km} km a day. ` : "Your days have new towns. "}
+            {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : early ? `, and starts on ${fmtDay(start)}` : `, and ends on ${fmtDay(end)}`}.`}
+          </p>
         )}
         <TipsWaiting />
         {step && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">

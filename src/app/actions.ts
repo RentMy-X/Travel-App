@@ -551,7 +551,9 @@ export async function setLegVehicle(legId: number, vehicleId: number) {
 
 /** One bike for the whole trip: every riding day uses it, and all of them are planned again. */
 export async function setTripBike(tripId: number, bikeId: number) {
-  await sql`update travel.legs set vehicle_id = ${bikeId}, fuel = null, fuel_error = null, over_ok_km = null
+  // Days already ridden keep their route and fuel stops.
+  await sql`update travel.legs set vehicle_id = ${bikeId}, fuel = case when day < ${today()} then fuel end,
+    fuel_error = case when day < ${today()} then fuel_error end, over_ok_km = case when day < ${today()} then over_ok_km end
     where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");

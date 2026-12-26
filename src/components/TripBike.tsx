@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useWork } from "@/lib/useWork";
-import { setTripBike } from "@/app/actions";
-import { Busy } from "@/components/Spinner";
+import ChangeTrip from "@/components/ChangeTrip";
 import type { Vehicle } from "@/lib/types";
 import Replan from "@/components/Replan";
 
@@ -12,40 +10,42 @@ const SHOW_REPLAN = false;
 
 /**
  * The trip's one motorcycle, with its limits. Picking another bike shows "Change bike" and Cancel;
- * changing it re-plans every riding day. Ids are compared as strings: bigint ids arrive from the database as text.
+ * changing it re-plans every riding day, and chooses new towns when the app's own are too far apart for it (`shorter`: those bikes, with their km a day). Ids are compared as strings: bigint ids arrive from the database as text.
  */
-export default function TripBike({ tripId, bike, bikes, dayKm }: { tripId: number; bike: Vehicle | null; bikes: Vehicle[]; dayKm: number }) {
-  const [pending, start] = useWork();
+export default function TripBike({ tripId, bike, bikes, dayKm, shorter }: { tripId: number; bike: Vehicle | null; bikes: Vehicle[]; dayKm: number; shorter: Record<string, number> }) {
   const current = bike ? String(bike.id) : "";
   const [choice, setChoice] = useState(current);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ name: string; few: boolean } | null>(null);
   const [replan, setReplan] = useState(false);
   const picked = bikes.find((x) => String(x.id) === choice);
   const changing = choice !== current && !!picked;
 
   return (
     <section className="space-y-3">
-      <select className="input" value={choice} disabled={pending}
+      <select className="input" value={choice} aria-label="Motorcycle"
         onChange={(e) => { setChoice(e.target.value); setSaved(null); }}>
         <option value="" disabled>Choose…</option>
         {bikes.map((v) => <option key={v.id} value={String(v.id)}>{v.name}</option>)}
       </select>
-      {pending ? (
-        <p className="muted text-sm"><Busy>Changing to the {picked?.name}…</Busy></p>
-      ) : changing ? (
-        <div className="space-y-3">
-          <p>Ride the <b>{picked!.name}</b> for the whole trip? All days will be planned again with its limits.</p>
-          <div className="grid gap-2">
-            <button type="button" className="btn w-full"
-              onClick={() => start(async () => { await setTripBike(tripId, picked!.id); setSaved(picked!.name); setReplan(SHOW_REPLAN); })}>
-              Change bike
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => setChoice(current)}>Cancel</button>
-          </div>
-        </div>
+      {changing ? (
+        <ChangeTrip key={choice} tripId={tripId} change={{ bike: picked!.id }} undo={bike ? `Keep the ${bike.name}` : "Cancel"} onUndo={() => setChoice(current)}
+          busyText={shorter[choice] ? `Planning your route again for the ${picked!.name}. This can take a minute…` : `Changing to the ${picked!.name}…`}
+          onDone={(few) => { setSaved({ name: picked!.name, few }); setReplan(SHOW_REPLAN); }}>
+          {(save) => (
+            <div className="space-y-3">
+              <p>Ride the <b>{picked!.name}</b> for the whole trip? {shorter[choice]
+                ? `It rides up to ${shorter[choice]} km a day, so the app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.`
+                : "All days will be planned again with its limits."}</p>
+              <div className="grid gap-2">
+                <button type="button" className="btn w-full" onClick={save}>Change bike</button>
+                <button type="button" className="btn-ghost" onClick={() => setChoice(current)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </ChangeTrip>
       ) : (
         <>
-          {saved && <p className="font-semibold">Saved. This trip now uses the {saved}. Its days are planned again with the new limits.</p>}
+          {saved && <p className="font-semibold">Saved. This trip now uses the {saved.name}. {saved.few ? "There were too few towns on the way for shorter days, so your towns stayed. Days that are too long are marked." : "Its days are planned again with the new limits."}</p>}
           {bike && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="muted">Max per day</dt><dd>{dayKm} km</dd>

@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { saveSleepAndPlans, setCamping, setGroup, setPace, setSupportVehicle } from "@/app/actions";
+import { saveSleepAndPlans, setCamping, setGroup, setSupportVehicle } from "@/app/actions";
 import type { Vehicle } from "@/lib/types";
 import { isUndated } from "@/lib/dates";
 import { RowBody } from "./Screen";
 import Option from "./Option";
+import ChangeTrip from "./ChangeTrip";
 import RenameTrip from "./RenameTrip";
 import MoveTrip from "./MoveTrip";
 import NewTowns from "./NewTowns";
@@ -119,13 +120,36 @@ function Pick2<T extends string | boolean>({ value, options, note, save, onDone 
   );
 }
 
+type Pace = { value: "leisurely" | "longer"; leisurely: number; longer: number; replans: boolean; asks: boolean };
+/** Leisurely or longer days. Shorter days get new towns by themselves (`replans`); for longer days the app asks (`asks`). */
+function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone: () => void }) {
+  const [pick, setPick] = useState(pace.value);
+  const [few, setFew] = useState(false);
+  const slower = pick === "leisurely" && pick !== pace.value && pace.replans;
+  if (few) return <p>Saved. There were too few towns on the way for shorter days, so your towns stayed. Days that are too long are marked.</p>;
+  return (
+    <ChangeTrip tripId={tripId} change={{ pace: pick }} undo="Keep my pace as it was" onUndo={() => setPick(pace.value)}
+      busyText={slower ? "Planning your route again for shorter days. This can take a minute…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
+      {(save) => (
+        <div className="space-y-3">
+          <Option on={pick === "leisurely"} pick={() => setPick("leisurely")} title="Leisurely" sub={`Up to ${pace.leisurely} km a day`} />
+          <Option on={pick === "longer"} pick={() => setPick("longer")} title="Longer days" sub={`Up to ${pace.longer} km a day`} />
+          {slower && <p className="muted">The app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.</p>}
+          {pick === "longer" && pick !== pace.value && pace.asks && <p className="muted">After saving, the app asks whether you want new towns.</p>}
+          <button type="button" className="btn w-full" disabled={pick === pace.value} onClick={save}>Save</button>
+        </div>
+      )}
+    </ChangeTrip>
+  );
+}
+
 /** The trip's own details, one line each; a tap opens the form for that line. */
 export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
   support: { id: number | null; name: string; cars: Vehicle[] } | null;
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
-  month: number | null; pace: { value: "leisurely" | "longer"; leisurely: number; longer: number } | null; group: boolean; camping: boolean | null;
+  month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean; camping: boolean | null;
   newTowns: { title: string; sub: string; after?: string } | null;
 }) {
   const asked = useRef(!!p.newTowns).current; // already open when the page was opened
@@ -136,13 +160,12 @@ export default function TripDetails(p: {
       <Fold title="Dates" sub={p.dates} action={isUndated(p.start) ? "Set" : "Change"} start={p.edit === "dates"}>{(close) => <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} onDone={close} />}</Fold>
       {p.bikes && (
         <Fold title="Bike" sub={p.bike ? `${p.bike.name}, ${p.dayKm} km a day` : "Not chosen yet"} start={p.edit === "bike"}>
-          {() => <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>}
+          {() => <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} shorter={p.shorter} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>}
         </Fold>
       )}
       {p.pace && (
         <Fold title="Pace" sub={p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
-          {(close) => <Pick2 value={p.pace!.value} save={(v) => setPace(p.tripId, v)} onDone={close} note="Your towns only change if you say so."
-            options={[{ v: "leisurely", t: "Leisurely", s: `Up to ${p.pace!.leisurely} km a day` }, { v: "longer", t: "Longer days", s: `Up to ${p.pace!.longer} km a day` }]} />}
+          {(close) => <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />}
         </Fold>
       )}
       {p.newTowns && (
