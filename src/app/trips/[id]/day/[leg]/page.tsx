@@ -11,7 +11,7 @@ import { Screen, ScreenHead } from "@/components/Screen";
 import { fmtDay, today } from "@/lib/dates";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
-import { balanceFor, dayContext, dayNo, dayProblem, short, whyNight } from "@/lib/tripSteps";
+import { balanceFor, dayContext, dayNo, dayProblem, keptShort, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, loadTrip } from "@/lib/trips";
 import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
@@ -49,7 +49,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {f && <DayStops leg={leg} stay={c.stay} base={base} blocked={blockedOn(tips, leg.day)} />}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} />}
-        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} />
+        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />
         {f && (
           <p className="muted">
             Refuel about every {f.refuel_km} km and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. Route and map: OSRM, © OpenStreetMap contributors.
