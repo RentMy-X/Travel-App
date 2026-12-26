@@ -5,6 +5,7 @@
  */
 import { fetchJson } from "./http";
 import type { Place } from "./types";
+import { cityOf, townsOnly } from "./cities";
 import { bestName, familiar, isMunicipality, region } from "./names";
 
 export const geoapifyKey = () => process.env.GEOAPIFY_API_KEY?.trim() || "";
@@ -62,17 +63,17 @@ export async function gPlacesInBox(categories: string, box: [number, number, num
 export const FUEL = "service.vehicle.fuel";
 export const TOWNS = "populated_place.city,populated_place.town,populated_place.village";
 
-/** Towns and villages around a point (radius in metres). */
+/** Towns and villages around a point (radius in metres); a suburb goes by its city's name. */
 export async function gTownsAround(lat: number, lon: number, radiusM: number): Promise<{ name: string; lat: number; lon: number; big: boolean }[]> {
   const j = await fetchJson<{ features: PlaceFeature[] }>(
     url("/v2/places", { categories: TOWNS, filter: `circle:${lon},${lat},${radiusM}`, bias: `proximity:${lon},${lat}`, limit: 30, lang: "en" }),
     { timeoutMs: 12000 },
   );
-  return (j.features ?? [])
+  return townsOnly((j.features ?? [])
     .map((f) => f.properties)
     .map((p) => ({ ...p, name: bestName(p) }))
     .filter((p) => p.name && !isMunicipality(p.name))
-    .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") }));
+    .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") })));
 }
 
 export const BEDS = "accommodation";
@@ -146,7 +147,7 @@ export async function gReverse(lat: number, lon: number): Promise<{ name: string
   const j = await fetchJson<{ results: GeoResult[] }>(url("/v1/geocode/reverse", { lat, lon, type: "city", format: "json", lang: "en" }), { timeoutMs: 8000 });
   return (j.results ?? []).flatMap((r) => {
     const name = townOf(r) || (r.name && !isMunicipality(r.name) ? bestName(r) : "");
-    return name ? [{ name: familiar(name), lat: r.lat, lon: r.lon, big: !!r.city && !r.town && !r.village }] : [];
+    return name ? [{ name: cityOf(r)?.name ?? familiar(name), lat: r.lat, lon: r.lon, big: !!r.city && !r.town && !r.village }] : [];
   });
 }
 

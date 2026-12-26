@@ -58,7 +58,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
     return h.beds >= GOOD.beds && h.meals >= GOOD.meals;
   };
   const canSleep = async (t: TownOption) => ((await has(t)) ?? GOOD).beds > 0;
-  let pos = before?.km ?? 0, early = before ? before.visit?.off ?? 0 : morning; // `early`: the share of the day a visit before leaving takes
+  let pos = before?.km ?? 0, early = before ? before.visit?.off ?? (before.off ?? 0) / limit : morning; // `early`: the share of the day a visit before leaving takes
   for (let guard = 0; guard < 2 * MAX_NIGHTS; guard++) {
     // With a border ahead: as far as the shorter day goes, or to a night before the border if that is further.
     const allowed = (km: number) => borderDayKm(limit, borderCountries(part(pos, pos + km / scale)));
@@ -99,7 +99,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
     // Riding days still needed from here, and whether a night in `t` keeps it at that.
     const effort = left + early * day + ahead.reduce((a, v) => a + v.off * day, 0);
     const need = Math.ceil((effort - stretch) / day);
-    const keeps = (t: TownOption) => !!late || (total - t.km) * scale + ahead.filter((v) => v.at > t.km).reduce((a, v) => a + v.off * day, 0) <= (need - 1) * day + stretch;
+    const keeps = (t: TownOption) => !!late || (total - t.km) * scale + (t.off ?? 0) + ahead.filter((v) => v.at > t.km).reduce((a, v) => a + v.off * day, 0) <= (need - 1) * day + stretch;
     // Where an evenly shared day would end, visits counted in.
     let even = from + reach / 2;
     if (!late) {
@@ -113,6 +113,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
       }
     }
     const most = from + reach + stretch / scale;
+    const offKm = (t: TownOption) => (t.off ?? 0) / scale;
     const near: TownOption[] = [];
     let pick: NightTown | undefined;
     // Where an evenly shared day ends first; if there is no good town, further out, then closer by. A day of less than
@@ -121,21 +122,21 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
     for (const spot of spots) {
       for (const t of await lookup(line, spot)) {
         if (used.has(short(t.name)) || near.some((x) => x.name === t.name)) continue;
-        if (t.km > from + (late ? 0 : reach * 0.25) && t.km <= most && total - t.km > 15 / scale) near.push(t);
+        if (t.km > from + (late ? 0 : reach * 0.25) && t.km + offKm(t) <= most && total - t.km > 15 / scale) near.push(t);
       }
-      pick = await firstOf(near.filter((t) => keeps(t) && t.km <= from + reach), good) ?? await firstOf(near.filter(keeps), good);
+      pick = await firstOf(near.filter((t) => keeps(t) && t.km + offKm(t) <= from + reach), good) ?? await firstOf(near.filter(keeps), good);
       if (pick) break;
     }
     const inTime = near.filter((t) => t.km >= from + reach * 0.6);
     // Only a good town is worth riding over the limit for. The map misses places, so a town that falls short still beats a village.
-    const calm = inTime.filter((t) => t.km <= from + reach);
+    const calm = inTime.filter((t) => t.km + offKm(t) <= from + reach);
     pick ??= await firstOf(calm, good) ?? await firstOf(inTime, good) ?? await firstOf(calm.filter((t) => t.big), canSleep) ?? await firstOf(calm, canSleep) ?? await firstOf(near, good)
-      ?? calm.find(keeps) ?? calm[0] ?? near.find((t) => t.km <= from + reach);
+      ?? calm.find(keeps) ?? calm[0] ?? near.find((t) => t.km + offKm(t) <= from + reach);
     // Nothing within reach: the nearest town past it, and the day screen will say it is too long.
     if (!pick) {
       let past: TownOption[] = [];
       for (let at = from + reach * 1.25, n = 0; !past.length && n < 4 && at < total; at += 120, n++) {
-        past = (await lookup(line, at)).filter((t) => !used.has(short(t.name)) && t.km > from + reach && total - t.km > 15 / scale).sort((a, b) => a.km - b.km);
+        past = (await lookup(line, at)).filter((t) => !used.has(short(t.name)) && t.km + offKm(t) > from + reach && total - t.km > 15 / scale).sort((a, b) => a.km - b.km);
       }
       if (!past.length) break;
       pick = past[0];
@@ -143,7 +144,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
     used.add(short(pick.name));
     out.push(pick);
     pos = pick.km;
-    early = 0;
+    early = (pick.off ?? 0) / limit; // the way back to the road from the middle of a city
     await onNight?.(out, pos * scale);
   }
   return out;
