@@ -5,7 +5,7 @@ import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { familiar, isMunicipality } from "./names";
 import { crossesElsewhere } from "./borders";
-import { type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
+import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number; title?: string; preferred?: boolean };
 type El = { lat: number; lon: number; city?: string; brand?: string; title?: string };
@@ -500,13 +500,35 @@ export async function routeLine(points: Place[]): Promise<{ line: [number, numbe
   return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km) };
 }
 
-export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean };
+export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean; big?: boolean };
+/** Places to stay and to eat in a town, as far as the map knows. */
+export type TownHas = { beds: number; meals: number };
+
+/** For choosing nights: every town near a point of the road, and what each has for the night (looked up once per town). */
+export function nightLookups() {
+  const seen = new Map<string, Promise<TownHas | null>>();
+  const count = async (t: TownOption): Promise<TownHas | null> => {
+    if (!geoapifyKey()) return null;
+    try {
+      const [beds, meals] = await Promise.all([BEDS, MEALS].map((c) => gCountAround(c, t.lat, t.lon, 5000)));
+      return { beds, meals };
+    } catch (e) { console.error("Places to stay and eat lookup failed", e); return null; }
+  };
+  return {
+    towns: (line: [number, number][], km: number) => townsNear(line, km, true),
+    has: (t: TownOption) => {
+      const k = `${t.lat},${t.lon}`;
+      if (!seen.has(k)) seen.set(k, count(t));
+      return seen.get(k)!;
+    },
+  };
+}
 
 /**
  * Towns close to the point `targetKm` along a planned route line ([lat, lon] about every km).
- * Prefers real towns with a fuel station, a few km off the route at most.
+ * Prefers real towns with a fuel station, a few km off the route at most. The best three, or `all` of them, best first.
  */
-export async function townsNear(line: [number, number][], targetKm: number): Promise<TownOption[]> {
+export async function townsNear(line: [number, number][], targetKm: number, all = false): Promise<TownOption[]> {
   const samples = sample(line, 1);
   const window = samples.filter((s) => Math.abs(s.km - targetKm) <= 70);
   if (!window.length) return [];
@@ -541,10 +563,10 @@ export async function townsNear(line: [number, number][], targetKm: number): Pro
       if (best.d > 8) continue;
       const hasFuel = fuel.some((f) => haversineKm(pt, f) <= 3);
       const score = Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (el.tags.place === "village" ? 15 : 0) + best.d;
-      out.push({ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, score });
+      out.push({ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, big: el.tags.place !== "village", score });
     }
     const seen = new Set<string>();
-    return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, 3)
+    return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, all ? 30 : 3)
       .map(({ score: _score, ...t }) => t);
   }
 }

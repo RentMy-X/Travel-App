@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPlannedTrip } from "@/app/actions";
 import { addDays, daysBetween, fmtDay, MONTHS } from "@/lib/dates";
-import { paceKm } from "@/lib/limits";
+import { paceKm, stretchKm } from "@/lib/limits";
 import { buildPlan, daysFor, roadKey, type PlanStop, type TripPlan } from "@/lib/newTrip";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
@@ -141,13 +141,13 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   const failed = roads.some((l) => kms[roadKey(l)] === "failed");
   // Riding days for a pace. The app's own towns: as many days as the road needs. Own stops: the days as typed in.
   const shapeOnly = useMemo(() => buildPlan({ ...plan, dated: false, stayNights: Math.max(1, plan.stayNights) }), [plan]);
-  const ridingDays = (km: number): number | null => {
+  const ridingDays = (km: number, stretch: number): number | null => {
     if (!shapeOnly) return null;
     const list = legKm(shapeOnly);
-    return p.suggest && known(list) ? list.reduce((a, x, i) => a + daysFor(x + visitShare(shapeOnly.legs[i]) * km, km), 0) : null;
+    return p.suggest && known(list) ? list.reduce((a, x, i) => a + daysFor(x + visitShare(shapeOnly.legs[i]) * km, km, stretch), 0) : null;
   };
-  const paceSub = (km: number) => {
-    const n = ridingDays(km);
+  const paceSub = (km: number, pace = "longer") => {
+    const n = ridingDays(km, stretchKm(km, pace));
     return `Up to ${km} km a day${n ? `. About ${plural(n, "riding day")}${p.shape === "return" ? " there and back" : ""}` : ""}`;
   };
 
@@ -160,14 +160,14 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     if (!p.suggest || built.direction === "sameday") {
       const perDay = new Map<string, { km: number; max: number }>();
       if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit }; perDay.set(l.day, { km: d.km + list[i], max: d.max - visitShare(l) * limit }); });
-      const over = [...perDay.values()].filter((x) => x.km > x.max);
+      const over = [...perDay.values()].filter((x) => x.km > x.max + stretchKm(limit, p.pace));
       const visiting = over.some((x) => x.max < limit);
       if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : `longer than ${limit} km`} (the longest is ${Math.max(...over.map((x) => x.km))} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
       const rides = new Set(built.legs.map((l) => l.day)).size;
       const later = p.dated && p.endDate && built.end > p.endDate ? ` With these nights, the trip ends on ${fmtDay(built.end)}.` : "";
       return { warn: !!later, text: built.direction === "sameday" ? "A day trip: out and back on the same day." : `${plural(total, "day")}: ${plural(rides, "riding day")} and ${plural(Math.max(0, total - rides), "day")} to rest.${later}` };
     }
-    const need = ridingDays(limit);
+    const need = ridingDays(limit, stretchKm(limit, p.pace));
     if (!need) return null;
     // Nights the rider asked for, on top of the riding days: on a loop, and without dates at the destination.
     if (p.shape === "loop" || !p.dated) {
@@ -310,7 +310,7 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
             </section>
             <section className="space-y-2.5">
               <h2 className="h2">How do you like to ride?</h2>
-              <Option on={p.pace === "leisurely"} pick={() => set({ pace: "leisurely" })} title="Leisurely" sub={paceSub(paceKm(full, "leisurely"))} />
+              <Option on={p.pace === "leisurely"} pick={() => set({ pace: "leisurely" })} title="Leisurely" sub={paceSub(paceKm(full, "leisurely"), "leisurely")} />
               <Option on={p.pace === "longer"} pick={() => set({ pace: "longer" })} title="Longer days" sub={paceSub(full)} />
               {p.suggest && roads.length > 0 && (failed ? <p className="muted">The distance could not be looked up just now. You can go on without it.</p> : roads.some((l) => !(roadKey(l) in kms)) && <p className="muted"><Busy>Working out the distance…</Busy></p>)}
             </section>

@@ -91,7 +91,7 @@ export function buildPlan(p: TripPlan): Planned | null {
 }
 
 /** Riding days a stretch will take, before the towns are known: towns are never spaced perfectly, so not quite the full limit. */
-export const daysFor = (km: number, limit: number) => (km <= limit ? 1 : Math.ceil(km / (limit * 0.93)));
+export const daysFor = (km: number, limit: number, stretch = 0) => (km <= limit + stretch ? 1 : Math.ceil(km / (limit * 0.93)));
 
 export type RoadLeg = { from: Place; to: Place; via: Place[] };
 const key = (ps: Place[]) => ps.map((p) => `${p.lat},${p.lon}`).join("|");

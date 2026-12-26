@@ -75,6 +75,17 @@ export async function gTownsAround(lat: number, lon: number, radiusM: number): P
     .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") }));
 }
 
+export const BEDS = "accommodation";
+export const MEALS = "catering.restaurant,catering.fast_food,catering.cafe";
+/** How many places of these categories the map knows around a point (counts to 10). */
+export async function gCountAround(categories: string, lat: number, lon: number, radiusM: number): Promise<number> {
+  const j = await fetchJson<{ features: PlaceFeature[] }>(
+    url("/v2/places", { categories, filter: `circle:${lon},${lat},${radiusM}`, limit: 10, lang: "en" }),
+    { timeoutMs: 12000 },
+  );
+  return (j.features ?? []).length;
+}
+
 /** Things a rider may remember a spot by, nearest first: fuel, food, shops, places to stay. */
 export async function gThingsAround(lat: number, lon: number, radiusM: number): Promise<{ name: string; kind: string; lat: number; lon: number }[]> {
   const j = await fetchJson<{ features: PlaceFeature[] }>(

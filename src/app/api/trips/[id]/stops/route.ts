@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { isUndated } from "@/lib/dates";
 import { sql } from "@/lib/db";
-import { routeLine, townsNear } from "@/lib/fuel";
+import { nightLookups, routeLine } from "@/lib/fuel";
+import { stretchKm } from "@/lib/limits";
 import { withTowns } from "@/lib/suggestStops";
 import { BORDER_KM, dayLimits, loadTrip } from "@/lib/trips";
 
@@ -25,11 +26,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const first = legs[0];
     const limit = (await dayLimits())({ vehicle_id: first.vehicle_id, trip_id: trip.id, mode: first.mode }).km;
+    const night = nightLookups();
     const plan = await withTowns(
       legs.map((l) => ({ day: l.day, from: l.from_place, to: l.to_place, via: l.via })),
       stays.map((s) => ({ place: s.place, check_in: s.check_in, check_out: s.check_out, added: s.added })),
       { direction: trip.direction, start: trip.start_date, end: trip.end_date, undated: isUndated(trip.start_date) },
-      limit, routeLine, townsNear, BORDER_KM,
+      limit, routeLine, night.towns, night.has, BORDER_KM, stretchKm(limit, trip.pace),
     );
     const saved = await sql.begin(async (tx) => {
       // Only the first of two requests (two tabs, a second visit) writes the towns.

@@ -1,4 +1,4 @@
-import { limitState } from "./limits";
+import { limitState, stretchKm } from "./limits";
 import { haversineKm } from "./geo";
 import { lateVisit, samePlace } from "./visits";
 import { appNight, askNewTowns } from "./newTowns";
@@ -46,6 +46,15 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   if (tooLong) return "long";
   if (balanceFor(t, l.id, limitOf)) return "balance";
   return null;
+}
+
+/** Why the app put a night here: riding on to the next stop would be too long for one day. Null for nights the rider chose. */
+export function whyNight(t: T, l: Leg, limitOf: LimitOf): string | null {
+  const next = t.legs[t.legs.indexOf(l) + 1], lim = limitOf(l, true), pace = lim.leisurely ? "leisurely" : null;
+  if (l.day < today() || !l.fuel || !next?.fuel || !appNight(t, l)) return null;
+  const km = l.fuel.route_km + next.fuel.route_km;
+  if (km <= lim.km + stretchKm(lim.km, pace)) return null;
+  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${km} km, and ${pace ? "your leisurely pace is" : "your limit is"} ${lim.km} km a day.`;
 }
 
 /** The yellow tag on a day in the list. */
