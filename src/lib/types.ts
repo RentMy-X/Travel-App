@@ -89,8 +89,10 @@ export type FuelPlan = {
     kind?: "shorter"; short_via?: string[]; long_via?: string[]; short_border?: boolean;
     /** The line of the road the plan does not use, for the map while the rider still has to choose. */
     other?: [number, number][] };
-  /** Km of twisty road (see fuel.ts twistyKm); missing on plans made before Dec 23. */
+  /** Km of twisty road (see fuel.ts twisty); missing on plans made before Dec 23. */
   twisty_km?: number;
+  /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */
+  twisty_at?: [number, number][];
 };
 
 export type TripItem = {
