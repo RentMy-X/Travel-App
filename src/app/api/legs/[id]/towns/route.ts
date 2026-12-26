@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const legs = t!.legs.filter((l) => l.mode !== "air");
   const i = legs.findIndex((l) => String(l.id) === String(id));
   if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
-  const dl = (await dayLimits())({ ...legs[i], over_ok_km: null }); // a longer day chosen for this road doesn't count for a new one
+  const dl = (await dayLimits())(legs[i], true); // a longer day chosen for this road doesn't count for a new one
   // Towns before the border are judged without the 100 km border reduction, towns past it with it (Jesse, Dec 23).
   // An accepted twisty-day reduction applies to both.
   const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;

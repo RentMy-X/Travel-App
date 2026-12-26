@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { addDays, daysBetween, isUndated, today } from "./dates";
 import { sql } from "./db";
-import { routeLine, townsNear } from "./fuel";
-import { paceKm } from "./limits";
+import { nightLookups, routeLine } from "./fuel";
+import { paceKm, stretchKm } from "./limits";
 import { newEnd, withoutTowns } from "./newTowns";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
 import { withTowns } from "./suggestStops";
@@ -25,9 +25,10 @@ export async function limitAfter({ trip }: T, first: Leg, c: Change = {}): Promi
 }
 
 /** New overnight towns for this limit. `gaps`: there were too few towns along the road for it. */
-export async function planTowns(t: T, limit: number, auto = false): Promise<TownPlan & { gaps: number }> {
+export async function planTowns(t: T, limit: number, auto = false, pace = t.trip.pace): Promise<TownPlan & { gaps: number }> {
   const bare = withoutTowns(t, limit, today(), auto);
-  const plan = await withTowns(bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, routeLine, townsNear, BORDER_KM);
+  const night = nightLookups();
+  const plan = await withTowns(bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, routeLine, night.towns, night.has, BORDER_KM, stretchKm(limit, pace));
   return { ...plan, end: newEnd(t, plan.end) };
 }
 

@@ -1,5 +1,5 @@
 import { borderCountries } from "./borders";
-import { paceKm, TWISTY, twistyLevel } from "./limits";
+import { paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso } from "./dates";
 import { isMunicipality } from "./names";
@@ -157,8 +157,8 @@ export async function laundryDays(): Promise<number> {
 export const BORDER_KM = 100;
 export type DayLimit = {
   km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number; leisurely?: boolean;
-  /** Leisurely trips: the limit this day would have at the bike's normal pace. `longer`: the rider chose that for this day, so `km` is that limit. */
-  longKm?: number; longer?: { leisurelyKm: number };
+  /** Leisurely trips: the limit this day would have at the bike's normal pace. `longer`: the rider chose that for this day, so `km` is that limit; `auto`: it is only a little over (STRETCH_KM), which needs no choice. */
+  longKm?: number; longer?: { leisurelyKm: number; auto?: boolean };
   /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
   /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
   ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
@@ -168,7 +168,7 @@ export type DayLimit = {
 };
 type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
-export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
+export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
     select id, name, max_day_km from travel.vehicles where kind = 'motorcycle'`;
@@ -208,11 +208,15 @@ export async function dayLimits(): Promise<(leg: LimitLeg) => DayLimit> {
     const choice = leg.twisty_for != null && Number(leg.twisty_for) === leg.fuel!.route_km && (leg.twisty_choice === "accept" || leg.twisty_choice === "keep") ? leg.twisty_choice : null;
     return { ...lim, km: choice === "accept" ? suggestKm : lim.km, twisty: { ...tw, suggestKm, beforeKm: lim.km, choice } };
   };
-  return (leg) => {
+  // `newRoad`: the limit for planning the day anew, without what was chosen or allowed for the road it has now.
+  return (leg, newRoad = false) => {
     if (leg.mode === "car" || !slow.has(String(leg.trip_id))) return at(leg, false);
     const calm = at(leg, true), full = at(leg, false), km = leg.fuel?.route_km;
+    if (newRoad || !km) return { ...calm, longKm: full.km };
+    const most = Math.min(calm.km + STRETCH_KM, full.km);
+    if (km > calm.km && km <= most) return { ...calm, km: most, longKm: full.km, longer: { leisurelyKm: calm.km, auto: true } };
     // One longer day on a leisurely trip, if the rider chose it for this road (Jesse, Dec 26): the bike's normal limit counts that day.
-    const chosen = !!km && leg.over_ok_km != null && km <= leg.over_ok_km && km > calm.km && km <= full.km;
+    const chosen = leg.over_ok_km != null && km <= leg.over_ok_km && km > calm.km && km <= full.km;
     return chosen ? { ...full, longer: { leisurelyKm: calm.km } } : { ...calm, longKm: full.km };
   };
 }

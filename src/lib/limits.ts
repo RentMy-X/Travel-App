@@ -7,6 +7,13 @@ export const ACCEPT_OVER_KM = 100;
 export const LEISURELY = 0.6;
 export const paceKm = (km: number, pace?: string | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : km);
 
+/**
+ * A leisurely day may run this many km over to reach a good town (Jesse, Dec 26: 406 km to Bloemfontein on a 360 km pace,
+ * not two short days), but never past the bike's normal limit. `limit` is the leisurely one.
+ */
+export const STRETCH_KM = 50;
+export const stretchKm = (limit: number, pace?: string | null) => (pace === "leisurely" ? Math.min(STRETCH_KM, Math.round(limit / LEISURELY) - limit) : 0);
+
 /** "ok" (within limit or no plan), "accepted" (rider accepted it), "over" (can accept), "far" (too far over to accept). */
 export function limitState(leg: Pick<Leg, "mode" | "fuel" | "over_ok_km">, dayKm: number): "ok" | "accepted" | "over" | "far" {
   if (leg.mode === "car" || leg.mode === "air" || !leg.fuel || leg.fuel.route_km <= dayKm) return "ok";

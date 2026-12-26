@@ -45,7 +45,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (b.sig !== sig || !isPlan(b.plan)) return no(moved, 409);
       plan = b.plan;
     } else {
-      const p = await planTowns(t, limit, true);
+      const p = await planTowns(t, limit, true, c.pace ?? trip.pace);
       const nights = (s: { added: boolean; keep?: boolean }[]) => s.filter((x) => x.added).length;
       // Hardly any towns found along the road: the towns there were are better. Days that are too long say so.
       if (p.gaps && nights(p.stays) <= nights(t.stays)) {
