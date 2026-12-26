@@ -54,7 +54,7 @@ export type Leg = {
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
   /** Last headwind check (see lib/wind.ts), only for days in the next few days. */
   wind?: unknown;
-  /** The rider's answer to the twisty-day suggestion, for the route length it was given for. */
+  /** "keep": the rider took back the lower limit for twisty road, for the route length it was for ("accept" is from before Dec 26, and no longer needed). */
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
   /** The rider keeps this a short day although a long one follows: the two days it was said for (lib/tripSteps.ts shortKey). */
   short_ok?: string | null;
