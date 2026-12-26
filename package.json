@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:riders": "node test/isolation.mjs && node test/isolation.mjs app-only",
+    "test:switch": "test/switch.sh"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
