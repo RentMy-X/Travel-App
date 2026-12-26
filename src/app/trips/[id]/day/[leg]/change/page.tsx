@@ -19,11 +19,15 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const day = dayNo(start, leg.day);
   const lim = (await dayLimits())(leg);
+  const state = limitState(leg, lim.km);
+  // Too long, but the rider may ride it anyway: a little over the limit, or within the bike's normal limit on a leisurely trip.
+  const keep = state === "over" || (state === "far" && !!lim.longKm && leg.fuel!.route_km <= lim.longKm);
 
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
-      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} finalEnd={c.last ? to : undefined} /></Screen>
+      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={lim.longKm ?? lim.km} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
+        finalEnd={c.last ? to : undefined} /></Screen>
     </>
   );
   if (what === "via") return (
@@ -39,7 +43,6 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
     </>
   );
 
-  const state = limitState(leg, lim.km);
   const over = leg.fuel ? leg.fuel.route_km - lim.km : 0;
   const cars = leg.mode === "car" ? (await vehicles()).filter((v) => v.active && v.kind === "car") : [];
   return (

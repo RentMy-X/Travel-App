@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import RestDay from "@/components/RestDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
-import { daysBetween, iso, tripDay } from "@/lib/dates";
-import { dayNo, days, restRuns, short } from "@/lib/tripSteps";
-import { loadTrip } from "@/lib/trips";
+import { iso, tripDay } from "@/lib/dates";
+import { dayNo, days, laterEnds, restRuns, short } from "@/lib/tripSteps";
+import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** The rest days before a ride: stay, or ride on one of them after all. */
 export default async function Rest({ params }: { params: Promise<{ id: string; leg: string }> }) {
@@ -13,6 +13,8 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
   if (!t || !run) redirect(`/trips/${id}`);
   const start = iso(t.trip.start_date);
   const j = t.legs.findIndex((l) => l.id === run.next.id);
+  // As far as the bike goes in a day at its normal pace.
+  const lim = (await dayLimits())(run.next), reach = lim.longKm ?? lim.km;
   const place = short(run.after.to_place.name);
   return (
     <>
@@ -24,7 +26,7 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
             <p className="muted">No riding, or local riding only.</p>
             {run.next.mode !== "air" && (
               <RestDay legId={run.next.id} day={d} dayLabel={dayNo(start, d).toLowerCase()}
-                stops={t.legs.slice(j).map((l) => ({ place: l.to_place, label: dayNo(start, l.day), freed: daysBetween(d, l.day), hasStay: t.stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name) }))} />
+                stops={laterEnds(t, j, d, true).filter((x) => x.place.name === run.next.to_place.name || x.km <= reach)} />
             )}
           </section>
         ))}

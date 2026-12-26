@@ -1,5 +1,6 @@
 import { limitState } from "./limits";
-import { lateVisit } from "./visits";
+import { haversineKm } from "./geo";
+import { lateVisit, samePlace } from "./visits";
 import { appNight, askNewTowns } from "./newTowns";
 import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
 import type { DayLimit, dayLimits } from "./trips";
@@ -176,6 +177,32 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
   return null;
 }
 
+/**
+ * The stops of the trip that a day can go on to instead, skipping the ones in between. `i` is the ride of that day. Never
+ * past the destination (Jesse, Dec 26: on day 1, "Bloemfontein" was the night on the way home, 11 days later), and not
+ * where the day starts. `rest`: the ride leaves on an earlier rest day, so its own end counts too.
+ */
+export function stopsAhead<L extends Pick<Leg, "from_place" | "to_place">>(legs: L[], i: number, circular: boolean, rest = false): L[] {
+  const s = legs[0].from_place, far = (l: L) => haversineKm([s.lat, s.lon], [l.to_place.lat, l.to_place.lon]);
+  const turn = legs.reduce((a, l, n) => (far(l) > far(legs[a]) ? n : a), 0);
+  const seen = rest ? [legs[i].from_place] : [legs[i].from_place, legs[i].to_place];
+  return legs.slice(rest ? i : i + 1, !circular && i <= turn ? turn + 1 : undefined).filter((l) => {
+    if (seen.some((p) => p.name === l.to_place.name || samePlace(p, l.to_place))) return false;
+    seen.push(l.to_place);
+    return true;
+  });
+}
+
+/** Those stops for the screens, with the road km to each: the rides up to it added up. */
+export function laterEnds({ trip, legs, stays }: T, i: number, day: string, rest = false): LaterEnd[] {
+  const km = (l: Leg) => l.fuel?.route_km ?? 1.25 * haversineKm([l.from_place.lat, l.from_place.lon], [l.to_place.lat, l.to_place.lon]);
+  return stopsAhead(legs, i, trip.direction === "circular", rest).map((l) => ({
+    place: l.to_place, label: dayNo(iso(trip.start_date), l.day), freed: daysBetween(day, l.day),
+    hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
+    km: Math.round(legs.slice(i, legs.indexOf(l) + 1).reduce((a, x) => a + km(x), 0)),
+  }));
+}
+
 /** Everything the screens for one day need to know about the days around it. */
 export function dayContext(t: T, legId: string | number) {
   const start = iso(t.trip.start_date);
@@ -185,7 +212,7 @@ export function dayContext(t: T, legId: string | number) {
   const leg = legs[i];
   const stayAt = (l: Leg) => t.stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
   const st = stayAt(leg);
-  const later: LaterEnd[] = legs.slice(i + 1).map((l) => ({ place: l.to_place, label: dayNo(start, l.day), freed: daysBetween(leg.day, l.day), hasStay: !!stayAt(l) }));
+  const later = laterEnds({ ...t, legs }, i, leg.day);
   return {
     leg, start, later, stay: st,
     spareNights: st ? daysBetween(st.check_in, st.check_out) : 0,
