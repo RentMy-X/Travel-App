@@ -23,7 +23,7 @@ export default async function Sleep({ params, searchParams }: {
       <Screen>
         <SleepOver legId={leg.id} trip={`/trips/${id}`} from={short(leg.from_place.name)} to={short(leg.to_place.name)} dayNumber={daysBetween(start, leg.day) + 1}
           routeKm={leg.fuel?.route_km ?? null} dayKm={(await dayLimits())(leg, true).km} stops={leg.fuel?.stops ?? []} first={first} spareNights={c.spareNights}
-          earlierStays={c.earlierStays} accommodations={await options("accommodation")} tripStart={start} tripEnd={iso(t.trip.end_date)} today={today()} />
+          earlierStays={c.earlierStays} accommodations={await options("accommodation")} tripStart={start} tripEnd={iso(t.trip.end_date)} today={today()} fixed={c.fixed.after} canStart={c.canStart} />
       </Screen>
     </>
   );

@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
+import FixedMark from "@/components/FixedMark";
 import RestDay from "@/components/RestDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { iso, tripDay } from "@/lib/dates";
 import { dayNo, days, laterEnds, restRuns, restTitle, short } from "@/lib/tripSteps";
+import { stayDays } from "@/lib/fixedDays";
 import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** The rest days before a ride: stay, or ride on one of them after all. */
@@ -16,10 +18,12 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
   // As far as the bike goes in a day at its normal pace.
   const lim = (await dayLimits())(run.next), reach = lim.longKm ?? lim.km;
   const place = short(run.after.to_place.name);
+  const stay = t.stays.find((s) => s.check_in === run.after.day && s.place.name === run.after.to_place.name);
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={restTitle(place)} sub={days(run.days.length)} />
       <Screen>
+        {stay && <FixedMark key={`${stay.fixed}`} stayId={stay.id} place={place} days={stayDays(start, stay.check_in, stay.check_out)} on={stay.fixed} />}
         {run.days.map((d) => (
           <section key={d} className="border-t border-line pt-3">
             <p className="text-[17px] font-semibold">{tripDay(start, d).replace(" · ", ", ").replace(/, (\d)/, " $1")}</p>

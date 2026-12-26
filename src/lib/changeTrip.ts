@@ -5,6 +5,7 @@ import { paceKm, stretchKm } from "./limits";
 import { newEnd, withoutTowns } from "./newTowns";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
 import { chooseTowns, type Run } from "./townWork";
+import { rememberDays } from "./undoTowns";
 import { dayLimits, type loadTrip } from "./trips";
 import type { Leg, Place, Trip } from "./types";
 
@@ -34,10 +35,11 @@ export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["
 export const tripSig = ({ trip, legs, stays }: T, limit: number) =>
   createHash("sha256").update(JSON.stringify([limit, trip.start_date, trip.end_date, trip.towns_km, trip.pace,
     legs.map((l) => [String(l.id), l.day, String(l.vehicle_id), road(l.from_place, l.to_place, l.via)]),
-    stays.map((s) => [String(s.id), s.check_in, s.check_out, at(s.place), !!s.keep])])).digest("hex");
+    stays.map((s) => [String(s.id), s.check_in, s.check_out, at(s.place), !!s.keep, s.fixed])])).digest("hex");
 
 /** Days the trip grows by, and the dates it could get. Null when nothing has to be asked: no dates, or no extra days. */
-export function growth({ trip }: T, plan: TownPlan) {
+export function growth({ trip, stays }: T, plan: TownPlan) {
+  if (stays.some((s) => s.fixed)) return null; // lib/fixedDays.ts has settled the dates then
   const days = daysBetween(trip.end_date, plan.end);
   if (days <= 0 || isUndated(trip.start_date)) return null;
   const start = addDays(trip.start_date, -days);
@@ -57,16 +59,17 @@ export const startEarlier = (plan: TownPlan, n: number): TownPlan => ({
 
 /**
  * Save new towns, together with the change they were made for, all at once or not at all. False when the trip was
- * changed in the meantime. Rides and nights that stay the same keep their row, with the route, fuel stops and answers in it.
+ * changed in the meantime. `undo`: the rider can put the days back as they were (lib/undoTowns.ts). Rides and nights that stay the same keep their row, with the route, fuel stops and answers in it.
  */
-export async function saveTowns({ trip, legs, stays }: T, first: Leg, plan: TownPlan, limit: number, start: string, c: Change = {}): Promise<boolean> {
+export async function saveTowns({ trip, legs, stays }: T, first: Leg, plan: TownPlan, limit: number, start: string, c: Change = {}, undo = false): Promise<boolean> {
   const id = trip.id, bike = c.bike ?? first.vehicle_id;
   return sql.begin(async (tx) => {
-    const [mine] = await tx`select id from travel.trips where id = ${id} and towns_km = ${trip.towns_km!} and start_date = ${trip.start_date} and end_date = ${trip.end_date} for update`;
+    const [mine] = await tx`select id from travel.trips where id = ${id} and towns_km is not distinct from ${trip.towns_km ?? null}::int and start_date = ${trip.start_date} and end_date = ${trip.end_date} for update`;
     const same = await tx<{ id: number; day: string; vehicle_id: number | null; to_place: Place }[]>`
       select id, day::text as day, vehicle_id, to_place from travel.legs where trip_id = ${id} order by seq`;
     if (!mine || same.length !== legs.length || same.some((l, i) => String(l.id) !== String(legs[i].id) || l.day !== legs[i].day || String(l.vehicle_id) !== String(legs[i].vehicle_id) || at(l.to_place) !== at(legs[i].to_place))) return false;
-    await tx`update travel.trips set towns_km = ${limit}, start_date = ${start}, end_date = ${plan.end}, pace = ${c.pace ?? trip.pace ?? null} where id = ${id}`;
+    const kept = undo ? await rememberDays(tx, id) : null;
+    await tx`update travel.trips set towns_km = ${limit}, towns_from = null, start_date = ${start}, end_date = ${plan.end}, pace = ${c.pace ?? trip.pace ?? null} where id = ${id}`;
     // Another bike has other fuel stops. Days already ridden stay as they were.
     if (c.bike) {
       await tx`update travel.legs set vehicle_id = ${c.bike}, fuel = case when day < ${today()} then fuel end,
@@ -98,6 +101,7 @@ export async function saveTowns({ trip, legs, stays }: T, first: Leg, plan: Town
     }
     for (const l of oldLegs) await tx`delete from travel.legs where id = ${l.id}`;
     for (const s of oldStays) await tx`delete from travel.stays where id = ${s.id}`;
+    await kept?.done();
     return true;
   });
 }

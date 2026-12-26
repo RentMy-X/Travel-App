@@ -9,7 +9,7 @@ sql() { test/db.sh psql -d mig "$@"; }
 tables() { "$BIN/pg_dump" -h 127.0.0.1 -p 5544 -U postgres -s -n travel "$1" | grep -v '^\\\(un\)\?restrict\|^--\|^$'; }
 # Every row of every table of before, without the owner. One change is meant: the finished tips of the first rider, an admin, become approved.
 rows() { for t in $(sql -Atc "select tablename from pg_tables where schemaname = 'travel' and tablename not in ('riders','sessions','links','tries','usage') order by 1"); do sql -Atc "select '$t ' || ((case when '$t' = 'tips' then to_jsonb(x) - 'status' - 'approved_at' else to_jsonb(x) end - 'rider_id')::text) from travel.$t x order by 1"; done; }
-test/db.sh start; UPTO=0024b test/db.sh fresh old & test/db.sh fresh mig; wait
+test/db.sh start; UPTO=0024b test/db.sh fresh old & UPTO=0026 test/db.sh fresh mig; wait
 node -e 'Promise.all([import("postgres"), import("./test/seed.mjs")]).then(async ([p, s]) => { const q = p.default("postgres://postgres@127.0.0.1:5544/mig"); await s.seed(q, 1, 1000, "JJ"); await q.end(); })'
 sql -c "grant usage on schema travel to travel_app"
 sql -f db/undo/0026_riders_lock.sql -f db/undo/0025_riders.sql >/dev/null

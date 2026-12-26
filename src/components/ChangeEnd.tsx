@@ -3,21 +3,23 @@
 import { Busy } from "./Spinner";
 
 import { useEffect, useState } from "react";
-import { useWork } from "@/lib/useWork";
+import type { Fixed } from "@/lib/fixedDays";
+import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
 import { acceptOverLimit, changeDayEnd } from "@/app/actions";
 import type { Place } from "@/lib/types";
 import { samePlace } from "@/lib/visits";
 
 /** A place where a later day ends: picking it skips the days in between. */
-export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number };
+export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number;
+  /** The first place on fixed days there or after it, and (when it is this one) where the free days can go before the ride. */
+  fixed?: Fixed; wait?: "leaveLater" | "rest" };
 /** Where the day ends now. `keep`: it is too long, but the rider may ride it anyway. */
 export type NowEnd = { place: Place; day: string; km: number | null; keep: boolean; leisurely: boolean };
 
 export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }: { legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; onDone: () => void }) {
   const [place, setPlace] = useState<Place | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useWork();
+  const { pending, run, note } = useChange(onDone);
   const short = (n: string) => n.split(",")[0];
   const hit = place ? later.find((l) => l.place.name === place.name) : undefined;
   // The town the day ends in now, picked again.
@@ -37,29 +39,10 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legId]);
 
-  const save = (how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere") =>
-    start(async () => {
-      setError(null);
-      try {
-        const r = await changeDayEnd(legId, place!, how, last);
-        if (r.error) setError(r.error);
-        else onDone();
-      } catch {
-        setError("That didn't go through. Reload the page and try again.");
-      }
-    });
-
-  const keep = () =>
-    start(async () => {
-      setError(null);
-      try {
-        const r = await acceptOverLimit(legId, true);
-        if (r.error) setError(r.error);
-        else onDone();
-      } catch {
-        setError("That didn't go through. Reload the page and try again.");
-      }
-    });
+  // `sure`: the button itself says that fixed days move.
+  const save = (how: "extra" | "earlier" | "leaveLater" | "rest" | null, last: "rideOn" | "endHere" = "endHere", sure = false) =>
+    run((anyway) => changeDayEnd(legId, place!, how, last, anyway), sure);
+  const keep = () => run(() => acceptOverLimit(legId, true));
 
   return (
     <div className="space-y-5">
@@ -123,20 +106,26 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
       {place && hit && hit.freed > 0 && (
         <div className="space-y-2">
           <p className="text-sm font-medium">You&apos;ll reach {short(place.name)} {nights(hit.freed)} early. What should happen?</p>
+          {hit.wait && (
+            <button type="button" className="btn w-full" disabled={pending} onClick={() => save(hit.wait!)}>
+              {pending ? <Busy>Saving…</Busy> : hit.wait === "leaveLater" ? `Leave ${hit.freed > 1 ? `${hit.freed} days` : "a day"} later` : "Rest before this ride"}
+            </button>
+          )}
           {hit.hasStay ? (
-            <button type="button" className="btn w-full" disabled={pending} onClick={() => save("extra")}>
-              {pending ? <Busy>Saving…</Busy> : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}
+            <button type="button" className={hit.wait ? "btn-ghost w-full" : "btn w-full"} disabled={pending} onClick={() => save("extra")}>
+              {pending && !hit.wait ? <Busy>Saving…</Busy> : `Stay ${nights(hit.freed)} longer in ${short(place.name)}`}
             </button>
           ) : (
             <p className="muted">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
           )}
-          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier")}>
-            Move later days {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier
+          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier", "endHere", true)}>
+            {hit.fixed ? `Move ${hit.fixed.place} to ${hit.fixed.earlier}` : `Move later days ${hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier`}
           </button>
+          {hit.fixed && <p className="muted">{hit.fixed.place} is fixed on {hit.fixed.days}.</p>}
           <p className="muted">The stops in between are dropped, and the day is planned again by itself.</p>
         </div>
       )}
-      {error && <p className="text-sm text-alert">{error}</p>}
+      {note}
     </div>
   );
 }

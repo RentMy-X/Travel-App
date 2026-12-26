@@ -1,5 +1,5 @@
 // Made-up data for one rider: something in every table, all of it recognisable by `mark` (names, towns, notes).
-export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "tips"];
+export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips"];
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 export const JPEG = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
 export const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -10,6 +10,7 @@ export async function seed(sql, rider, b, mark) {
   const A = P("Start", -26.14, 28.0), B = P("Middle", -28.23, 28.42), C = P("Far", -29.2, 27.45);
   const line = (x, y) => Array.from({ length: 21 }, (_, i) => [x.lat + ((y.lat - x.lat) * i) / 20, x.lon + ((y.lon - x.lon) * i) / 20]);
   const fuel = (x, y, km) => ({ route_km: km, line: line(x, y), stops: [{ name: `${mark}-Fuel`, km: km / 2, lat: (x.lat + y.lat) / 2, lon: (x.lon + y.lon) / 2, detour_km: 0, options: [] }], max_km: 300, refuel_km: 250, final_gap_km: km / 2, dest_fuel: true, start_used: 0, warnings: [], vehicle: `${mark}-Bike` });
+  const [{ undo }] = await sql`select to_regclass('travel.trip_undo') is not null as undo`; // not there in a database of before 0027
   await sql.begin(async (tx) => {
     for (const t of ["tips", "trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations"]) await tx`delete from ${tx(`travel.${t}`)} where rider_id = ${rider}`;
     await tx`insert into travel.vehicles (id, name, kind, refuel_km, max_km, max_day_km, icon, icon_color, rider_id) values
@@ -36,6 +37,7 @@ export async function seed(sql, rider, b, mark) {
       await tx`insert into travel.trip_items (id, trip_id, item_id, name, important, rider_id) values (${b + 1 + i * 2}, ${id}, ${b + 1}, ${`${mark}-Tent`}, true, ${rider}), (${b + 2 + i * 2}, ${id}, ${b + 2}, ${`${mark}-Stove`}, false, ${rider})`;
       await tx`insert into travel.trip_checks (id, trip_id, text, rider_id) values (${b + 1 + i}, ${id}, ${`${mark}-Feed the fish`}, ${rider})`;
       await tx`insert into travel.town_work (trip_id, sig, rider_id) values (${id}, ${`${mark}-sig`}, ${rider})`;
+      if (undo) await tx`insert into travel.trip_undo (trip_id, before, sig, rider_id) values (${id}, ${tx.json({ stays: [{ place: B }] })}, ${`${mark}-sig`}, ${rider})`;
     }
     // Tips: waiting for a check (with a photo), only a spot, not shared, and approved.
     for (const [i, [type, status, fuelStatus]] of [["food", "new", null], [null, "new", null], ["road", "rejected", null], ["fuel", "approved", "closed"]].entries()) {

@@ -38,6 +38,8 @@ export type Trip = {
   suggest_stops?: boolean;
   /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */
   towns_km?: number | null;
+  /** Only when towns_km is null: the limit before a change to a bigger one, until "New towns?" is answered. */
+  towns_from?: number | null;
   /** Uses the packing list of Dec 26; false on trips that were being packed for before it. */
   new_list?: boolean;
   /** The departure day the morning reminder was answered for. */
@@ -58,7 +60,9 @@ export type Leg = {
   short_ok?: string | null;
 };
 
-export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean };
+export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean;
+  /** The rider has to be here on exactly these days (lib/fixedDays.ts). */
+  fixed: boolean };
 
 export type WeatherDay = {
   day: string; place: string; tmin: number | null; tmax: number | null; precip_mm: number | null;

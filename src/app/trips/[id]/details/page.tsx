@@ -9,7 +9,7 @@ import TripTotals, { TripSub } from "@/components/TripTotals";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { haversineKm } from "@/lib/geo";
-import { mustReplan } from "@/lib/newTowns";
+import { mustReplan, savesDays } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
@@ -73,8 +73,8 @@ export default async function Details({ params, searchParams }: { params: Promis
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
-          newTowns={newTownsStep(t, limitOf, today())}
-          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: trip.towns_km != null && trip.towns_km < fullKm && end >= today() } : null} shorter={shorter} />
+          newTowns={newTownsStep(t, limitOf, today())} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
+          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: end >= today() && savesDays(t, fullKm, today()) } : null} shorter={shorter} />
 
         <section className="border-b border-line">
           <details className="group">

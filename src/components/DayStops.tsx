@@ -6,6 +6,8 @@ import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
+import { stayDays } from "@/lib/fixedDays";
+import FixedMark from "./FixedMark";
 import Icon, { type IconName } from "./Icon";
 import { NavigateIcon } from "./Navigate";
 
@@ -24,7 +26,7 @@ export function StopRow({ icon, title, children, right, last = false }: { icon: 
 }
 
 /** The day as a line of stops: start, fuel stops, and where you sleep. */
-export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; stay?: Stay; base: string; blocked?: Spot[] }) {
+export default function DayStops({ leg, stay, base, start, blocked = [] }: { leg: Leg; stay?: Stay; base: string; start?: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const visits = viaKm(leg).filter((v) => v.place.visit);
@@ -32,6 +34,7 @@ export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; 
     <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`} right={<NavigateIcon place={v.place} label={short(v.place.name)} />}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow>
   );
   return (
+    <>
     <ol>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
       <StopRow icon="flag" title={<a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a>}>
@@ -55,5 +58,7 @@ export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; 
         {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">No fuel found there</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
       </StopRow>
     </ol>
+    {stay && start && <FixedMark key={`${stay.fixed}`} stayId={stay.id} place={to} days={stayDays(start, stay.check_in, stay.check_out)} on={stay.fixed} />}
+    </>
   );
 }

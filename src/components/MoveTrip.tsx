@@ -7,7 +7,7 @@ import { addDays, daysBetween, fmtRange, isUndated, today } from "@/lib/dates";
 import { Busy } from "./Spinner";
 
 /** Move the whole trip to a new start or end date, or give a trip without dates its first ones. */
-export default function MoveTrip({ tripId, start: from, end, month, onDone }: { tripId: number; start: string; end: string; month?: number | null; onDone: () => void }) {
+export default function MoveTrip({ tripId, start: from, end, month, fixed = [], onDone }: { tripId: number; start: string; end: string; month?: number | null; fixed?: string[]; onDone: () => void }) {
   const undated = isUndated(from);
   // Without dates, start from the month the rider had in mind (the next one to come), otherwise a week from now.
   const [start] = useState(() => {
@@ -24,7 +24,7 @@ export default function MoveTrip({ tripId, start: from, end, month, onDone }: { 
 
   return (
     <div className="space-y-3">
-      <p className="muted text-sm">{undated ? `Your trip is ${len + 1} days long. Pick the day you leave or the day you are back. Weather and your clothing plan follow from the dates.` : `Every day, stop and rest day moves along. The trip stays ${len + 1} days long.`}</p>
+      <p className="muted text-sm">{undated ? `Your trip is ${len + 1} days long. Pick the day you leave or the day you are back. Weather and your clothing plan follow from the dates.` : `Every day, stop and rest day moves along. The trip stays ${len + 1} days long.`}{!undated && fixed.length > 0 && ` The fixed days in ${fixed.join(" and ")} move along too.`}</p>
       <div className="flex gap-2">
         <label className="flex-1"><span className="label">{undated ? "Leave" : "New start"}</span>
           <input type="date" className="input" value={newStart} onChange={(e) => e.target.value && setNewStart(e.target.value)} /></label>

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useWork } from "@/lib/useWork";
+import type { Fixed } from "@/lib/fixedDays";
+import { useChange } from "./Refused";
 import { addOvernightStop } from "@/app/actions";
 import { addDays, fmtDay, isUndated } from "@/lib/dates";
 import { stopTown } from "@/lib/stopTown";
@@ -16,16 +17,16 @@ type Town = { name: string; lat: number; lon: number; km?: number; fuel?: boolea
 type How = "push" | "keep" | "start" | `take-${number}`;
 
 /** Split a day in two with a night on the way: the town, what the two days become, and where the extra day comes from. */
-export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, dayKm, stops, first, spareNights, earlierStays, accommodations, tripStart, tripEnd, today }: {
+export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, dayKm, stops, first, spareNights, earlierStays, accommodations, tripStart, tripEnd, today, fixed, canStart: free }: {
   legId: number; trip: string; from: string; to: string; dayNumber: number; routeKm: number | null; dayKm: number; stops: FuelStop[]; first: Town | null;
   spareNights: number; earlierStays: { id: number; name: string; nights: number }[]; accommodations: string[]; tripStart: string; tripEnd: string; today: string;
+  fixed: Fixed | null; canStart: boolean; // a place on fixed days that comes after, and whether leaving earlier moves nothing that is fixed
 }) {
   const router = useRouter();
   const [town, setTown] = useState<Town | null>(first);
   const [acc, setAcc] = useState<string | null>(null);
-  const [how, setHow] = useState<How>("push");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useWork();
+  const [how, setHow] = useState<How>(!fixed ? "push" : earlierStays.length ? `take-${earlierStays[0].id}` : free && addDays(tripStart, -1) >= today ? "start" : "push");
+  const { pending, run, note } = useChange(() => router.push(trip));
 
   // Every town on the route within the limit, furthest first (Jesse, Dec 23); fuel stop towns if they can't be looked up.
   const [towns, setTowns] = useState<Town[] | null>(null);
@@ -63,24 +64,21 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   }
 
   const undated = isUndated(tripStart);
-  const canStart = !undated && addDays(tripStart, -1) >= today;
+  const canStart = free && addDays(tripStart, -1) >= today;
   const end = (d: string) => fmtDay(d, { weekday: "short", day: "numeric", month: "long" }).replace(",", "");
   const same = undated ? "the trip stays as long" : `still done on ${end(tripEnd)}`;
+  const later = { k: "push" as How, t: "The trip ends a day later", s: undated ? "One day longer in all" : `On ${end(addDays(tripEnd, 1))}` };
   const opts: { k: How; t: string; s: string }[] = [
-    { k: "push", t: "The trip ends a day later", s: undated ? "One day longer in all" : `On ${end(addDays(tripEnd, 1))}` },
+    ...(fixed ? [] : [later]),
     ...(spareNights >= 2 ? [{ k: "keep" as How, t: `One night less in ${to}`, s: `${days(spareNights - 1, "night")} there, ${same}` }] : []),
     ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, ${same}` })),
-    ...(canStart && how === "start" ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
+    ...(canStart && (fixed || how === "start") ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
+    // The last choice: it moves the fixed days.
+    ...(fixed ? [{ ...later, t: `Move ${fixed.place} to ${fixed.later}`, s: `Now fixed on ${fixed.days}. The trip ends a day later` }] : []),
   ];
   const place: Place = { name: town.name, lat: town.lat, lon: town.lon };
-  const save = () => start(async () => {
-    setError(null);
-    try {
-      const take = how.startsWith("take-") ? +how.slice(5) : null;
-      const r = await addOvernightStop(legId, place, take ? "take" : (how as "push" | "keep" | "start"), acc, 1, true, take);
-      if (r.error) setError(r.error); else router.push(trip);
-    } catch { setError("That didn't go through. Reload the page and try again."); }
-  });
+  const take = how.startsWith("take-") ? +how.slice(5) : null;
+  const save = () => run((anyway) => addOvernightStop(legId, place, take ? "take" : (how as "push" | "keep" | "start"), acc, 1, true, take, anyway), how === "push");
   const name = town.name.split(",")[0];
   const line = "absolute top-10 bottom-0 left-[17px] w-0.5 bg-line";
   const dot = "flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f3]";
@@ -114,12 +112,12 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
             <span><span className="block text-[17px] leading-snug font-semibold">{o.t}</span><span className="block text-[15px] leading-snug text-muted">{o.s}</span></span>
           </label>
         ))}
-        {canStart && how !== "start" && <button type="button" className="lnk" onClick={() => setHow("start")}>Leave a day earlier instead</button>}
+        {canStart && !fixed && how !== "start" && <button type="button" className="lnk" onClick={() => setHow("start")}>Leave a day earlier instead</button>}
       </fieldset>
 
       <div className="space-y-2">
         <button type="button" className="btn w-full" disabled={pending} onClick={save}>{pending ? <Busy>Saving…</Busy> : "Add this night"}</button>
-        {error && <p className="font-semibold text-alert">{error}</p>}
+        {note}
         <p className="text-center text-[15px] text-muted">Fuel stops and weather update by themselves.</p>
       </div>
     </div>

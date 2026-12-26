@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import type { TransactionSql } from "postgres";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin";
@@ -22,6 +23,8 @@ import { lateVisit, samePlace, viaKm } from "@/lib/visits";
 import { shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
+import { stayDays } from "@/lib/fixedDays";
+import { restoreDays } from "@/lib/undoTowns";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
 // ---------- Places ----------
@@ -197,7 +200,7 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
   const parts: [Place, Place][] = backHome && dist(far) >= 3 ? [[start, far], [far, end]] : [[start, end]];
   const endDate = addDays(startDate, parts.length - 1);
   const tripCols = (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
-    where table_schema = 'travel' and table_name = 'trips' and column_name not in ('id', 'created_at', 'family_id', 'version', 'start_date', 'end_date')`).map((r) => `"${r.c}"`).join(", ");
+    where table_schema = 'travel' and table_name = 'trips' and column_name not in ('id', 'created_at', 'family_id', 'version', 'start_date', 'end_date', 'towns_from')`).map((r) => `"${r.c}"`).join(", ");
   const colsOf = async (table: string) => (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
     where table_schema = 'travel' and table_name = ${table} and column_name not in ('id', 'trip_id', 'created_at')`).map((r) => `"${r.c}"`).join(", ");
   const itemCols = await colsOf("trip_items");
@@ -642,6 +645,50 @@ export async function setTripBike(tripId: number, bikeId: number) {
   revalidatePath("/");
 }
 
+// ---------- Fixed days ----------
+/** An answer to a change: `fixed` when it was not saved because it would move, shorten or drop a place on fixed days. The rider can then choose to do it anyway. */
+export type Changed = { error?: string; fixed?: boolean };
+class MovesFixed extends Error {}
+
+/** Change a trip's days, all at once or not at all. Without `anyway`, nothing is saved when a place on fixed days (Jesse, Dec 26) would no longer be there on all of them. */
+async function changeDays(tripId: number, anyway: boolean, work: (tx: TransactionSql) => Promise<unknown>): Promise<Changed> {
+  const fixed = (tx: TransactionSql) => tx<{ id: number; name: string; place: string; check_in: string; check_out: string; start: string }[]>`
+    select s.id, s.place->>'name' as name, s.place::text as place, s.check_in::text as check_in, s.check_out::text as check_out, t.start_date::text as start
+    from travel.stays s join travel.trips t on t.id = s.trip_id where s.trip_id = ${tripId} and s.fixed order by s.check_in`;
+  try {
+    await sql.begin(async (tx) => {
+      const before = await fixed(tx);
+      await work(tx);
+      if (anyway || !before.length) return;
+      const after = await fixed(tx);
+      const hit = before.find((b) => !after.some((a) => a.id === b.id && a.place === b.place && a.check_in <= b.check_in && a.check_out >= b.check_out));
+      if (hit) throw new MovesFixed(`${hit.name.split(",")[0]} is fixed on ${stayDays(hit.start, hit.check_in, hit.check_out)}. This would change that.`);
+    });
+    return {};
+  } catch (e) {
+    if (e instanceof MovesFixed) return { error: e.message, fixed: true };
+    throw e;
+  }
+}
+
+/** The rider has to be in this place on exactly these days, or not any more. */
+export async function setFixedDays(stayId: number, on: boolean): Promise<{ error?: string }> {
+  if (!(await owns("stays", stayId))) return GONE;
+  const [s] = await sql<{ trip_id: number }[]>`update travel.stays set fixed = ${!!on} where id = ${stayId} returning trip_id`;
+  if (!s) return GONE;
+  revalidatePath(`/trips/${s.trip_id}`, "layout");
+  return {};
+}
+
+/** Undo "New towns": the days are as they were before it. */
+export async function undoNewTowns(tripId: number): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
+  if (!(await restoreDays(tripId))) return { error: "The trip was changed after the new towns, so this can't be undone any more." };
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
 export async function setLegVia(legId: number, via: Place[]) {
   if (!(await owns("legs", legId))) return;
   const [old] = await sql<{ via: Place[] }[]>`select via from travel.legs where id = ${legId}`;
@@ -813,9 +860,10 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
 /**
  * Change where a day ends.
  * If `place` is where a later day ends, the days in between are dropped and `how` says what happens to the freed nights:
- * "extra" adds them to the stay at `place`, "earlier" moves every later day earlier. Otherwise the night's stop is replaced.
+ * "extra" adds them to the stay at `place`, "earlier" moves every later day earlier. When `place` has fixed days, the nights can also go before
+ * this ride: "leaveLater" starts the trip later, "rest" stays longer where this day starts. Otherwise the night's stop is replaced.
  */
-export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere"): Promise<{ error?: string }> {
+export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | "leaveLater" | "rest" | null, last: "rideOn" | "endHere" = "endHere", anyway = false): Promise<Changed> {
   if (!(await owns("legs", legId))) return GONE;
   const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   if (!cur) return { error: "That day no longer exists. Reload the page." };
@@ -835,14 +883,15 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
   if (j === -1 && !legs[i + 1] && last === "rideOn") {
     // The last ride (Jesse, Dec 22: George Test lost its way home this way), when the rider chooses to still finish there:
     // sleep at the new place and ride on to the old end the next day; the trip ends a day later.
-    return addOvernightStop(legId, place, "push", null, 1, false);
+    return addOvernightStop(legId, place, "push", null, 1, false, null, anyway);
   }
+  let res: Changed;
   if (j === -1) {
     // A new place: replace this night's stop; the next day starts from there.
     const old = a.to_place;
     const next = legs[i + 1]?.from_place.name === old.name ? legs[i + 1] : null;
-    await sql.begin(async (tx) => {
-      await tx`update travel.stays set place = ${tx.json(place)}, added = false
+    res = await changeDays(cur.trip_id, anyway, async (tx) => {
+      await tx`update travel.stays set place = ${tx.json(place)}, added = false, fixed = false
         where trip_id = ${cur.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
       await tx`update travel.legs set to_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${a.id}`;
       if (next) await tx`update travel.legs set from_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${next.id}`;
@@ -854,14 +903,26 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
       select id from travel.stays where trip_id = ${cur.trip_id} and check_in = ${end.day} and place->>'name' = ${place.name}`;
     if (freed > 0 && !how) return { error: "Choose what to do with the free night." };
     if (how === "extra" && !arrival) return { error: `There is no stay at ${place.name.split(",")[0]} to add nights to.` };
+    if (how === "leaveLater" || how === "rest") {
+      const [t] = await sql<{ start: string }[]>`select start_date::text as start from travel.trips where id = ${cur.trip_id}`;
+      const [night] = await sql<{ id: number }[]>`select id from travel.stays where trip_id = ${cur.trip_id} and check_out = ${a.day} and place->>'name' = ${a.from_place.name}`;
+      if (how === "leaveLater" ? t.start <= today() : !night) return { error: "This trip changed. Reload the page." };
+    }
     const dropped = legs.slice(i + 1, j + 1).map((l) => l.id);
-    await sql.begin(async (tx) => {
+    res = await changeDays(cur.trip_id, anyway, async (tx) => {
       await tx`delete from travel.legs where id in ${tx(dropped)}`;
       // Nights at the skipped stops go.
       await tx`delete from travel.stays where trip_id = ${cur.trip_id} and check_in >= ${a.day} and check_in < ${end.day}`;
       await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null where id = ${a.id}`;
       if (freed > 0 && how === "extra") {
         await tx`update travel.stays set check_in = ${a.day} where id = ${arrival!.id}`;
+      } else if (freed > 0 && how === "leaveLater") {
+        await tx`update travel.legs set day = day + ${freed}::int where trip_id = ${cur.trip_id} and seq <= ${a.seq}`;
+        await tx`update travel.stays set check_in = check_in + ${freed}::int, check_out = check_out + ${freed}::int where trip_id = ${cur.trip_id} and check_in < ${a.day}`;
+        await tx`update travel.trips set start_date = start_date + ${freed}::int where id = ${cur.trip_id}`;
+      } else if (freed > 0 && how === "rest") {
+        await tx`update travel.legs set day = ${end.day} where id = ${a.id}`;
+        await tx`update travel.stays set check_out = ${end.day} where trip_id = ${cur.trip_id} and check_out = ${a.day} and place->>'name' = ${a.from_place.name}`;
       } else if (freed > 0) {
         await tx`update travel.legs set day = day - ${freed}::int where trip_id = ${cur.trip_id} and seq > ${end.seq}`;
         await tx`update travel.stays set check_in = check_in - ${freed}::int, check_out = check_out - ${freed}::int
@@ -874,6 +935,7 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${cur.trip_id}) o where s.id = o.id`;
     });
   }
+  if (res.error) return res;
   revalidatePath(`/trips/${cur.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -885,7 +947,7 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
  * dropping the stops in between; `how` says what happens to the nights that free up ("extra" at `place`, or "earlier").
  * If `place` is a new town, you ride there on `day` and sleep there until the next ride, which then starts from it.
  */
-export async function restDayTravel(legId: number, day: string, place: Place, how: "extra" | "earlier" | null): Promise<{ error?: string }> {
+export async function restDayTravel(legId: number, day: string, place: Place, how: "extra" | "earlier" | null, anyway = false): Promise<Changed> {
   if (!(await owns("legs", legId))) return GONE;
   const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   if (!cur) return { error: "That day no longer exists. Reload the page." };
@@ -901,9 +963,10 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
   if (place.name === x.name || haversineKm([x.lat, x.lon], [place.lat, place.lon]) < 3)
     return { error: `You're already in ${x.name.split(",")[0]} that day. Pick a different town to ride to, or keep it as a rest day.` };
 
+  let res: Changed;
   if (k === -1) {
     // New town: ride there on the rest day and sleep there until the next ride.
-    await sql.begin(async (tx) => {
+    res = await changeDays(cur.trip_id, anyway, async (tx) => {
       await tx`update travel.stays set check_out = ${day} where trip_id = ${cur.trip_id} and check_out = ${b.day} and place->>'name' = ${x.name}`;
       await tx`update travel.legs set seq = seq + 1 where trip_id = ${cur.trip_id} and seq >= ${b.seq}`;
       await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
@@ -921,7 +984,7 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
     if (!how) return { error: "Choose what to do with the free night." };
     if (how === "extra" && !arrival) return { error: `There is no stay at ${place.name.split(",")[0]} to add nights to.` };
     const dropped = legs.slice(i + 1, k + 1).map((l) => l.id);
-    await sql.begin(async (tx) => {
+    res = await changeDays(cur.trip_id, anyway, async (tx) => {
       await tx`update travel.stays set check_out = ${day} where trip_id = ${cur.trip_id} and check_out = ${b.day} and place->>'name' = ${x.name}`;
       if (dropped.length) {
         await tx`delete from travel.legs where id in ${tx(dropped)}`;
@@ -943,6 +1006,7 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${cur.trip_id}) o where s.id = o.id`;
     });
   }
+  if (res.error) return res;
   revalidatePath(`/trips/${cur.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -950,9 +1014,9 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
 
 /**
  * Turn a riding day into a rest day: you stay a night longer where you are and the ride moves to the next day.
- * push: every later day moves a day later; keep: the stay at the ride's destination loses its first night.
+ * push: every later day moves a day later; keep: the stay at the ride's destination loses its first night; start: the trip starts a day earlier.
  */
-export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<{ error?: string }> {
+export async function makeRestDay(legId: number, how: "push" | "keep" | "start", anyway = false): Promise<Changed> {
   if (!(await owns("legs", legId))) return GONE;
   const [a] = await sql<{ trip_id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
     select trip_id, seq, day::text as day, from_place, to_place from travel.legs where id = ${legId}`;
@@ -964,7 +1028,18 @@ export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<
   if (how === "keep" && !(arrival && arrival.nights >= 2))
     return { error: "There is no spare night at the destination to take off, so later days have to move back." };
   const [first] = await sql<{ seq: number }[]>`select min(seq) as seq from travel.legs where trip_id = ${a.trip_id}`;
-  await sql.begin(async (tx) => {
+  if (how === "start") {
+    const [t] = await sql<{ start: string }[]>`select start_date::text as start from travel.trips where id = ${a.trip_id}`;
+    if (first?.seq === a.seq || t.start <= today() || addDays(t.start, -1) < today()) return { error: "The trip can't start a day earlier. Let the later days move back instead." };
+  }
+  const r = await changeDays(a.trip_id, anyway, async (tx) => {
+    if (how === "start") {
+      // Everything before this ride moves a day earlier, and the night before it becomes two.
+      await tx`update travel.legs set day = day - 1 where trip_id = ${a.trip_id} and seq < ${a.seq}`;
+      await tx`update travel.stays set check_in = check_in - 1, check_out = case when check_out = ${a.day} then check_out else check_out - 1 end where trip_id = ${a.trip_id} and check_in < ${a.day}`;
+      await tx`update travel.trips set start_date = start_date - 1 where id = ${a.trip_id}`;
+      return;
+    }
     // The night where you are now gets longer (none to extend on the first day, when you leave from home).
     await tx`update travel.stays set check_out = ${next} where trip_id = ${a.trip_id} and check_out = ${a.day} and place->>'name' = ${a.from_place.name}`;
     if (how === "push") {
@@ -977,6 +1052,7 @@ export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<
       await tx`update travel.stays set check_in = ${next} where id = ${arrival!.id}`;
     }
   });
+  if (r.error) return r;
   revalidatePath(`/trips/${a.trip_id}`, "layout");
   revalidatePath("/");
   return {};
@@ -988,8 +1064,8 @@ export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<
  * keep: the stay at the leg's destination loses its first night, so the end date stays.
  */
 export async function addOvernightStop(
-  legId: number, place: Place, how: "push" | "keep" | "start" | "take", accommodation: string | null, nights = 1, added = true, takeStayId: number | null = null,
-): Promise<{ error?: string }> {
+  legId: number, place: Place, how: "push" | "keep" | "start" | "take", accommodation: string | null, nights = 1, added = true, takeStayId: number | null = null, anyway = false, fixed = false,
+): Promise<Changed> {
   if (!(await owns("legs", legId))) return GONE;
   const [leg] = await sql<{ trip_id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[] }[]>`
     select trip_id, seq, day::text as day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via from travel.legs where id = ${legId}`;
@@ -1028,7 +1104,7 @@ export async function addOvernightStop(
   const first = rest.filter((v) => fromStart(v) < split);
   const second = rest.filter((v) => fromStart(v) >= split);
 
-  await sql.begin(async (tx) => {
+  const r = await changeDays(leg.trip_id, anyway, async (tx) => {
     if (how === "push") {
       await tx`update travel.legs set day = day + ${n}::int where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
       await tx`update travel.stays set check_in = check_in + ${n}::int, check_out = check_out + ${n}::int where trip_id = ${leg.trip_id} and check_in >= ${leg.day}`;
@@ -1049,12 +1125,13 @@ export async function addOvernightStop(
     await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
         ${tx.json(morning ? { ...place, visit: here!.visit! } : place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
-    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep)
-      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added}, true)`;
+    await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep, fixed)
+      values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added}, true, ${fixed})`;
     await tx`update travel.stays s set seq = o.n from (
       select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${leg.trip_id}) o
       where s.id = o.id`;
   });
+  if (r.error) return r;
   if (accommodation) await sql`insert into travel.options (type, value) values ('accommodation', ${accommodation}) on conflict do nothing`;
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
   revalidatePath("/");
@@ -1063,16 +1140,16 @@ export async function addOvernightStop(
 
 export type AddDays =
   | { kind: "nights"; legId: number; nights: number; grow?: "later" | "earlier" }
-  | { kind: "stop"; legId: number; place: Place; nights: number; accommodation: string | null; grow?: "later" | "earlier" }
+  | { kind: "stop"; legId: number; place: Place; nights: number; accommodation: string | null; fixed?: boolean; grow?: "later" | "earlier" }
   | { kind: "extend"; place: Place | null; nightsBefore: number; nightsAfter: number; accommodation: string | null }
   | { kind: "earlier"; nights: number };
 
 /** Add days to a trip: extra nights at a stop, a new stop on the way, more at the end, or leave earlier. */
-export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?: string }> {
+export async function addTripDays(tripId: number, a: AddDays, anyway = false): Promise<Changed> {
   if (!(await owns("trips", tripId))) return GONE;
   if (a.kind === "stop") {
     if (a.nights < 1) return { error: "Choose at least one night." };
-    return addOvernightStop(a.legId, a.place, a.grow === "earlier" ? "start" : "push", a.accommodation, a.nights, false);
+    return addOvernightStop(a.legId, a.place, a.grow === "earlier" ? "start" : "push", a.accommodation, a.nights, false, null, anyway, a.fixed);
   }
   const legs = await sql<{ id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; to_place: Place }[]>`
     select id, seq, day::text as day, mode, vehicle_id, support_vehicle_id, to_place from travel.legs where trip_id = ${tripId} order by seq`;
@@ -1089,7 +1166,7 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
       // Start earlier: every day up to and including the ride to this stop moves n days earlier; the end date stays.
       const [t] = await sql<{ start: string }[]>`select start_date::text as start from travel.trips where id = ${tripId}`;
       if (addDays(t.start, -n) < today()) return { error: "The trip can't start in the past. Let the later days move back instead." };
-      await sql.begin(async (tx) => {
+      const r = await changeDays(tripId, anyway, async (tx) => {
         await tx`update travel.legs set day = day - ${n}::int where trip_id = ${tripId} and seq <= ${leg.seq}`;
         await tx`update travel.stays set check_in = check_in - ${n}::int, check_out = check_out - ${n}::int where trip_id = ${tripId} and check_out <= ${leg.day}`;
         if (stay) await tx`update travel.stays set check_in = check_in - ${n}::int where id = ${stay.id}`;
@@ -1098,11 +1175,12 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
         await tx`update travel.stays s set seq = o.n from (
           select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${tripId}) o where s.id = o.id`;
       });
+      if (r.error) return r;
       revalidatePath(`/trips/${tripId}`, "layout");
       revalidatePath("/");
       return {};
     }
-    await sql.begin(async (tx) => {
+    const r = await changeDays(tripId, anyway, async (tx) => {
       await tx`update travel.legs set day = day + ${n}::int where trip_id = ${tripId} and seq > ${leg.seq}`;
       await tx`update travel.stays set check_in = check_in + ${n}::int, check_out = check_out + ${n}::int where trip_id = ${tripId} and check_in > ${leg.day}`;
       if (stay) await tx`update travel.stays set check_out = check_out + ${n}::int where id = ${stay.id}`;
@@ -1111,6 +1189,7 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
       await tx`update travel.stays s set seq = o.n from (
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${tripId}) o where s.id = o.id`;
     });
+    if (r.error) return r;
   } else if (a.kind === "extend") {
     const last = legs[legs.length - 1];
     const before = Math.max(0, Math.round(a.nightsBefore));
@@ -1332,6 +1411,8 @@ export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "
     select id, mode, vehicle_id, support_vehicle_id, fuel, fuel_at, over_ok_km, fuel_error from travel.legs where trip_id = ${tripId} order by seq`;
   const first = old.find((l) => l.mode !== "air");
   if (!first) return { error: "This trip has no riding days." };
+  // This older screen (hidden) doesn't know about fixed days.
+  if ((await sql`select 1 from travel.stays where trip_id = ${tripId} and fixed limit 1`).length) return { error: "This trip has fixed days, so its stops can't be planned again this way." };
   const stops = plan.stops.map((s) => ({ ...s }));
   if (choice === "stay_longer" && plan.destStop >= 0) stops[plan.destStop].nights += -plan.delta;
   let day = c.start;

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useWork } from "@/lib/useWork";
+import type { Fixed } from "@/lib/fixedDays";
+import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
 import { addDays, daysBetween, fmtDay, fmtRange, isUndated } from "@/lib/dates";
 
-export type DayStop = { legId: number; label: string; place: string; nights: number };
+export type DayStop = { legId: number; label: string; place: string; nights: number; after?: Fixed | null; before?: Fixed | null };
 
 export type AddKind = "nights" | "stop" | "extend" | "earlier";
 
@@ -47,8 +48,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   const [extra, setExtra] = useState(0); // extra nights at the end place before riding on (the arrival night is always slept)
   const [stayLonger, setStayLonger] = useState(false);
   const [acc, setAcc] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useWork();
+  const [mustBe, setMustBe] = useState(false);
+  const { pending, run, note } = useChange(() => router.push(`/trips/${tripId}`));
 
   const isHome = !!home && !!place && place.name === home.name;
   const short = (n: string) => n.split(",")[0];
@@ -56,23 +57,18 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
   const undated = isUndated(tripStart);
-  const canEarlier = !undated && tripStart > today && addDays(tripStart, -n) >= today;
-  const save = (grow: "later" | "earlier" = "later") =>
-    start(async () => {
-      setError(null);
+  // Fixed days after the stop stay when the trip starts earlier, and those before it when it ends later.
+  const at = (kind === "nights" ? stops : departures).find((s) => s.legId === legId);
+  const canEarlier = !undated && tripStart > today && addDays(tripStart, -n) >= today && !at?.before;
+  const fixed = grows ? at?.after : null;
+  const save = (grow: "later" | "earlier" = "later") => {
       const input: AddDaysInput =
         kind === "nights" ? { kind, legId: legId!, nights: n, grow }
-        : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc, grow }
+        : kind === "stop" ? { kind, legId: legId!, place: place!, nights: n, accommodation: acc, fixed: mustBe, grow }
         : kind === "extend" ? { kind, place, nightsBefore: place ? 1 + extra : extra, nightsAfter: place ? after : 0, accommodation: acc }
         : { kind, nights: n };
-      try {
-        const r = await addTripDays(tripId, input);
-        if (r.error) setError(r.error);
-        else router.push(`/trips/${tripId}`);
-      } catch {
-        setError("That didn't go through. Reload the page and try again.");
-      }
-    });
+      run((anyway) => addTripDays(tripId, input, anyway));
+    };
 
 
   const accChips = accommodations.length > 0 && (
@@ -111,6 +107,10 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
           <PlacePicker label="New stop" value={place} onChange={setPlace} />
           <Count label="Nights there" value={n} min={1} onChange={setN} />
           {accChips}
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] leading-snug">
+            <input type="checkbox" className="size-5 shrink-0 accent-sea" checked={mustBe} onChange={(e) => setMustBe(e.target.checked)} />
+            <span>I have to be there on exactly {n > 1 ? "these days" : "this day"}</span>
+          </label>
           <p className="muted">You ride to the new stop and carry on after {n} night{n > 1 ? "s" : ""}.</p>
         </>
       )}
@@ -156,11 +156,12 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
         pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
           <div className="space-y-2">
             {!undated && <p className="label">How should the trip grow?</p>}
-            <button type="button" className="btn w-full" disabled={!ready} onClick={() => save("later")}>
+            {fixed && <p className="muted">{fixed.place} is fixed on {fixed.days}. {canEarlier ? "Starting earlier keeps it there." : "Ending later moves it."}</p>}
+            <button type="button" className={fixed && canEarlier ? "btn-ghost w-full" : "btn w-full"} disabled={!ready} onClick={() => save("later")}>
               {undated ? `Make the trip ${daysBetween(tripStart, tripEnd) + 1 + n} days` : <>End later: {fmtRange(tripStart, addDays(tripEnd, n))}</>}
             </button>
             {canEarlier && (
-              <button type="button" className="btn-ghost w-full" disabled={!ready} onClick={() => save("earlier")}>
+              <button type="button" className={fixed ? "btn w-full" : "btn-ghost w-full"} disabled={!ready} onClick={() => save("earlier")}>
                 Start earlier: {fmtRange(addDays(tripStart, -n), tripEnd)}
               </button>
             )}
@@ -173,7 +174,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
       ) : (
         <button type="button" className="btn w-full" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : kind === "extend" && isHome ? "Add ride home" : "Add days"}</button>
       )}
-      {error && <p className="text-alert">{error}</p>}
+      {note}
       <p className="muted">New or changed days are planned by themselves.</p>
     </div>
   );

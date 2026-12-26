@@ -1,7 +1,8 @@
 import { FAR_KM, limitState, stretchKm } from "./limits";
 import { crowKm, haversineKm } from "./geo";
 import { lateVisit, samePlace } from "./visits";
-import { appNight, askNewTowns, passedAgain } from "./newTowns";
+import { appNight, askNewTowns, bigger, destination, passedAgain } from "./newTowns";
+import { fixedAround, stayDays } from "./fixedDays";
 import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
 import type { DayLimit, dayLimits } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
@@ -37,7 +38,7 @@ export function keptShort(legs: Leg[], legId: number | string): boolean {
 export function balanceFor({ trip, legs, stays }: T, legId: number | string, limitOf: LimitOf): Balance | undefined {
   const [a, b] = withNext(legs, legId), start = iso(trip.start_date);
   if (!a?.fuel || !b?.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return undefined;
-  const stay = stays.find((s) => s.added && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
+  const stay = stays.find((s) => s.added && !s.fixed && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
   if (!stay || limitOf(b).longer || limitOf(a).visits || a.fuel.route_km >= limitOf(a).km / 2 || b.fuel.route_km < limitOf(b).km * 0.75) return undefined;
   return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm: a.fuel.route_km, bKm: b.fuel.route_km, stop: short(a.to_place.name) };
 }
@@ -111,7 +112,9 @@ export function dayPlaces(l: Leg): string {
 }
 
 /** The box at the top of a trip. `head` is its small heading (none for "the app is busy"); `line` is the short version on the trip's card. */
-export type Step = { head?: string; title: string; sub: string; button?: string; href?: string; after?: string; line: string; todo: boolean; newTowns?: "all" | "back" };
+export type Step = { head?: string; title: string; sub: string; button?: string; href?: string; after?: string; line: string; todo: boolean; newTowns?: "all" | "back";
+  /** The destination, when it could be fixed on its days together with the answer. */
+  pin?: { stayId: number; place: string; days: string } };
 const NEXT = "Next step";
 
 /** "Suggest new towns?" after a bike or pace change, or null when there is nothing to ask. */
@@ -121,8 +124,19 @@ export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null
   const { km: limit, bike, leisurely } = limitOf({ vehicle_id: l.vehicle_id, trip_id: t.trip.id, mode: l.mode });
   if (!askNewTowns(t, limit, today)) return null;
   const who = `${bike ? ` for the ${bike.name}` : ""}${leisurely ? " at a leisurely pace" : ""}`;
-  const more = limit > t.trip.towns_km!;
-  const then = isUndated(iso(t.trip.start_date)) ? `the trip may get ${more ? "shorter" : "longer"}` : `you may be home ${more ? "earlier" : "later"}`;
+  const dated = !isUndated(iso(t.trip.start_date));
+  if (bigger(t.trip, limit)) {
+    const dest = destination(t), st = t.stays.find((s) => samePlace(s.place, dest) && s.check_in > today);
+    const fixed = t.stays.filter((s) => s.fixed && s.check_in > today).map((s) => `${short(s.place.name)} (${stayDays(t.trip.start_date, s.check_in, s.check_out)})`);
+    const stay = [...(fixed.length ? [`The fixed days in ${fixed.join(" and ")}`] : []), ...(st && !st.fixed ? [short(dest.name)] : []), fixed.length || st ? "your rest days" : "Your rest days"];
+    return {
+      head: NEXT, title: `New towns${who}?`, sub: `You can ride up to ${limit} km a day now, so you may need fewer riding days.`,
+      after: `${stay.length > 1 ? `${stay.slice(0, -1).join(", ")} and ${stay[stay.length - 1]}` : stay[0]} stay. Other towns you sleep in for one night can change, also the ones you picked. You can undo it.`,
+      line: "Next: new towns, or keep yours?", todo: true, newTowns: "all",
+      pin: dated && st && !st.fixed ? { stayId: st.id, place: short(dest.name), days: stayDays(t.trip.start_date, st.check_in, st.check_out) } : undefined,
+    };
+  }
+  const then = dated ? "you may be home later" : "the trip may get longer";
   return {
     head: NEXT, title: `Suggest new towns${who}?`,
     sub: `You can ride up to ${limit} km a day now. Your towns were chosen for ${t.trip.towns_km} km a day. With new towns, ${then}.`,
@@ -233,12 +247,19 @@ export function stopsAhead<L extends Pick<Leg, "from_place" | "to_place">>(legs:
 
 /** Those stops for the screens, with the road km to each: the rides up to it added up. */
 export function laterEnds({ trip, legs, stays }: T, i: number, day: string, rest = false): LaterEnd[] {
+  // Never past a place on fixed days. To get to one sooner, the free days can go before this ride: leave later, or rest where it starts.
+  const past = (l: Leg) => stays.some((s) => s.fixed && s.check_in >= day && s.check_in < l.day);
+  const wait = trip.start_date > today() && !isUndated(trip.start_date) && !fixedAround({ trip, stays }, legs[i]).before ? "leaveLater" as const
+    : stays.some((s) => s.check_out === legs[i].day && s.place.name === legs[i].from_place.name) ? "rest" as const : undefined;
   const km = (l: Leg) => l.fuel?.route_km ?? 1.25 * haversineKm([l.from_place.lat, l.from_place.lon], [l.to_place.lat, l.to_place.lon]);
-  return stopsAhead(legs, i, trip.direction === "circular", rest).map((l) => ({
-    place: l.to_place, label: dayNo(iso(trip.start_date), l.day), freed: daysBetween(day, l.day),
+  return stopsAhead(legs, i, trip.direction === "circular", rest).filter((l) => !past(l)).map((l) => {
+    const f = fixedAround({ trip, stays }, l, daysBetween(day, l.day));
+    return {
+    place: l.to_place, fixed: f.after ?? undefined, wait: f.own && !rest ? wait : undefined, label: dayNo(iso(trip.start_date), l.day), freed: daysBetween(day, l.day),
     hasStay: stays.some((s) => s.check_in === l.day && s.place.name === l.to_place.name),
     km: Math.round(legs.slice(i, legs.indexOf(l) + 1).reduce((a, x) => a + km(x), 0)),
-  }));
+    };
+  });
 }
 
 /** Everything the screens for one day need to know about the days around it. */
@@ -251,11 +272,16 @@ export function dayContext(t: T, legId: string | number) {
   const stayAt = (l: Leg) => t.stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
   const st = stayAt(leg);
   const later = laterEnds({ ...t, legs }, i, leg.day);
+  const fixed = fixedAround(t, leg);
+  // The first free day after the last place on fixed days before this ride: nights from there on can be given up without moving it.
+  const free = [...t.stays].reverse().find((s) => s.fixed && s.check_in < leg.day)?.check_out ?? "";
   return {
-    leg, start, later, stay: st,
-    spareNights: st ? daysBetween(st.check_in, st.check_out) : 0,
+    leg, start, later, stay: st, fixed,
+    // Leaving a day earlier is possible, and moves nothing that is fixed.
+    canStart: !isUndated(start) && start > today() && !fixed.before,
+    spareNights: st && !st.fixed ? daysBetween(st.check_in, st.check_out) : 0,
     firstDay: i === 0, last: i === legs.length - 1,
-    earlierStays: t.stays.filter((s) => s.check_out <= leg.day && daysBetween(s.check_in, s.check_out) >= 2)
+    earlierStays: t.stays.filter((s) => !s.fixed && s.check_in >= free && s.check_out <= leg.day && daysBetween(s.check_in, s.check_out) >= 2)
       .map((s) => ({ id: s.id, name: short(s.place.name), nights: daysBetween(s.check_in, s.check_out) })),
   };
 }
