@@ -1,6 +1,6 @@
 import { borderCountries, countryAt } from "./borders";
 import { amountFor, CATEGORIES } from "./packing";
-import { paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
+import { borderDayKm, paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
@@ -161,8 +161,6 @@ export async function laundryDays(): Promise<number> {
  * Daily limit for each day of a trip: the bike's own limit, else the general one.
  * Returns a function from a day (leg) to its limit, plus the bike's name and id when the limit is the bike's.
  */
-/** Taken off the daily limit on a border day (Jesse, Dec 22; was half the limit). */
-export const BORDER_KM = 100;
 export type DayLimit = {
   km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number; leisurely?: boolean;
   /** Leisurely trips: the limit this day would have at the bike's normal pace. `longer`: the rider chose that for this day, so `km` is that limit; `auto`: it is only a little over (STRETCH_KM), which needs no choice. */
@@ -187,7 +185,7 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
     const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
     const pace = leisurely ? "leisurely" : null;
     const base: DayLimit = { ...(b ? { km: paceKm(b.max_day_km!, pace), bike: { id: b.id, name: b.name } } : { km: paceKm(general, pace), bike: null }), leisurely };
-    // Jesse (Dec 22): a day that crosses a border (Africa) gets 100 km less (once), for time lost at the border post.
+    // A day that crosses a border (Africa) is shorter, for time lost at the border post: borderDayKm.
     const line = leg.mode === "air" ? null : leg.fuel?.line;
     // Visits come off together with a ferry, because both take a part of the same day: border, ferry and visits, twisty.
     const off = leg.mode === "air" || !leg.from_place ? 0 : visitShare({ from: leg.from_place, via: leg.via ?? [] });
@@ -199,7 +197,7 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
     if (!line?.length) return visited(base, base.km);
     if (!borders.has(line)) borders.set(line, borderCountries(line));
     const border = borders.get(line);
-    let lim: DayLimit = border ? { ...base, km: Math.max(50, base.km - BORDER_KM), border, fullKm: base.km } : base;
+    let lim: DayLimit = border ? { ...base, km: borderDayKm(base.km, border), border, fullKm: base.km } : base;
     const baseKm = lim.km;
     // Ferry day (Jesse, Dec 24): the rider says how much of the day the ferry takes, waiting included. After the
     // border deduction, before the twisty one. Only for the route the answer was given for.

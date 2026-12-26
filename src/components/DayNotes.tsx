@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
-import { limitState } from "@/lib/limits";
+import { borderDayKm, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
 import { short } from "@/lib/tripSteps";
@@ -34,7 +34,7 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
-  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${Math.max(50, limit.fullKm - 100)} km` : `The limit is ${limit.km} km`}, for time at the border.` });
+  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${borderDayKm(limit.fullKm, limit.border)} km` : `The limit is ${limit.km} km`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
   if (fe && (fe.only || fe.decided)) {
     if (fe.chosen === "ferry" && time) notes.push({
       key: "ferry", icon: "ferry", warn: time === "unknown",
