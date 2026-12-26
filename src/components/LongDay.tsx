@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, setTwisty } from "@/app/actions";
 import { stopTown } from "@/lib/stopTown";
+import { HOURS_SLACK, hoursText } from "@/lib/limits";
 import type { FuelStop } from "@/lib/types";
 import { Busy } from "./Spinner";
 
@@ -16,9 +17,10 @@ export const sleepHref = (base: string, t: { name: string; lat: number; lon: num
  * A day over the limit: one suggested fix (sleep over in a town that splits the day most evenly, both halves within the
  * limit if there is one), and the other ways behind a link. Towns come from the route; fuel stop towns if that fails.
  */
-export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept, leisurely, longKm, bike, twisty }: {
+export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept, leisurely, longKm, bike, twisty, hours }: {
   legId: number; base: string; routeKm: number; dayKm: number; stops: FuelStop[]; canAccept: boolean;
   leisurely: boolean; longKm: number | null; bike: string | null; // longKm: on a leisurely trip, the normal limit for this day, when the day fits it
+  hours?: { total: number; max: number; binds: boolean };
   twisty: { share: number; beforeKm: number } | null; // the limit is lower because of twisty road
 }) {
   const [towns, setTowns] = useState<Town[] | null>(null);
@@ -49,7 +51,9 @@ export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept,
   return (
     <section className="problem">
       <div>
-        <h2 className="text-[21px] leading-tight font-bold">{routeKm} km is {routeKm - dayKm} km {leisurely ? "over your leisurely pace" : "too long"}</h2>
+        <h2 className="text-[21px] leading-tight font-bold">{hours?.binds ? `About ${hoursText(hours.total)} of riding is too long` : `${routeKm} km is ${routeKm - dayKm} km ${leisurely ? "over your leisurely pace" : "too long"}`}</h2>
+        {hours?.binds ? <p className="mt-1 leading-snug">The road is {routeKm} km. Your limit for this day is {hoursText(hours.max)} on the bike. Rests, fuel stops and borders come on top.</p>
+          : hours && hours.total > hours.max + HOURS_SLACK && <p className="mt-1 leading-snug">It is also about {hoursText(hours.total)} of riding, and your limit for this day is {hoursText(hours.max)}.</p>}
         {twisty && <p className="mt-1 leading-snug">About {Math.round(twisty.share * 100)}% of this road is twisty, so the limit for this day is {dayKm} km instead of {twisty.beforeKm} km.</p>}
         {best && <p className="mt-1 leading-snug">Sleep in {best.name} and it becomes two days of {best.km} km and {routeKm - best.km} km.</p>}
         {towns && !best && <p className="mt-1 leading-snug">Sleep over on the way to make it two days.</p>}

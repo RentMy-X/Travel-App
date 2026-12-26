@@ -37,7 +37,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
   const H = ({ children }: { children: React.ReactNode }) => <h2 className="text-[21px] leading-tight font-bold">{children}</h2>;
   const err = error && <p className="font-semibold text-alert">{error}</p>;
 
-  if (problem === "long" && f) return <LongDay legId={leg.id} base={base} routeKm={f.route_km} dayKm={limit.km} stops={f.stops} canAccept={limitState(leg, limit.km) === "over"} leisurely={!!limit.leisurely} longKm={limit.longKm && f.route_km <= limit.longKm ? limit.longKm : null} bike={limit.bike?.name ?? null} twisty={limit.twisty && !limit.twisty.kept ? limit.twisty : null} />;
+  if (problem === "long" && f) return <LongDay legId={leg.id} base={base} routeKm={f.route_km} dayKm={limit.km} hours={limit.hours} stops={f.stops} canAccept={limitState(leg, limit.km) === "over"} leisurely={!!limit.leisurely} longKm={limit.longKm && f.route_km <= limit.longKm ? limit.longKm : null} bike={limit.bike?.name ?? null} twisty={limit.twisty && !limit.twisty.kept ? limit.twisty : null} />;
   const late = problem === "visit" ? lateVisit(leg, limit) : null;
   if (late && f) {
     const name = late.place.name.split(",")[0], to = leg.to_place.name.split(",")[0];

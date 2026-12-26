@@ -1,6 +1,6 @@
 import { daysBetween, fmtRange, fmtRangeDays, iso, isUndated, today } from "@/lib/dates";
 import { distanceParts } from "@/lib/distance";
-import { paceKm } from "@/lib/limits";
+import { hoursText, paceKm } from "@/lib/limits";
 import { days } from "@/lib/tripSteps";
 import type { dayLimits, loadTrip } from "@/lib/trips";
 import { DIRECTION_LABEL } from "@/lib/types";
@@ -23,7 +23,7 @@ export default function TripTotals({ t: { trip, legs, stays }, limitOf }: { t: T
   ] : null;
   const until = isUndated(start) ? 0 : daysBetween(today(), start);
   const ride = legs.find((l) => l.mode === "motorcycle" || l.mode === "moto_support");
-  const full = limitOf({ vehicle_id: ride?.vehicle_id ?? null }).km;
+  const { km: full, maxHours } = limitOf({ vehicle_id: ride?.vehicle_id ?? null });
   return (
     <section aria-label="Trip summary" className="space-y-3">
       {total ? (
@@ -33,7 +33,7 @@ export default function TripTotals({ t: { trip, legs, stays }, limitOf }: { t: T
       ) : !trip.suggest_stops && <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
       <div className="text-[15px] leading-snug text-muted">
         <p>{DIRECTION_LABEL[trip.direction]}{until > 0 ? `. Leaving in ${days(until)}` : ""}.</p>
-        {ride && <p>Pace: <b className="font-semibold text-ink">{trip.pace === "leisurely" ? "Leisurely" : "Longer days"}</b>, up to {paceKm(full, trip.pace)} km a day</p>}
+        {ride && <p>Pace: <b className="font-semibold text-ink">{trip.pace === "leisurely" ? "Leisurely" : "Longer days"}</b>, up to {paceKm(full, trip.pace)} km or {hoursText(maxHours)} of riding a day</p>}
       </div>
     </section>
   );

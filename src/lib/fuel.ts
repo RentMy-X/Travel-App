@@ -11,12 +11,12 @@ import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesIn
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number; title?: string; preferred?: boolean };
 type El = { lat: number; lon: number; city?: string; brand?: string; title?: string };
 
-async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: number }> {
+async function osrm(points: Place[]): Promise<{ line: [number, number][]; km: number; min?: number }> {
   const coords = points.map((p) => `${p.lon},${p.lat}`).join(";");
   const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
-  const j = await fetchJson<{ code: string; routes: { distance: number; geometry: { coordinates: [number, number][] } }[] }>(url, { timeoutMs: 20000 });
+  const j = await fetchJson<{ code: string; routes: { distance: number; duration?: number; geometry: { coordinates: [number, number][] } }[] }>(url, { timeoutMs: 20000 });
   if (j.code !== "Ok" || !j.routes.length) throw new Error("no driving route found between these places");
-  return { line: j.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]), km: j.routes[0].distance / 1000 };
+  return { line: j.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]), km: j.routes[0].distance / 1000, ...(j.routes[0].duration ? { min: j.routes[0].duration / 60 } : {}) };
 }
 
 /**
@@ -34,7 +34,7 @@ export type RouteChoice = "short" | "long" | null;
 /** Ferry or road (Jesse, Dec 24): the road route is used unless the rider picks the ferry or there is no other way. */
 export type FerryChoice = "ferry" | "road" | null;
 export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
-type Routed = { line: [number, number][]; km: number; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
+type Routed = { line: [number, number][]; km: number; min?: number; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
   ferry?: FerryInfo; sea?: [number, number][] };
 
 /** Km along the line of each ferry crossing, [from, to]. */
@@ -60,8 +60,8 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
       ride_km: Math.round(g.km - sea), road_km: hasRoad ? Math.round(road!.km) : undefined, only: !hasRoad,
       chosen: hasRoad && ferryChoice !== "ferry" ? "road" : "ferry", decided: !hasRoad || !!ferryChoice,
     };
-    if (info.chosen === "road") return { line: road!.line, km: road!.km, ferry: { ...info, ...(info.decided ? {} : { other: thinLine(g.line) }) } };
-    return { line: g.line, km: g.km, ferry: info, sea: seaKm(g.line, g.ferries) };
+    if (info.chosen === "road") return { line: road!.line, km: road!.km, min: road!.min, ferry: { ...info, ...(info.decided ? {} : { other: thinLine(g.line) }) } };
+    return { line: g.line, km: g.km, min: g.min, ferry: info, sea: seaKm(g.line, g.ferries) };
   }
   // Only the usual road is asked for: the lookups below are for offering the rider another one.
   if (lineOnly) return g;
@@ -85,7 +85,7 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
  * roads differ. "Clearly" = at least 15 km and 5% shorter. Riding times are left out: the map's car times can be wrong
  * (here the planner said 55 min slower, Google 15 min faster). The usual road is used until the rider picks.
  */
-export async function shorterRoad(points: Place[], g: { line: [number, number][]; km: number }, choice: RouteChoice): Promise<Routed> {
+export async function shorterRoad(points: Place[], g: { line: [number, number][]; km: number; min?: number }, choice: RouteChoice): Promise<Routed> {
   let s: Awaited<ReturnType<typeof gRoute>>;
   try { s = await gRoute(points, false, "short"); } catch (e) { console.error("Geoapify shortest route failed", e); return g; }
   if (s.ferries.length || s.km > g.km - 15 || s.km > g.km * 0.95) return g;
@@ -93,7 +93,7 @@ export async function shorterRoad(points: Place[], g: { line: [number, number][]
   // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post when it crosses a border somewhere the usual road does not.
   const shortBorder = crossesElsewhere(s.line, g.line);
   const alt = { short_km: Math.round(s.km), long_km: Math.round(g.km), decided: !!choice, kind: "shorter" as const, short_via: shortVia, long_via: longVia, short_border: shortBorder };
-  return choice === "short" ? { line: s.line, km: s.km, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(s.line) }) } };
+  return choice === "short" ? { line: s.line, km: s.km, min: s.min, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(s.line) }) } };
 }
 
 /** The line as it is stored: a point about every 1 km. */
@@ -515,6 +515,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const line = thinLine(r.line);
   return {
     route_km: Math.round(r.km),
+    ...(r.min ? { ride_min: Math.round(r.min) } : {}),
     ...(r.note ? { route_note: r.note } : {}),
     ...(r.alt ? { route_alt: r.alt } : {}),
     ...(r.ferry ? { ferry: r.ferry } : {}),
@@ -563,9 +564,9 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
-export async function routeLine(points: Place[]): Promise<{ line: [number, number][]; route_km: number }> {
+export async function routeLine(points: Place[]): Promise<{ line: [number, number][]; route_km: number; ride_min?: number }> {
   const r = await route(points, null, null, true);
-  return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km) };
+  return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}) };
 }
 
 /** `off`: extra km from the road to the middle of a city further than 8 km from it. */

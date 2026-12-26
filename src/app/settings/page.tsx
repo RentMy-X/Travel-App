@@ -5,12 +5,14 @@ import { RowLink } from "@/components/Screen";
 import { listRiders, rider as loggedIn } from "@/lib/riders";
 import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
-import { maxDayKm, vehicles } from "@/lib/trips";
+import { hoursText } from "@/lib/limits";
+import { maxDayKm, maxRideHours, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
   const rider = await loggedIn();
   const vs = await vehicles();
   const dayKm = await maxDayKm();
+  const hours = await maxRideHours();
   const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
     select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
       (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
@@ -35,6 +37,7 @@ export default async function Settings() {
             icon={v.kind === "motorcycle" ? <BikeIcon kind={v.icon} color={v.icon_color} className="h-8 w-[52px] shrink-0" /> : <VanIcon className="h-8 w-[52px] shrink-0" />}
             sub={`${v.kind === "motorcycle" ? `${v.max_day_km ?? dayKm} km a day, fuel every ${v.refuel_km} km` : `Support vehicle, fuel every ${v.refuel_km} km`}${v.active ? "" : ", hidden"}`} />
         ))}
+        <RowLink href="/settings/more#ride-hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
         <div className="border-t border-line"><Link href="/settings/vehicle/new" className="lnk">Add a vehicle</Link></div>
       </section>
       <section>

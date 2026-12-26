@@ -1,0 +1,88 @@
+import raw from "@/data/fast-countries.json";
+import { countryAt } from "./borders";
+import { haversineKm } from "./geo";
+import { slowCountry } from "./limits";
+
+/**
+ * Riding hours (Jesse, Dec 26: at most 6 a day, without stops and borders; "one's body also has limitations"). The map service's own
+ * time is worked out from speed limits, not from traffic: it gives about 6 hours for Makambako to Rumphi, where Google says 10 h 33. So it
+ * only counts in countries with fast roads. Everywhere else in the world a road is never ridden faster than SLOW_KMH on average;
+ * unknown counts as slow. Google's times for four roads in Tanzania and Malawi came to 39 to 56 km/h.
+ *
+ * Fast countries: the five with the easy borders in Africa (limits.ts), and those in src/data/fast-countries.json: most of the EU,
+ * Britain, Norway, Switzerland, Iceland, the USA, Canada, Australia, New Zealand, Japan and South Korea (Natural Earth 1:50m, public domain).
+ */
+export const SLOW_KMH = 50;
+/** For days planned before the map service's time was kept (`ride_min`): a usual average on South Africa's main roads. */
+const USUAL_KMH = 90;
+
+const FAST = (raw as { name: string; polys: number[][][][] }[]).flatMap((c) => c.polys.map((p) => {
+  const xs = p[0].map((q) => q[0]), ys = p[0].map((q) => q[1]);
+  return { p, w: xs.reduce((a, b) => Math.min(a, b)), e: xs.reduce((a, b) => Math.max(a, b)), s: ys.reduce((a, b) => Math.min(a, b)), n: ys.reduce((a, b) => Math.max(a, b)) };
+}));
+function inside(ring: number[][], x: number, y: number): boolean {
+  let on = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) on = !on;
+  }
+  return on;
+}
+function fastAt(lat: number, lon: number): boolean {
+  const c = countryAt(lat, lon);
+  if (c) return !slowCountry(c);
+  return FAST.some((f) => lon >= f.w && lon <= f.e && lat >= f.s && lat <= f.n && inside(f.p[0], lon, lat) && !f.p.slice(1).some((h) => inside(h, lon, lat)));
+}
+/** The outlines are rough, so a road along the coast can lie just outside its country: look a few km around it too. */
+const fastRoad = ([lat, lon]: [number, number]) => fastAt(lat, lon) || (!countryAt(lat, lon) && [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([a, b]) => fastAt(lat + a, lon + b)));
+
+export type Clock = {
+  /** Riding hours for the whole road. */
+  total: number;
+  /** Riding hours up to this many km from the start. */
+  at: (km: number) => number;
+  /** How far (km from the start) the rider gets from `fromKm` in this many hours, at most to the end. */
+  reach: (fromKm: number, hours: number) => number;
+};
+type Road = { line: [number, number][]; route_km: number; ride_min?: number };
+
+const flags = new WeakMap<[number, number][], { km: number[]; fast: boolean[] }>();
+/** Pieces of about 5 km, and whether each is in a country with fast roads. */
+function pieces(line: [number, number][]) {
+  let r = flags.get(line);
+  if (!r) {
+    r = { km: [], fast: [] };
+    let since = 0;
+    for (let i = 1; i < line.length; i++) {
+      since += haversineKm(line[i - 1], line[i]);
+      if (since < 5 && i < line.length - 1) continue;
+      r.km.push(since);
+      r.fast.push(fastRoad(line[i]));
+      since = 0;
+    }
+    flags.set(line, r);
+  }
+  return r;
+}
+
+export function rideClock(road: Road): Clock {
+  const { km, fast } = pieces(road.line);
+  const scale = road.route_km / (km.reduce((a, b) => a + b, 0) || 1);
+  const usual = road.ride_min ? road.route_km / (road.ride_min / 60) : USUAL_KMH, slow = Math.min(SLOW_KMH, usual);
+  const cumKm = [0], cumH = [0];
+  km.forEach((d, i) => {
+    cumKm.push(cumKm[i] + d * scale);
+    cumH.push(cumH[i] + (d * scale) / (fast[i] ? usual : slow));
+  });
+  const between = (xs: number[], ys: number[], x: number) => {
+    if (x <= 0) return 0;
+    const i = xs.findIndex((v) => v >= x);
+    if (i < 0) return ys[ys.length - 1];
+    return i ? ys[i - 1] + ((x - xs[i - 1]) / (xs[i] - xs[i - 1] || 1)) * (ys[i] - ys[i - 1]) : 0;
+  };
+  const at = (k: number) => between(cumKm, cumH, k);
+  return { total: cumH[cumH.length - 1], at, reach: (from, hours) => between(cumH, cumKm, at(from) + hours) };
+}
+
+/** The map service's minutes for a road, or the usual ones for a road planned before they were kept. */
+export const minutesOf = (r: { route_km: number; ride_min?: number }) => r.ride_min ?? (r.route_km / USUAL_KMH) * 60;

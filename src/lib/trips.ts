@@ -1,6 +1,7 @@
 import { borderCountries, countryAt } from "./borders";
 import { amountFor, CATEGORIES } from "./packing";
-import { borderDayKm, paceKm, STRETCH_KM, twistyCut, twistyKept } from "./limits";
+import { borderDayKm, HOURS_SLACK, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
+import { rideClock } from "./hours";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
@@ -173,20 +174,42 @@ export type DayLimit = {
   visits?: { baseKm: number; beforeKm: number; afterKm: number };
   /** Twisty day: its share of twisty road, what comes off for it, the limit with and without that, and whether the rider took it back (then km is beforeKm). */
   twisty?: { share: number; off: number; lowKm: number; beforeKm: number; kept: boolean };
+  /** The rider's most riding hours a day, before anything comes off. */
+  maxHours: number;
+  /**
+   * Riding hours (lib/hours.ts), for a day with a road: the day's own, and the most it can have (less with a ferry or visits). `km`: how far
+   * those hours go on this road. `binds`: they run out before the km do, so `km` above is that distance. `byKm`: the limit in km alone.
+   */
+  hours?: { total: number; max: number; km: number; binds: boolean; byKm: DayLimit };
 };
-type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
-  const general = await maxDayKm();
+  const general = await maxDayKm(), maxHours = await maxRideHours();
   const bikes = await sql<{ id: number; name: string; max_day_km: number | null }[]>`
     select id, name, max_day_km from travel.vehicles where rider_id = ${await me()} and kind = 'motorcycle'`;
   // Leisurely trips: a share of the bike's limit, before anything else is taken off.
   const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where rider_id = ${await me()} and pace = 'leisurely'`).map((r) => String(r.id)));
   const borders = new Map<unknown, string[] | null>();
+  /** Km or hours, whichever runs out first. A border and twisty road come off the km only: the hours are for riding, and a slow road already takes more of them. */
   const at = (leg: LimitLeg, leisurely: boolean): DayLimit => {
+    const lim = inKm(leg, leisurely), f = leg.fuel;
+    if (leg.mode === "air" || leg.mode === "car" || !f?.line?.length || !f.route_km) return lim;
+    const total = rideClock({ line: f.line, route_km: f.route_km, ride_min: f.ride_min }).total;
+    const ferry = lim.ferry?.time === "2h" ? 0.75 : lim.ferry?.time === "half" ? 0.5 : 1;
+    const off = leg.from_place ? visitShare({ from: leg.from_place, via: leg.via ?? [] }) : 0;
+    const max = Math.max(1, maxHours * (ferry - off));
+    const km = Math.max(50, Math.round((f.route_km * max) / total)), inTime = total <= max + HOURS_SLACK;
+    const binds = km < lim.km && !(inTime && lim.km <= f.route_km);
+    const hours = { total, max, km, binds, byKm: lim };
+    if (!binds) return { ...lim, hours };
+    const tw = lim.twisty && lim.twisty.lowKm < km ? { ...lim.twisty, beforeKm: Math.min(lim.twisty.beforeKm, km) } : undefined;
+    return { ...lim, km: inTime ? Math.max(km, Math.min(lim.km, f.route_km)) : km, twisty: tw, hours };
+  };
+  const inKm = (leg: LimitLeg, leisurely: boolean): DayLimit => {
     const b = bikes.find((x) => String(x.id) === String(leg.vehicle_id) && x.max_day_km);
     const pace = leisurely ? "leisurely" : null;
-    const base: DayLimit = { ...(b ? { km: paceKm(b.max_day_km!, pace), bike: { id: b.id, name: b.name } } : { km: paceKm(general, pace), bike: null }), leisurely };
+    const base: DayLimit = { ...(b ? { km: paceKm(b.max_day_km!, pace), bike: { id: b.id, name: b.name } } : { km: paceKm(general, pace), bike: null }), leisurely, maxHours };
     // A day that crosses a border (Africa) is shorter, for time lost at the border post: borderDayKm.
     const line = leg.mode === "air" ? null : leg.fuel?.line;
     // Visits come off together with a ferry, because both take a part of the same day: border, ferry and visits, twisty.
@@ -239,6 +262,13 @@ export async function maxDayKm(): Promise<number> {
   const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'max_day_km'`;
   const n = Number(r?.value);
   return Number.isFinite(n) && n > 0 ? n : 400;
+}
+
+/** The rider's most riding hours a day, without stops and borders. */
+export async function maxRideHours(): Promise<number> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'max_ride_hours'`;
+  const n = Number(r?.value);
+  return Number.isFinite(n) && n > 0 ? n : RIDE_HOURS;
 }
 
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPlannedTrip } from "@/app/actions";
 import { addDays, daysBetween, fmtDay, MONTHS } from "@/lib/dates";
-import { paceKm, stretchKm } from "@/lib/limits";
+import { hoursText, paceKm, stretchKm } from "@/lib/limits";
 import { buildPlan, daysFor, roadKey, type PlanStop, type TripPlan } from "@/lib/newTrip";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
@@ -65,8 +65,8 @@ function Stops({ id, list, recent, min = 0, onChange }: { id: string; list: Plan
 }
 
 /** Plan a trip in three short steps (Jesse, Dec 25): where, how far and when, who and what comes along. */
-export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
-  bikes: Vehicle[]; cars: Vehicle[]; dayKm: Record<string, number>; recent: Place[]; home: Place | null;
+export default function PlanTrip({ bikes, cars, dayKm, maxHours, recent, home }: {
+  bikes: Vehicle[]; cars: Vehicle[]; dayKm: Record<string, number>; maxHours: number; recent: Place[]; home: Place | null;
 }) {
   const [step, setStep] = useState(0);
   const [fresh] = useState<Omit<TripPlan, "via">>({
@@ -123,6 +123,7 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     return b ? [...new Map(b.legs.map((l) => [roadKey(l), l])).values()] : [];
   }, [plan]);
   const [kms, setKms] = useState<Record<string, number | "failed">>({});
+  const [hrs, setHrs] = useState<Record<string, number>>({}); // riding hours
   const asked = useRef(new Set<string>());
   useEffect(() => {
     if (step < 1) return;
@@ -131,11 +132,13 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
       if (asked.current.has(k)) continue;
       asked.current.add(k);
       fetch("/api/route-km", { method: "POST", body: JSON.stringify({ points: [l.from, ...l.via, l.to] }), signal: AbortSignal.timeout(60_000) })
-        .then(async (r) => { const j = await r.json(); setKms((m) => ({ ...m, [k]: r.ok ? j.km : "failed" })); })
+        .then(async (r) => { const j = await r.json(); if (r.ok) setHrs((m) => ({ ...m, [k]: j.hours })); setKms((m) => ({ ...m, [k]: r.ok ? j.km : "failed" })); })
         .catch(() => setKms((m) => ({ ...m, [k]: "failed" })));
     }
   }, [step, roads]);
 
+  /** What a day comes to on a ride: the km limit, or how far the hours of a day go on that road. */
+  const dayOn = (l: Parameters<typeof roadKey>[0], km: number) => { const k = roadKey(l), x = kms[k]; return typeof x === "number" && hrs[k] ? Math.min(km, (x * maxHours) / hrs[k]) : km; };
   const legKm = (b: NonNullable<typeof built>) => b.legs.map((l) => kms[roadKey(l)]);
   const known = (list: (number | "failed" | undefined)[]): list is number[] => list.every((x) => typeof x === "number");
   const failed = roads.some((l) => kms[roadKey(l)] === "failed");
@@ -144,11 +147,11 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
   const ridingDays = (km: number, stretch: number): number | null => {
     if (!shapeOnly) return null;
     const list = legKm(shapeOnly);
-    return p.suggest && known(list) ? list.reduce((a, x, i) => a + daysFor(x + visitShare(shapeOnly.legs[i]) * km, km, stretch), 0) : null;
+    return p.suggest && known(list) ? list.reduce((a, x, i) => { const l = shapeOnly.legs[i], d = dayOn(l, km); return a + daysFor(x + visitShare(l) * d, d, d < km ? 0 : stretch); }, 0) : null;
   };
   const paceSub = (km: number, pace = "longer") => {
     const n = ridingDays(km, stretchKm(km, pace));
-    return `Up to ${km} km a day${n ? `. About ${plural(n, "riding day")}${p.shape === "return" ? " there and back" : ""}` : ""}`;
+    return `Up to ${km} km or ${hoursText(maxHours)} of riding a day${n ? `. About ${plural(n, "riding day")}${p.shape === "return" ? " there and back" : ""}` : ""}`;
   };
 
   /** What the dates mean for the trip, or what doesn't fit. */
@@ -158,11 +161,11 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
     const kmKnown = known(list);
     const total = daysBetween(built.start, built.end) + 1;
     if (!p.suggest || built.direction === "sameday") {
-      const perDay = new Map<string, { km: number; max: number }>();
-      if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit }; perDay.set(l.day, { km: d.km + list[i], max: d.max - visitShare(l) * limit }); });
-      const over = [...perDay.values()].filter((x) => x.km > x.max + stretchKm(limit, p.pace));
-      const visiting = over.some((x) => x.max < limit);
-      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : `longer than ${limit} km`} (the longest is ${Math.max(...over.map((x) => x.km))} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
+      const perDay = new Map<string, { km: number; max: number; day: number }>();
+      if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit, day: limit }, day = Math.min(d.day, dayOn(l, limit)); perDay.set(l.day, { km: d.km + list[i], day, max: d.max - (d.day - day) - visitShare(l) * day }); });
+      const over = [...perDay.values()].filter((x) => x.km > x.max + (x.day < limit ? 0 : stretchKm(limit, p.pace)));
+      const visiting = over.some((x) => x.max < x.day), slow = over.some((x) => x.day < limit);
+      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : slow ? `longer than ${limit} km or ${hoursText(maxHours)} of riding` : `longer than ${limit} km`} (the longest is ${Math.max(...over.map((x) => x.km))} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
       const rides = new Set(built.legs.map((l) => l.day)).size;
       const later = p.dated && p.endDate && built.end > p.endDate ? ` With these nights, the trip ends on ${fmtDay(built.end)}.` : "";
       return { warn: !!later, text: built.direction === "sameday" ? "A day trip: out and back on the same day." : `${plural(total, "day")}: ${plural(rides, "riding day")} and ${plural(Math.max(0, total - rides), "day")} to rest.${later}` };

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
-import { borderDayKm, limitState, slowBorder } from "@/lib/limits";
+import { borderDayKm, hoursText, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
 import { short } from "@/lib/tripSteps";
@@ -29,7 +29,7 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   const notes: { key: string; icon: IconName; warn?: boolean; text: React.ReactNode; action?: React.ReactNode }[] = [];
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
-  if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
+  if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   if (keptShort) notes.push({ key: "short", icon: "check", text: "You keep this a short day, with a long one after it.", action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });

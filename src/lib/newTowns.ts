@@ -52,15 +52,17 @@ function movable(t: T, today: string, all = false): Set<Leg> {
 }
 
 /** Whether new towns for a bigger limit could save a riding day. If not, there is no point in asking. */
-export function savesDays(t: T, limit: number, today: string): boolean {
+export function savesDays(t: T, limit: number, today: string, limitOf: (l: Leg) => { maxHours: number; hours?: { total: number } }): boolean {
   const moves = movable(t, today, true);
-  let km = 0, rides = 0;
+  let km = 0, rides = 0, days = 0; // `days`: by riding hours
   for (const l of t.legs) {
     km += l.fuel?.route_km ?? 1.25 * crowKm([l.from_place, ...l.via, l.to_place]);
+    const h = limitOf(l);
+    days += (h.hours?.total ?? 0) / h.maxHours;
     rides++;
     if (moves.has(l)) continue;
-    if (rides > 1 && Math.ceil(km / limit) < rides) return true;
-    km = rides = 0;
+    if (rides > 1 && Math.ceil(Math.max(km / limit, days)) < rides) return true;
+    km = rides = days = 0;
   }
   return false;
 }

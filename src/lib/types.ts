@@ -73,6 +73,8 @@ export type FuelStop = { km: number; name: string; lat: number; lon: number; off
   /** Fill up here: the next fuel is this many km further, more than the app normally plans in this country. */
   long_km?: number };
 export type FuelPlan = {
+  /** The map service's own riding time, without ferries; missing on plans made before Dec 26. For the rider: lib/hours.ts. */
+  ride_min?: number;
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   /** Fuel found within ~5 km of the day's end (null = the lookup failed; missing = old plan); the note when there is none. */
   dest_fuel?: boolean | null; dest_note?: string;

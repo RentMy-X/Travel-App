@@ -64,3 +64,13 @@ export function twistyCut(fuel: { route_km?: number; twisty_km?: number } | null
 /** The rider took the lower limit back, for the road the day has now. */
 export const twistyKept = (l: { twisty_choice?: string | null; twisty_for?: number | null; fuel?: { route_km?: number } | null }) =>
   l.twisty_choice === "keep" && l.twisty_for != null && Number(l.twisty_for) === l.fuel?.route_km;
+
+/** Riding hours a day without stops and borders (Jesse, Dec 26). Each rider can change it in Settings. How they are worked out: lib/hours.ts. */
+export const RIDE_HOURS = 6;
+/** The hours are an estimate, so a day this little over isn't too long. */
+export const HOURS_SLACK = 0.25;
+/** "9½ hours", "6 hours", "1 hour": to the nearest half hour, because it is an estimate. */
+export function hoursText(h: number): string {
+  const n = Math.max(1, Math.round(h * 2)), whole = Math.floor(n / 2);
+  return `${whole || ""}${n % 2 ? "½" : ""} ${n <= 2 ? "hour" : "hours"}`;
+}

@@ -8,7 +8,7 @@ import { mustReplan, savesDays } from "@/lib/newTowns";
 import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
-import { loadTrip } from "@/lib/trips";
+import { dayLimits, loadTrip } from "@/lib/trips";
 import { owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 
@@ -96,7 +96,7 @@ async function noteBigger(t: NonNullable<Awaited<ReturnType<typeof loadTrip>>>, 
   const { id, towns_km, towns_from, suggest_stops } = t.trip;
   if (suggest_stops) return;
   const was = towns_km ?? towns_from ?? before;
-  const ask = limit > was && savesDays(t, limit, today());
+  const ask = limit > was && savesDays(t, limit, today(), await dayLimits());
   if (towns_km == null) await sql`update travel.trips set towns_from = ${ask ? was : null}::int where id = ${id}`;
   else if (limit > was && !ask) await sql`update travel.trips set towns_km = ${limit} where id = ${id}`;
   revalidatePath("/", "layout");

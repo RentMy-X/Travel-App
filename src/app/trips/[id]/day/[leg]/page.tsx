@@ -10,6 +10,7 @@ import { NavigateDay } from "@/components/Navigate";
 import { Screen, ScreenHead } from "@/components/Screen";
 import { crossings } from "@/lib/borders";
 import { fmtDay, today } from "@/lib/dates";
+import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
 import { balanceFor, dayContext, dayNo, dayProblem, keptShort, short, whyNight } from "@/lib/tripSteps";
@@ -41,7 +42,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
-        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
+        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x) }))} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-32">
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
@@ -53,7 +54,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />
         {f && (
           <p className="muted">
-            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. Route and map: OSRM, © OpenStreetMap contributors.
+            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is an estimate of the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.
           </p>
         )}
       </Screen>

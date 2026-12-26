@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/ChangeDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import ViaEditor from "@/components/ViaEditor";
-import { ACCEPT_OVER_KM, limitState } from "@/lib/limits";
+import { ACCEPT_OVER_KM, hoursText, limitState } from "@/lib/limits";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
 import { viaText } from "@/lib/visits";
@@ -62,12 +62,14 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Now ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
           {(lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
-          <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />
+          {lim.hours?.binds ? <RowLink href="/settings/more#ride-hours" icon="gear" title="Allow longer days" sub={`Now ${hoursText(lim.maxHours)} of riding a day, on every trip`} />
+            : <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />}
           <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
         </section>
         {over > 0 && state !== "ok" && (
           <p className="text-[15px] leading-snug text-muted">
-            {lim.longKm && leg.fuel!.route_km <= lim.longKm ? `This day is ${over} km over your leisurely pace. You can still ride it in one day: choose that on the day's own screen.`
+            {lim.hours?.binds ? `This day is about ${hoursText(lim.hours.total)} of riding, and your limit is ${hoursText(lim.hours.max)}. ${state === "far" ? "That is too far over to keep it as it is." : "You can keep it as it is on the day's own screen."}`
+              : lim.longKm && leg.fuel!.route_km <= lim.longKm ? `This day is ${over} km over your leisurely pace. You can still ride it in one day: choose that on the day's own screen.`
               : state === "far" ? `This day is ${over} km over. Only a day that is at most ${ACCEPT_OVER_KM} km over can be kept as it is.` : `This day is ${over} km over. Up to ${ACCEPT_OVER_KM} km over, you can keep it as it is on the day's own screen.`}
           </p>
         )}
