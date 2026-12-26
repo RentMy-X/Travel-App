@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { saveRule } from "@/app/actions";
+import { Busy } from "./Spinner";
+import { amountFor } from "@/lib/packing";
+import type { ClothingRule } from "@/lib/types";
+import { useWork } from "@/lib/useWork";
+
+const num = (s: string) => parseFloat(s.replace(",", "."));
+const WEATHER = [["cold", "Below", "12", "°C"], ["hot", "Above", "25", "°C"], ["rain", "Chance of rain from", "40", "%"]] as const;
+
+export default function ClothingForm({ rule, activities }: { rule: ClothingRule | null; activities: string[] }) {
+  const [name, setName] = useState(rule?.name ?? "");
+  const [byDays, setByDays] = useState(!rule || rule.days_per_item != null);
+  const [days, setDays] = useState(String(rule?.days_per_item ?? 1));
+  const [fixed, setFixed] = useState(String(rule?.fixed || (byDays ? 0 : 1)));
+  const [min, setMin] = useState(String(rule?.min_qty ?? 1));
+  const [max, setMax] = useState(rule?.max_qty != null ? String(rule.max_qty) : "");
+  const [cond, setCond] = useState<ClothingRule["cond"]>(rule?.cond ?? "always");
+  const [value, setValue] = useState(rule?.cond_value ?? "");
+  const [error, setError] = useState("");
+  const [pending, work] = useWork();
+
+  const v = num(days), ok = v > 0;
+  const step = (up: boolean) => setDays(String(!ok ? 1 : up ? (v >= 1 ? Math.floor(v) + 1 : Math.min(1, Math.round((v + 0.25) * 100) / 100)) : v > 1 ? Math.max(1, Math.ceil(v) - 1) : Math.max(0.25, Math.round((v - 0.25) * 100) / 100)));
+  const now = { days_per_item: byDays ? (ok ? v : null) : null, fixed: byDays ? num(fixed) || 0 : num(fixed) || 0, min_qty: num(min) || 0, max_qty: max.trim() ? num(max) || null : null };
+  const n = (d: number) => (byDays && !ok ? "–" : amountFor(now, d));
+  const weather = cond === "cold" || cond === "hot" || cond === "rain";
+  const pick = (c: ClothingRule["cond"], val: string) => { setCond(c); setValue(val); };
+  const save = () => work(async () => {
+    if (byDays && !ok) return setError("Type how many days one lasts, for example 2 or 0.5.");
+    const r = await saveRule(Number(rule?.id ?? 0), { name, ...now, cond, cond_value: cond === "always" ? null : value.replace(",", ".") });
+    if (r.error) return setError(r.error);
+    location.assign("/settings/clothing");
+  });
+  const sq = "size-[54px] shrink-0 rounded-xl border border-line text-2xl";
+  const radio = (on: boolean, label: string, click: () => void, sub?: string) => (
+    <label className="flex min-h-12 cursor-pointer items-center gap-3.5 py-1.5 text-[17px] leading-snug">
+      <input type="radio" name="cond" className="size-6 shrink-0 accent-sea" checked={on} onChange={click} />
+      <span>{label}{sub && <span className="block text-[15px] text-muted">{sub}</span>}</span>
+    </label>
+  );
+  const small = (label: string, val: string, set: (s: string) => void, hint?: string) => (
+    <label className="flex-1"><span className="label">{label}</span><input className="input" inputMode="numeric" value={val} placeholder={hint} onChange={(e) => set(e.target.value)} /></label>
+  );
+
+  return (
+    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label className="block"><span className="h2 mb-1.5 block">Clothing item</span><input className="input !text-[17px]" value={name} maxLength={60} placeholder="For example, golf shirts" onChange={(e) => { setName(e.target.value); setError(""); }} /></label>
+
+      <section>
+        <div className="mb-4 flex gap-2">
+          <button type="button" aria-pressed={byDays} className={`chip ${byDays ? "chip-on" : ""}`} onClick={() => { setByDays(true); setFixed("0"); }}>By days</button>
+          <button type="button" aria-pressed={!byDays} className={`chip ${byDays ? "" : "chip-on"}`} onClick={() => { setByDays(false); setFixed(String(rule?.fixed || 1)); }}>Same for every trip</button>
+        </div>
+        {byDays ? (
+          <>
+            <h2 className="h2">One lasts me</h2>
+            <p className="mt-1 mb-2 text-[15px] leading-snug text-muted">Use less than 1 if you need more than one a day: 0.5 means two a day.</p>
+            <div className="flex items-center gap-3">
+              <button type="button" aria-label="Less" className={sq} onClick={() => step(false)}>−</button>
+              <input aria-label="Days one lasts" inputMode="decimal" className="input h-[54px] !w-24 text-center !text-2xl font-bold" value={days} onChange={(e) => { setDays(e.target.value); setError(""); }} />
+              <button type="button" aria-label="More" className={sq} onClick={() => step(true)}>＋</button>
+              <span className="text-[19px] font-semibold">{ok && v <= 1 ? "day" : "days"}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {([["0.5", "Half a day"], ["1", "1 day"], ["2", "2 days"], ["3", "3 days"]] as const).map(([x, l]) => <button key={x} type="button" className="min-h-11 rounded-xl border border-line px-1 text-[15px] font-semibold" onClick={() => setDays(x)}>{l}</button>)}
+            </div>
+          </>
+        ) : <div className="flex">{small("How many for the whole trip", fixed, setFixed)}</div>}
+      </section>
+
+      <section aria-live="polite" className="rounded-2xl bg-sand p-4">
+        <p className="text-[15px] text-muted">You will pack</p>
+        <p className="mt-0.5 text-2xl leading-tight font-bold">{n(7)} for {weather && byDays ? "7 such days" : "a 7-day trip"}</p>
+        <p className="text-[17px]">{n(3)} for {weather && byDays ? "3 such days" : "a 3-day trip"}</p>
+      </section>
+
+      <fieldset>
+        <legend className="h2 mb-1">Pack it when</legend>
+        {radio(cond === "always", "Always", () => pick("always", ""))}
+        {radio(weather, "It is cold, hot or rainy", () => { if (!weather) pick("cold", "12"); }, "You choose the temperature or the chance of rain")}
+        {weather && (
+          <div className="space-y-2.5 pb-2">
+            <div className="flex flex-wrap gap-2">{([["cold", "Cold"], ["hot", "Hot"], ["rain", "Rainy"]] as const).map(([c, l]) => <button key={c} type="button" aria-pressed={cond === c} className={`chip ${cond === c ? "chip-on" : ""}`} onClick={() => pick(c, WEATHER.find((w) => w[0] === c)![2])}>{l}</button>)}</div>
+            <label className="flex items-center gap-2.5 font-semibold">{WEATHER.find((w) => w[0] === cond)![1]}<input className="input !w-20 text-center" value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} />{WEATHER.find((w) => w[0] === cond)![3]}</label>
+          </div>
+        )}
+        {radio(cond === "activity", "I plan a certain activity", () => { if (cond !== "activity") pick("activity", activities[0] ?? ""); }, "For example, swimming")}
+        {cond === "activity" && <div className="flex flex-wrap gap-2 pb-2">{[...new Set([...activities, value].filter(Boolean))].map((a) => <button key={a} type="button" aria-pressed={value === a} className={`chip ${value === a ? "chip-on" : ""}`} onClick={() => setValue(a)}>{a}</button>)}</div>}
+        {(rule?.cond === "kind" || rule?.cond === "mode") && radio(cond === rule.cond, rule.cond === "kind" ? `${rule.cond_value} trips` : `Travelling by ${rule.cond_value}`, () => pick(rule.cond, rule.cond_value ?? ""))}
+      </fieldset>
+
+      <details className="group border-b border-line">
+        <summary className="row cursor-pointer list-none"><span className="flex-1"><span className="block text-[17px] font-semibold">Smallest and largest amount</span>
+          <span className="block text-[15px] text-muted">{[`At least ${now.min_qty}`, now.max_qty ? `at most ${now.max_qty}` : "", byDays && now.fixed ? `${now.fixed} extra` : ""].filter(Boolean).join(", ")}</span></span></summary>
+        <div className="flex gap-2.5 pb-4">{small("Smallest", min, setMin)}{small("Largest", max, setMax, "No limit")}{byDays && small("Extra on top", fixed, setFixed)}</div>
+      </details>
+
+      {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
+      <button className="btn w-full" disabled={pending || !name.trim()}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
+    </form>
+  );
+}

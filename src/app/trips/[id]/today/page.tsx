@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AutoPlan from "@/components/AutoPlan";
 import DayProblem from "@/components/DayProblem";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
+import MorningCheck from "@/components/MorningCheck";
 import TodayRide from "@/components/TodayRide";
 import { fmtDay, iso, today } from "@/lib/dates";
 import { balanceFor, dayFacts, dayNo, dayProblem, short } from "@/lib/tripSteps";
@@ -9,7 +10,7 @@ import { appNight } from "@/lib/newTowns";
 import TipsWaiting, { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
-import { dayLimits, loadTrip } from "@/lib/trips";
+import { dayLimits, loadTrip, syncList, tripItems } from "@/lib/trips";
 
 /** Today's ride, for on the road. The app opens here during a trip. */
 export default async function Today({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,9 @@ export default async function Today({ params }: { params: Promise<{ id: string }
   const now = today();
   if (!t || now < iso(t.trip.start_date) || now > iso(t.trip.end_date)) redirect(`/trips/${id}`);
   const start = iso(t.trip.start_date), trip = `/trips/${id}`;
+  // The morning the trip starts: a last look at the important items.
+  if (now === start) await syncList(t.trip, t.legs, t.stays);
+  const important = now === start ? (await tripItems(+id)).filter((i) => i.important && !i.other_carries && i.source !== "forgot") : [];
   const rides = t.legs.filter((l) => l.day === now);
   const limitOf = await dayLimits();
   const tips = await loadTips();
@@ -29,6 +33,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
       <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${rides.reduce((a, l) => a + l.fuel!.route_km, 0)} km` : ""}` : "Rest day"} />
       <Screen className="space-y-4 !pb-24">
         <TipsWaiting />
+        {important.length > 0 && <MorningCheck tripId={+id} done={!!t.trip.morning_done && iso(t.trip.morning_done) === start} items={important.map(({ id, name, packed, checked }) => ({ id, name, packed, checked }))} />}
         {rides.map((l) => {
           if (l.mode === "air") return <p key={l.id} className="text-[17px]">Flight from {short(l.from_place.name)} to {short(l.to_place.name)}.</p>;
           const p = dayProblem(t, l, limitOf);

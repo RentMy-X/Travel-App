@@ -1,7 +1,8 @@
-import { borderCountries } from "./borders";
+import { borderCountries, countryAt } from "./borders";
+import { amountFor, CATEGORIES } from "./packing";
 import { paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
-import { daysBetween, isUndated, iso } from "./dates";
+import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
@@ -127,17 +128,17 @@ export async function options(type: "kind" | "activity" | "accommodation"): Prom
   return rows.map((r) => r.value);
 }
 
-/** All packing categories in use, master list and trips combined. */
+/** The packing list's groups: the app's own first, then any the rider added. */
 export async function categories(): Promise<string[]> {
   const rows = await sql<{ c: string }[]>`
-    select distinct category as c from travel.packing_items
-    union select distinct category from travel.trip_items order by 1`;
-  return rows.map((r) => r.c);
+    select distinct category as c from travel.packing_items where active
+    union select distinct category from travel.default_items order by 1`;
+  return [...CATEGORIES, ...rows.map((r) => r.c).filter((c) => !CATEGORIES.includes(c))];
 }
 
 /** Reuse an existing category's spelling when only the case differs. */
 export async function normaliseCategory(c: string): Promise<string> {
-  c = c.trim() || "General";
+  c = c.trim() || "Shoes and extras";
   const hit = (await categories()).find((x) => x.toLowerCase() === c.toLowerCase());
   return hit ?? c;
 }
@@ -249,7 +250,6 @@ export function hasSupport(trip: Trip, legs: Leg[]): boolean {
 
 const overlaps = (cond: string[], values: string[]) => cond.length === 0 || cond.some((c) => values.includes(c));
 
-/** Master-list items that fit this trip. */
 /** Everything must fit on the bike: motorcycle legs without a car or support vehicle anywhere. */
 export function bikeOnly(trip: Trip, legs: Leg[]): boolean {
   const modes = tripModes(trip, legs);
@@ -261,17 +261,27 @@ export function involvesBike(trip: Trip, legs: Leg[]): boolean {
   return modes.includes("motorcycle") || modes.includes("moto_support");
 }
 
-export const isCampingCategory = (c: string) => /camp/i.test(c);
+/** The trip crosses a border: seen on the planned roads, or from the towns while a day has no road yet. */
+export function crossesBorder(legs: Pick<Leg, "fuel" | "from_place" | "to_place" | "via">[]): boolean {
+  return legs.some((l) => {
+    if (l.fuel?.line?.length) return !!borderCountries(l.fuel.line);
+    const lands = [l.from_place, ...l.via, l.to_place].map((p) => countryAt(p.lat, p.lon)).filter(Boolean); // null: at sea or outside Africa
+    return new Set(lands).size > 1;
+  });
+}
 
+/** Items on the rider's list that fit this trip. */
 export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[]): PackingItem[] {
   const modes = tripModes(trip, legs);
   const bikeOnlyTrip = bikeOnly(trip, legs);
   const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
   if (trip.camping) acc.push("Camping"); // asked once for the whole trip (Jesse, Dec 25)
+  const border = crossesBorder(legs);
   return items.filter(
     (i) =>
       i.active &&
       (i.bike_ok || !bikeOnlyTrip) &&
+      (!i.border || border) &&
       overlaps(i.modes, modes) &&
       overlaps(i.kinds, [trip.kind]) &&
       overlaps(i.activities, trip.activities) &&
@@ -322,9 +332,7 @@ export function clothingFor(
       if (!modes.includes(r.cond_value as Mode)) continue;
       why = r.cond_value! + washNote(days);
     }
-    let qty = Math.ceil(Number(r.per_day) * count - 0.001) + r.fixed;
-    qty = Math.max(qty, r.min_qty);
-    if (r.max_qty != null) qty = Math.min(qty, r.max_qty);
+    const qty = amountFor(r, count);
     if (qty <= 0) continue;
     lines.push({ rule: r, qty, why });
   }
@@ -350,7 +358,50 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
     select ti.*, pi.times_packed, pi.times_unused
     from travel.trip_items ti left join travel.packing_items pi on pi.id = ti.item_id
     where ti.trip_id = ${tripId} and not ti.removed
-    order by case ti.category when 'Documents' then 0 when 'Clothing' then 2 else 1 end, ti.category, ti.sort, ti.name`;
+    order by coalesce(array_position(${CATEGORIES}::text[], ti.category), 99), ti.category, ti.sort, ti.name`;
+}
+
+/**
+ * Keep a trip's packing list in step with the rider's own list, whenever the list or the morning reminder is opened.
+ * - A trip that isn't being packed for yet moves to the new list of Dec 26 once. A trip with ticks keeps its list as it is.
+ * - Border items come and go with the route, which is only known after the days are planned.
+ * Items the rider added, ticked or took off are left alone.
+ */
+export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
+  if (trip.status === "reviewed" || trip.end_date < today()) return;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where active order by sort, id`;
+  const fit = matchItems(master, trip, legs, stays);
+  const support = hasSupport(trip, legs);
+  await sql.begin(async (tx) => {
+    // One at a time: two screens opening together must not add an item twice.
+    const [t] = await tx<{ new_list: boolean }[]>`select new_list from travel.trips where id = ${trip.id} for update`;
+    if (!t) return;
+    const rows = await tx<TripItem[]>`select * from travel.trip_items where trip_id = ${trip.id}`;
+    const move = !t.new_list;
+    if (move && (trip.start_date <= today() || rows.some((r) => r.packed))) return;
+    const fits = new Map(fit.map((i) => [String(i.id), i]));
+    const border = new Set(master.filter((i) => i.border).map((i) => String(i.id)));
+    for (const r of rows) {
+      if (r.source === "clothing" || r.packed || r.removed) continue;
+      const i = fits.get(String(r.item_id));
+      if (r.source !== "list") {
+        if (move && i) await tx`update travel.trip_items set category = ${i.category}, sort = ${i.sort}, important = ${i.important} where id = ${r.id}`;
+      } else if (!i) {
+        if (move || border.has(String(r.item_id))) await tx`delete from travel.trip_items where id = ${r.id}`;
+      } else if (move) {
+        await tx`update travel.trip_items set name = ${i.name}, category = ${i.category}, sort = ${i.sort}, important = ${i.important},
+          location = ${locationFor(i.default_location, support, i.bike_ok)} where id = ${r.id}`;
+      }
+    }
+    const have = new Set(rows.map((r) => String(r.item_id)));
+    const names = new Set(rows.filter((r) => r.source === "added").map((r) => r.name.toLowerCase()));
+    for (const i of fit) {
+      if (have.has(String(i.id)) || names.has(i.name.toLowerCase()) || !(move || i.border)) continue;
+      await tx`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
+        values (${trip.id}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list', ${i.important}, ${i.sort})`;
+    }
+    if (move) await tx`update travel.trips set new_list = true where id = ${trip.id}`;
+  });
 }
 
 /** "Rarely used" hint once an item has been packed at least 3 times. */

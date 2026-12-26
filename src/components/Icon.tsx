@@ -25,6 +25,7 @@ const PATHS = {
   warn: <><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5" /><circle cx="12" cy="17" r=".4" /></>,
   tip: <><path d="M12 21.5s7-6.3 7-11.5a7 7 0 1 0-14 0c0 5.2 7 11.5 7 11.5z" /><path d="M12 7v6M9 10h6" /></>,
   camera: <><path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z" /><circle cx="12" cy="13" r="3.2" /></>,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z" /><path d="M10 21h4" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   skip: <><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></>,
 } as const;

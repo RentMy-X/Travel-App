@@ -10,7 +10,7 @@ import { tipHere } from "./TipHost";
 export default function TripBar({ id }: { id: string }) {
   const path = usePathname();
   const base = `/trips/${id}`;
-  const now = path === `${base}/pack` ? "Packing" : path === `${base}/details` || path === `${base}/review` ? "Trip details" : "Route"; // the day screens belong to the route
+  const now = path.startsWith(`${base}/pack`) ? "Packing" : path === `${base}/details` || path === `${base}/review` ? "Trip details" : "Route"; // the day screens belong to the route
   const tabs: [string, string, IconName][] = [["My Trips", "/", "map"], ["Route", base, "route"], ["Packing", `${base}/pack`, "bag"], ["Trip details", `${base}/details`, "info"]];
   return (
     <nav aria-label="Trip" className="fixed inset-x-0 bottom-0 z-[1001] border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
