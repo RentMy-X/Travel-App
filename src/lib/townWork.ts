@@ -4,7 +4,6 @@ import { nightLookups, routeLine } from "./fuel";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
 import type { Progress } from "./progress";
 import { type NightTown, Pause, type Road, withTowns } from "./suggestStops";
-import { BORDER_KM } from "./trips";
 
 /** How long one request goes on finding nights, when the screen asks for the next part by itself (lib/progressClient.ts). */
 const PART_MS = 40_000;
@@ -13,6 +12,8 @@ const WHOLE_MS = 240_000;
 /** One night may take this long with slow map services; after that it is a failure, before the server cuts the request off. */
 const NIGHT_MS = 200_000;
 const LEASE = "30 seconds";
+/** Change it with the border rule, so that nights found under the old one are not carried on from. */
+const BORDER_RULE = "half";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
 type TripInfo = Parameters<typeof withTowns>[2];
@@ -22,7 +23,7 @@ type TripInfo = Parameters<typeof withTowns>[2];
  * Throws Pause when there is more to do (or another request is busy with it), and TooLong for extreme trips.
  */
 export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: PlannedStay[], trip: TripInfo, limit: number, stretch: number, run: Run) {
-  const sig = createHash("sha256").update(JSON.stringify([legs, stays, trip, limit, stretch, BORDER_KM])).digest("hex");
+  const sig = createHash("sha256").update(JSON.stringify([legs, stays, trip, limit, stretch, BORDER_RULE])).digest("hex");
   const owner = randomUUID(), began = Date.now();
   await sql`insert into travel.town_work (trip_id, sig) values (${tripId}, ${sig}) on conflict (trip_id) do update
     set sig = excluded.sig, roads = '{}', nights = '{}', progress = null, owner = null, lease = null, updated_at = now()
@@ -55,7 +56,7 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
   }, 10_000);
   try {
     return await withTowns(legs, stays, trip, limit, routeLine,
-      async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, BORDER_KM, stretch, {
+      async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, stretch, {
         onProgress: (p) => { progress = p; run.onProgress(p); },
         until: began + (run.parts ? PART_MS : WHOLE_MS),
         work: {

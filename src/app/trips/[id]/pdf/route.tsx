@@ -7,7 +7,7 @@ import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
-import { paceKm } from "@/lib/limits";
+import { paceKm, slowBorder } from "@/lib/limits";
 import { viaText } from "@/lib/visits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
@@ -208,7 +208,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{l.fuel.dest_note}</Text>}
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
                   {l.mode !== "air" && l.twisty_choice === "accept" && Number(l.twisty_for) === l.fuel?.route_km && <Text>Twisty, mountainous day: you lowered the day limit for it.</Text>}
-                  {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. Day limit 100 km lower for time at the border.</Text>}
+                  {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : "Day limit 100 km lower for time at the border."}</Text>}
                   {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>}
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>

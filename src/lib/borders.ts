@@ -2,7 +2,7 @@ import raw from "@/data/africa-countries.json";
 import { haversineKm } from "./geo";
 
 /**
- * Border crossings on a day's route (Jesse, Dec 22): in Africa a border day gets 100 km less than the daily limit, for time
+ * Border crossings on a day's route (Jesse, Dec 22): in Africa a border day has a lower daily limit (borderDayKm in limits.ts), for time
  * lost at the border post. Country outlines: Natural Earth 1:10m admin-0, Africa only, simplified to ~300 m
  * (src/data/africa-countries.json, public domain). Works offline from the saved route line.
  */
@@ -78,7 +78,7 @@ export function borderCountries(line: [number, number][] | undefined | null): st
   const kept = runs.filter((r) => !!r.c && (r.c === home || r.depth >= 3 || (r.edge && r.endDepth >= 1)));
   const seq: string[] = [];
   for (const r of kept) if (seq[seq.length - 1] !== r.c) seq.push(r.c!);
-  // 100 km off once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
+  // Counted once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
   return seq.length >= 2 ? [...new Set(seq)] : null;
 }
 

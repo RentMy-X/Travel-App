@@ -6,6 +6,19 @@ export const ACCEPT_OVER_KM = 100;
 /** A day this long in a straight line needs nights on the way first: planning it would use up a day's map lookups for nothing. */
 export const FAR_KM = 2000;
 
+/**
+ * A day that crosses a border in Africa is half as long (Jesse, Dec 26: rather time to spare after a long wait than riding after dark).
+ * Between these countries the posts are quicker, and only 100 km comes off. Names as in src/data/africa-countries.json.
+ */
+const EASY_BORDERS = ["South Africa", "Botswana", "Namibia", "Lesotho", "eSwatini"];
+export const slowBorder = (countries: string[]) => countries.some((c) => !EASY_BORDERS.includes(c));
+/** What is left of `km` on a day through these countries (null: no border). Once, however many crossings. */
+export function borderDayKm(km: number, countries: string[] | null | undefined): number {
+  if (!countries) return km;
+  const half = Math.round(km / 2);
+  return Math.max(50, slowBorder(countries) ? half : Math.max(half, km - 100));
+}
+
 /** Leisurely pace (Jesse, Dec 25): 60% of the bike's daily limit. */
 export const LEISURELY = 0.6;
 export const paceKm = (km: number, pace?: string | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : km);
