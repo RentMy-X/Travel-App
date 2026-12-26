@@ -9,7 +9,7 @@ export async function seed(sql, rider, b, mark) {
   const P = (name, lat, lon) => ({ name: `${mark}-${name}`, lat, lon });
   const A = P("Start", -26.14, 28.0), B = P("Middle", -28.23, 28.42), C = P("Far", -29.2, 27.45);
   const line = (x, y) => Array.from({ length: 21 }, (_, i) => [x.lat + ((y.lat - x.lat) * i) / 20, x.lon + ((y.lon - x.lon) * i) / 20]);
-  const fuel = (x, y, km) => ({ route_km: km, line: line(x, y), stops: [{ name: `${mark}-Fuel`, km: km / 2, lat: (x.lat + y.lat) / 2, lon: (x.lon + y.lon) / 2, detour_km: 0 }], max_km: 300, refuel_km: 250, final_gap_km: km / 2, dest_fuel: true, start_used: 0 });
+  const fuel = (x, y, km) => ({ route_km: km, line: line(x, y), stops: [{ name: `${mark}-Fuel`, km: km / 2, lat: (x.lat + y.lat) / 2, lon: (x.lon + y.lon) / 2, detour_km: 0, options: [] }], max_km: 300, refuel_km: 250, final_gap_km: km / 2, dest_fuel: true, start_used: 0, warnings: [], vehicle: `${mark}-Bike` });
   await sql.begin(async (tx) => {
     for (const t of ["tips", "trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations"]) await tx`delete from ${tx(`travel.${t}`)} where rider_id = ${rider}`;
     await tx`insert into travel.vehicles (id, name, kind, refuel_km, max_km, max_day_km, icon, icon_color, rider_id) values
@@ -39,7 +39,7 @@ export async function seed(sql, rider, b, mark) {
     }
     // Tips: waiting for a check (with a photo), only a spot, not shared, and approved.
     for (const [i, [type, status, fuelStatus]] of [["food", "new", null], [null, "new", null], ["road", "rejected", null], ["fuel", "approved", "closed"]].entries()) {
-      await tx`insert into travel.tips (id, client_id, lat, lon, place, type, fuel_status, note, status, rider_id) values (${b + 1 + i}, ${uuid(b + 1 + i)}, -27.2, 28.2, ${`${mark}-Tip place ${status}`}, ${type}, ${fuelStatus}, ${`${mark}-Tip note ${type} ${status}`}, ${status}, ${rider})`;
+      await tx`insert into travel.tips (id, client_id, lat, lon, place, type, fuel_status, note, status, rider_id) values (${b + 1 + i}, ${uuid(b + 1 + i)}, -27.2, 28.2, ${status === "approved" ? "Shared place" : `${mark}-Tip place ${status}`}, ${type}, ${fuelStatus}, ${status === "approved" ? "Shared note" : `${mark}-Tip note ${type} ${status}`}, ${status}, ${rider})`;
       await tx`insert into travel.tip_photos (tip_id, data) values (${b + 1 + i}, ${JPEG})`;
     }
   });

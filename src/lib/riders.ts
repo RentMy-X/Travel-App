@@ -66,6 +66,7 @@ async function guarded(what: string, check: () => Promise<boolean>): Promise<boo
   const one = scramble(`${what}|${from}`), all = scramble(`ip|${from}`);
   // Counted before the check, so that many tries at the same moment don't get around it.
   const wait = await door(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${one}))`; // tries at the same moment are counted one after the other
     await tx`delete from travel.tries where at < now() - interval '1 day'`;
     const [n] = await tx<{ one: number; many: number }[]>`select count(*) filter (where who = ${one})::int as one, count(*) filter (where who = ${all})::int as many
       from travel.tries where who in (${one}, ${all}) and at > now() - make_interval(mins => ${WAIT_MIN})`;

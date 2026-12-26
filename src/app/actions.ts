@@ -1258,7 +1258,7 @@ export async function saveListItem(list: "own" | "default", id: number, input: I
   const d = { ...input, name: input.name.trim(), qty: Math.max(1, Math.round(Number(input.qty) || 1)) };
   if (!d.name) return { error: "Type what the item is." };
   if (noCondition(d)) return { error: "Choose which trips it is for." };
-  if (list !== "own" && !(await isAdmin())) return { error: "Only an admin can change the Default list." };
+  if ((list !== "own" || d.toDefault) && !(await isAdmin())) return { error: "Only an admin can change the Default list." };
   const table = sql(list === "own" ? "travel.packing_items" : "travel.default_items");
   const [twin] = await sql`select 1 from ${table} where lower(name) = ${d.name.toLowerCase()} and id <> ${id} ${list === "own" ? sql`and active and rider_id = ${await me()}` : sql``}`;
   if (twin) return { error: `${d.name} is already on this list.` };

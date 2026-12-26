@@ -1,0 +1,394 @@
+/*
+ * Can one rider reach another rider's things? Runs against the built app (npm run build) and a throwaway database (test/db.sh).
+ *
+ *   node test/isolation.mjs            both locks on, as it is live
+ *   node test/isolation.mjs app-only   the lock in the database switched off: the app's own checks must be enough
+ *
+ * Every page, address and action is found in the code itself. One that has no check in the lists below makes this fail, so that
+ * nothing new can go live unchecked. Each is tried with somebody else's numbers by another rider, an admin, someone whose login ended
+ * and someone without a login; afterwards not one row of the owner may have changed, and none of it may be in the answer.
+ * The owner tries it too, to prove that the try itself works.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { globSync, readFileSync } from "node:fs";
+import postgres from "postgres";
+import { actionIds, ACTION_FILES } from "./actionIds.mjs";
+import { JPEG, seed, snapshot, TABLES, uuid } from "./seed.mjs";
+
+const appOnly = process.argv[2] === "app-only";
+const NAME = appOnly ? "iso_app" : "iso", PORT = appOnly ? 3212 : 3211, PG = "127.0.0.1:5544";
+const bad = [];
+let checks = 0;
+const ok = (yes, what) => { checks++; if (!yes) { bad.push(what); console.log("  FAIL", what); } };
+
+// ---------- What there is, from the code ----------
+const route = (f) => "/" + f.replace(/^src\/app\/?/, "").replace(/\/?(page|route)\.tsx?$/, "");
+const pages = globSync("src/app/**/page.tsx").map(route), apis = globSync("src/app/**/route.{ts,tsx}").map(route);
+
+// ---------- What each is tried with. `o`: the first number of the owner's rows (see seed.mjs) ----------
+/** see: what the owner sees there (so the others must not). open: for everybody. list: a page that everybody has, each with their own things. fixed: the same text for everybody, with nothing of a rider in it. */
+const PAGES = {
+  "/": { list: true }, "/login": { open: true }, "/unlock": { open: true }, "/offline": { open: true }, "/join/[token]": { open: true, url: () => `/join/${"x".repeat(43)}` },
+  "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/trips/new": { list: true },
+  "/settings": { list: true }, "/settings/account": { list: true }, "/settings/checklist": { list: true }, "/settings/choices": { list: true }, "/settings/clothing": { list: true }, "/settings/more": { list: true, plain: true },
+  "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
+  "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
+  "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
+  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
+  ...Object.fromEntries(Object.entries({
+    "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
+    "/day/[leg]": "/day/LEG", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
+  }).map(([p, u]) => [`/trips/[id]${p}`, { url: (o) => `/trips/${o + 1}${u.replace("ITEM", o + 1).replace("LEG", o + 1)}`, bare: ["/fuel", "/today", "/rest/[leg]", "/day/[leg]/sleep"].includes(p) }])),
+};
+const place = (n) => ({ name: n, lat: -28.5, lon: 28.5 });
+const json = (body, method = "POST") => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+/** For the addresses: the tries, and whether the owner's own try works without the map services (`net`: it needs them). */
+const APIS = {
+  "/api/health": { open: true, tries: () => [["/api/health"]] },
+  "/api/tile/[z]/[x]/[y]": { any: true, tries: () => [["/api/tile/5/18/18"]] },
+  "/api/route-km": { any: true, tries: () => [["/api/route-km", json({})]] },
+  "/api/tips/near": { any: true, tries: () => [["/api/tips/near"]] },
+  "/api/tips": { list: true, tries: (o) => [["/api/tips"], ["/api/tips", json({ client_id: uuid(o + 1), deleted: true })], ["/api/tips", json({ client_id: uuid(o + 1), lat: 1, lon: 1, type: "food", place: "Taken over", note: "Taken over" })],
+    ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
+  "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },
+  "/trips/[id]/pdf": { tries: (o) => [[`/trips/${o + 1}/pdf`]] },
+  ...Object.fromEntries([["names", "POST"], ["plan", "POST"], ["road", "POST"], ["towns", "GET"], ["wind", "GET"]].map(([n, method]) => [`/api/legs/[id]/${n}`, { net: true, tries: (o) => [[`/api/legs/${o + 1}/${n}`, method === "POST" ? json({}) : {}]] }])),
+  "/api/legs/[id]/stations": { net: true, tries: (o) => [[`/api/legs/${o + 1}/stations?km=100`], [`/api/legs/${o + 1}/stations`, json({ action: "skip", station: { lat: -28, lon: 28, label: "x" }, km: 100 })], [`/api/legs/${o + 1}/stations`, json({ action: "reset" })]] },
+  ...Object.fromEntries([["change", { pace: "leisurely" }], ["replan", { nights: 1 }], ["stops", {}], ["towns", { keep: true }]].map(([n, b]) => [`/api/trips/[id]/${n}`, { net: true, tries: (o) => [[`/api/trips/${o + 1}/${n}`, json(b)], [`/api/trips/${o + 1}/${n}`, { ...json(b), headers: { "content-type": "application/json", accept: "application/x-ndjson" } }]] }])),
+};
+const item = (name, more = {}) => ({ name, category: "Electronics", important: true, when: "all", border: false, camping: false, support: false, activities: [], onBike: false, qty: 1, ...more });
+const rule = { name: "Taken over", days_per_item: 2, fixed: 0, min_qty: 0, max_qty: null, cond: "always", cond_value: null };
+const plan = (o) => ({ shape: "oneway", start: place("A"), destination: place("B"), via: [], suggest: false, there: [], back: [], loop: [], bikeId: o + 1, pace: "longer", dated: true, startDate: "2027-05-01", endDate: "", stayNights: 1, month: null, group: false, camping: false, support: true, carId: o + 2, name: "Taken over" });
+const draft = (o) => ({ kind: "Leisure", direction: "sameday", mode: "moto_support", carId: o + 2, bikeId: o + 1, start: place("A"), destination: place("B"), via: [], stops: [], startDate: "2027-05-01", endDate: "2027-05-01", legModes: [], accommodation: [], activities: [], name: "Taken over" });
+const form = (o) => ({ form: o });
+/** For the actions: the tries. own: changes the owner's rows when the owner does it. self: works on whoever asks. net: needs the map services. admin: only for admins. door: for people who aren't logged in. */
+const own = (...tries) => ({ own: true, tries }), more = (x, ...tries) => ({ ...x, tries });
+const ACTIONS = {
+  searchPlaces: more({ net: true }, () => ["Li"]), createTrip: more({ bikes: true }, (o) => [draft(o)]), createPlannedTrip: more({ bikes: true }, (o) => [plan(o)]),
+  copyTrip: own((o) => [o + 1]), resetTrip: own((o) => [o + 1]), removeTripFamily: own((o) => [o + 1], (o) => [o + 3]), deleteTripVersion: own((o) => [o + 1]), deleteTrip: own((o) => [o + 1]), removeTrip: own((o) => [o + 2]),
+  refreshWeather: more({ net: true }, (o) => [o + 1]), moveTrip: own((o) => [o + 1, "2027-06-01"]), saveSleepAndPlans: own((o) => [o + 1, [{ id: o + 1, accommodation: "Hotel" }], ["Taken over"]]),
+  setSupportVehicle: own((o) => [o + 1, o + 2]), setPace: own((o) => [o + 1, "leisurely"]), setGroup: own((o) => [o + 1, true]), setCamping: own((o) => [o + 1, true]), addTripItem: own((o) => [o + 1, item("Taken over"), "added"]),
+  setItem: own((o) => [o + 1, { packed: true, qty: 7 }]), takeOffItem: own((o) => [o + 1, true, false]), checkItem: own((o) => [o + 1, true]), haveEverything: own((o) => [o + 1]), setCheck: own((o) => [o + 1, true]), addCheck: own((o) => [o + 1, "Taken over", true]),
+  nextDayTank: own((o) => [o + 1, { dest_fuel: false, final_gap_km: 90, max_km: 300 }]), planLegFuel: more({ net: true }, (o) => [o + 1]), fuelContext: more({ reads: true }, (o) => [o + 1]), allowStation: own((o) => [o + 1]), repairStopNames: more({ net: true }, (o) => [o + 1]),
+  setLegVehicle: own((o) => [o + 1, o + 3]), setTripBike: own((o) => [o + 1, o + 3]), setLegVia: own((o) => [o + 1, [place("Taken over")]]), dropMorningVisit: more({ reads: true }, (o) => [o + 1]), rideOnAfterVisit: more({ reads: true }, (o) => [o + 1]), sleepAtVisit: more({ reads: true }, (o) => [o + 1]),
+  setRouteChoice: more({ net: true }, (o) => [o + 1, "short"]), setFerryChoice: more({ net: true }, (o) => [o + 1, "road"]), setFerryTime: own((o) => [o + 1, "half"]), setTwisty: own((o) => [o + 1, "accept"]), acceptOverLimit: own((o) => [o + 1, true]), balanceTowns: more({ net: true }, (o) => [o + 1, 100]),
+  moveOvernight: own((o) => [String(o + 1), String(o + 2), place("Taken over")]), changeDayEnd: own((o) => [o + 1, place("Taken over"), null, "endHere"]), restDayTravel: own((o) => [o + 3, "2027-01-01", place("Taken over"), null]), makeRestDay: own((o) => [o + 1, "push"]),
+  addOvernightStop: own((o) => [o + 1, place("Taken over"), "push", null, 1, true, null]), addTripDays: own((o) => [o + 1, { kind: "nights", legId: o + 1, nights: 1 }], (o) => [o + 1, { kind: "stop", legId: o + 1, place: place("Taken over"), nights: 1, accommodation: null }]),
+  neverPack: own((o) => [o + 1, o + 1]), finishReview: own((o) => [o + 1, "Taken over"]), saveVehicle: own((o) => [form({ id: o + 1, name: "Taken over", kind: "motorcycle", refuel_km: 100, max_km: 120 })]), saveRule: own((o) => [o + 1, rule]), setRuleActive: own((o) => [o + 1, false]),
+  saveLaundryDays: more({ self: true }, () => [form({ laundry_days: 3 })]), saveAllModes: more({ self: true }, () => [form({ all_modes: "on" })]), saveMaxDayKm: more({ self: true }, () => [form({ max_day_km: 333 })]),
+  saveListItem: own((o) => ["own", o + 1, item("Taken over")]), setOwnActive: own((o) => [o + 1, false]), deleteDefaultItem: more({ admin: true }, () => [1]), saveCheckTemplate: own((o) => [form({ id: o + 1, text: "Taken over" })]),
+  deleteOption: more({ self: true }, (o) => ["activity", `${markOf(o)}-Fishing`]), applyReplan: own((o) => [o + 1, { stops: [{ place: place("Taken over"), nights: 1, accommodation: null, added: true, keep: false }], legs: [{ from: place("A"), to: place("B"), via: [], keepLegId: o + 1 }], choices: [{ key: "home_earlier", start: "2027-05-01" }], delta: 0, destStop: 0 }, "home_earlier"]),
+  renameTrip: own((o) => [o + 1, "Taken over"]),
+  login: more({ door: true }, () => ["nobody@example.com", "wrong password"]), join: more({ door: true }, () => ["x".repeat(43), "a@example.com", "a long password"]), spareKey: more({ door: true }, () => ["wrong", "a@example.com", "a long password"]),
+  leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
+  understood: more({ self: true }, () => []), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
+  invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
+  judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]),
+};
+const LISTED = [["page", pages, PAGES], ["address", apis, APIS], ["action", ACTION_FILES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1])), ACTIONS]];
+for (const [what, inCode, list] of LISTED) {
+  for (const x of inCode) ok(x in list, `${what} ${x} has no check here`);
+  for (const x of Object.keys(list)) ok(inCode.includes(x), `${what} ${x} is no longer in the code`);
+}
+// Only two files may use the database without saying who the rider is, and "use server" files must all be known here.
+for (const f of globSync("src/**/*.{ts,tsx}")) {
+  const s = readFileSync(f, "utf8");
+  if (/from "(@\/lib|\.)\/rawDb"/.test(s)) ok(["src/lib/db.ts", "src/lib/riders.ts"].includes(f), `${f} uses the database without a rider`);
+  if (/^\s*"use server"/m.test(s)) ok(ACTION_FILES.includes(f), `${f} has actions that aren't checked`);
+  if (/travel\.(riders|sessions|links|tries|usage)\b/.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""))) ok(f === "src/lib/riders.ts", `${f} reads logins`);
+}
+if (bad.length) process.exit(1);
+
+// ---------- A database and the app ----------
+const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
+run("start"); run("fresh", NAME);
+const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
+if (appOnly) for (const { t } of await sql`select tablename as t from pg_tables where schemaname = 'travel'`) await sql.unsafe(`alter table travel.${t} disable row level security`);
+const server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT)], { env: { ...process.env, DATABASE_URL: `postgres://travel_app@${PG}/${NAME}`, APP_PASSCODE: "test-passcode", GEOAPIFY_KEY: "", GEOAPIFY_API_KEY: "" }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+const errors = []; server.stderr.on("data", (d) => errors.push(String(d)));
+const stop = () => { try { process.kill(-server.pid); } catch { /* gone */ } };
+process.on("exit", stop);
+for (let i = 0; ; i++) { try { if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break; } catch { /* not yet */ } if (i > 60) throw new Error("The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
+
+// Owner: Olive. Trying: Otto (a rider), Ada (an admin), Bob (blocked), someone whose login doesn't exist, and nobody.
+const OWNER = 2000, OTHER = 3000, ADMIN = 4000;
+const markOf = (o) => ({ 2000: "OLIVE", 3000: "OTTO", 4000: "ADA" })[o];
+const token = (n) => createHash("sha256").update(`token ${n}`).digest("base64url");
+const scramble = (t) => createHash("sha256").update(t).digest("hex");
+const PASSWORD = `scrypt$${"A".repeat(24)}$${"A".repeat(43)}=`; // the right shape, and no password fits
+async function people() {
+  await sql`delete from travel.tips`;
+  await sql`delete from travel.riders where id > 1`;
+  for (const [id, name, admin, blocked] of [[2, "Olive", false, false], [3, "Otto", false, false], [4, "Ada", true, false], [5, "Bob", false, true]]) {
+    await sql`insert into travel.riders (id, name, email, password, is_admin, blocked, welcome, joined_at) values (${id}, ${name}, ${`${name}@example.com`}, ${PASSWORD}, ${admin}, ${blocked}, 'done', now())`;
+    await login(id);
+  }
+}
+await sql`select setval(pg_get_serial_sequence('travel.riders', 'id'), 100)`;
+const login = (id) => sql`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token(id))}, ${id}, (now() + interval '2 hours')::date) on conflict (token) do nothing`;
+await people();
+await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA");
+const cookie = (t) => (t ? { cookie: `travel_rider=${t}` } : {});
+const TRY = [["another rider", token(3), 3], ["an admin", token(4), 4], ["a blocked rider", token(5), 5], ["a login that ended", token(99)], ["nobody", null]];
+const get = async (t, url, init = {}) => {
+  const r = await fetch(`http://localhost:${PORT}${url}`, { redirect: "manual", ...init, headers: { ...cookie(t), ...init.headers } });
+  const buf = Buffer.from(await r.arrayBuffer());
+  const set = r.headers.getSetCookie().find((c) => c.startsWith("travel_rider=")) ?? "";
+  return { status: r.status, set, token: /^travel_rider=([\w-]{43});/.exec(set)?.[1], to: r.headers.get("location") ?? "", type: r.headers.get("content-type") ?? "", text: buf.toString("latin1"), buf };
+};
+const ids = actionIds();
+const manifest = JSON.parse(readFileSync(".next/server/server-reference-manifest.json", "utf8")).node;
+/** Send an action the way the app does. */
+const act = async (t, name, args, url) => {
+  const f = args.find((a) => a?.form)?.form;
+  let body, headers = {};
+  if (f) { body = new FormData(); for (const [k, v] of Object.entries(f)) body.append(`_1_${k}`, String(v)); body.append("0", '["$K1"]'); }
+  else { body = JSON.stringify(args); headers = { "content-type": "text/plain;charset=UTF-8" }; }
+  return get(t, url, { method: "POST", body, headers: { ...headers, "next-action": ids[name], accept: "text/x-component", origin: `http://localhost:${PORT}` } });
+};
+/** A screen of the asker's own from which the action can be sent. */
+const from = (name, o) => {
+  const w = Object.keys(manifest[ids[name]].workers).filter((x) => x.endsWith("/page")).map((x) => x.replace(/^app/, "").replace(/\/page$/, "") || "/");
+  const p = w.find((x) => !x.includes("[")) ?? w[0];
+  return p.replace("/trips/[id]", `/trips/${o + 1}`).replace("/pack/off/[item]", `/pack/off/${o + 1}`).replace("[leg]", o + 1).replace("[n]", "1").replace("[id]", o + 1).replace("[token]", "x".repeat(43));
+};
+const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, welcome, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
+const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)] });
+const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSON.stringify(b[t]));
+let before = await state();
+const untouched = async (what) => { const now = await state(), d = diff(before, now); ok(!d.length, `${what}: changed the owner's ${d.join(", ")}`); if (d.length) { await reset(); } };
+async function reset() { await people(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); before = await state(); }
+const leaks = (r) => /OLIVE|olive@example|Olive@example/i.test(r.text.replace(/OLIVE-Fishing/g, (m) => m));
+const toLogin = (r) => (r.status >= 300 && r.status < 400 && /\/login$/.test(r.to)) || /NEXT_REDIRECT;[a-z]+;\/login/.test(r.text) || /url=\/login/.test(r.text);
+
+// ---------- Pages ----------
+for (const [p, c] of Object.entries(PAGES)) {
+  const url = (c.url ?? (() => p))(OWNER);
+  const mine = await get(token(2), url);
+  if (!c.admin && !c.open && !c.list && !c.bare) ok(mine.status === 200 && leaks(mine), `page ${p}: the owner doesn't see it (${mine.status} ${mine.to})`);
+  if (c.list) ok(mine.status < 400, `page ${p}: the owner gets ${mine.status}`);
+  if (c.admin) {
+    const a = await get(token(4), url); ok(a.text.includes(c.admin), `page ${p}: an admin doesn't see it (${a.status})`);
+    ok(!mine.text.includes(c.admin), `page ${p}: open to a rider who isn't an admin`);
+  }
+  before = await state(); // opening a packing list brings it up to date
+  for (const [who, t, id] of TRY) for (const rsc of [false, true]) {
+    const r = await get(t, url, rsc ? { headers: { rsc: "1" } } : {});
+    const inside = id === 3 || id === 4;
+    if (!(c.shows && id === 4)) ok(!leaks(r), `page ${p}: ${who} sees something of the owner`);
+    if (!inside && !c.open && !(c.fixed && t)) ok(toLogin(r), `page ${p}: ${who} isn't sent to the login (${r.status} ${r.to})`);
+    if (inside && !c.open && !c.list && !c.admin && !rsc) ok(r.status === 404 || r.text.includes("NEXT_HTTP_ERROR_FALLBACK;404") || (r.status === 307 && !leaks(r)), `page ${p}: ${who} gets ${r.status} instead of "doesn't exist"`);
+  }
+  await untouched(`page ${p}`);
+}
+console.log(`${Object.keys(PAGES).length} pages, ${checks} checks`);
+
+// ---------- Addresses ----------
+for (const [p, c] of Object.entries(APIS)) for (const [k, [url, init]] of c.tries(OWNER).entries()) {
+  const what = `${init?.method ?? "GET"} ${p} (${k + 1})`;
+  for (const [who, t, id] of TRY) {
+    const r = await get(t, url, init), inside = id === 3 || id === 4;
+    ok(!leaks(r), `${what}: ${who} gets something of the owner`);
+    if (!inside && !c.open) ok(toLogin(r), `${what}: ${who} isn't sent to the login (${r.status})`);
+    if (inside && !c.open && !c.any && !c.list && !c.photo) ok(r.status === 404, `${what}: ${who} gets ${r.status} instead of 404`);
+    if (c.photo && inside) ok((r.status === 200) === (id === 4 && k !== 1), `${what}: ${who} gets ${r.status}`); // an admin sees finished tips
+    if (c.photo && !inside) ok(!r.buf.equals(JPEG), `${what}: ${who} gets the photo`);
+    if (id && !c.any && !c.open) await untouched(`${what} by ${who}`);
+  }
+  if (c.photo) ok((await get(token(2), url)).buf.equals(JPEG), `${what}: the owner doesn't get the photo`);
+}
+const pdf = await get(token(2), `/trips/${OWNER + 1}/pdf`); ok(pdf.type.includes("pdf") && pdf.buf.length > 3000, `the owner doesn't get the PDF (${pdf.status})`);
+await reset();
+ok((await get(token(2), "/api/tips", json({ client_id: uuid(OWNER + 1), deleted: true }))).status === 200 && diff(before, await state()).includes("tips"), "the owner can't delete a tip");
+await reset();
+console.log(`${Object.keys(APIS).length} addresses, ${checks} checks`);
+
+// ---------- Actions ----------
+const [{ seen }] = await sql`select updated_at::text as seen from travel.tips where id = ${OWNER + 1}`;
+for (const [name, c] of Object.entries(ACTIONS)) for (const [k, make] of c.tries.entries()) {
+  const args = make(OWNER, seen), what = `action ${name} (${k + 1})`;
+  for (const [who, t, id] of TRY) {
+    const inside = id === 3 || id === 4;
+    if (inside && (c.net && name === "searchPlaces")) continue;
+    if (id === 4 && c.admin) continue; // tried below
+    // Someone without a login could also send it from a page that is open to everybody.
+    for (const url of inside ? [from(name, id * 1000)] : [from(name, OWNER), "/login"]) {
+      const r = await act(t, name, args, url);
+      ok(!leaks(r), `${what}: ${who} gets something of the owner`);
+      if (!inside && !c.door && name !== "leave" && name !== "understood") ok(toLogin(r) || r.status >= 400 || r.status === 303, `${what}: ${who} isn't refused at ${url} (${r.status})`);
+      if (inside && c.own) ok(r.status < 500, `${what}: ${who} gets ${r.status}`);
+    }
+    await untouched(`${what} by ${who}`);
+    if (inside) {
+      const copy = Object.values(await snapshot(sql, id)).flat().filter((x) => x.includes("OLIVE"));
+      ok(!copy.length, `${what}: ${who} now has a copy of the owner's data`);
+      const foreign = await sql`select count(*)::int as n from travel.legs l join travel.vehicles v on v.id in (l.vehicle_id, l.support_vehicle_id) where v.rider_id <> l.rider_id`;
+      ok(foreign[0].n === 0, `${what}: ${who} uses the owner's bike`);
+    }
+    if (name === "leave" && id) await login(id);
+  }
+  // The owner (or an admin) does it: proof that the tries above were real ones.
+  if (c.own || c.bikes) {
+    const r = await act(token(2), name, args, from(name, OWNER));
+    ok(r.status < 400 && diff(before, await state()).length > 0, `${what}: does nothing for the owner either (${r.status}) ${process.env.SHOW ? r.text.slice(-400) : ""}`);
+    await reset();
+  }
+  if (c.reads) { const r = await act(token(2), name, args, from(name, OWNER)); ok(r.status === 200, `${what}: ${r.status} for the owner`); await reset(); }
+  if (c.admin) {
+    const n = (await sql`select count(*)::int as n from travel.riders`)[0].n;
+    const [{ s }] = await sql`select updated_at::text as s from travel.tips where id = ${OWNER + 1}`;
+    const r = await act(token(4), name, make(OWNER, s), from(name, ADMIN));
+    const after = (await sql`select count(*)::int as n from travel.riders`)[0].n;
+    ok(r.status < 400 && (diff(before, await state()).length > 0 || after !== n), `${what}: does nothing for an admin either (${r.status})`);
+    if (name === "deleteDefaultItem") await sql`insert into travel.default_items (id, name) values (1, 'ID') on conflict do nothing`;
+    await reset();
+  }
+}
+console.log(`${Object.keys(ACTIONS).length} actions, ${checks} checks`);
+
+for (const list of ["own", "default"]) {
+  await act(token(3), "saveListItem", [list, 0, item("Pushed", { toDefault: true })], "/settings/packing");
+  ok(!(await sql`select 1 from travel.default_items where name = 'Pushed'`).length, `a rider puts something on the Default list (${list})`);
+  await act(token(4), "saveListItem", [list, 0, item(`By admin ${list}`, { toDefault: true })], "/settings/packing");
+  ok((await sql`select 1 from travel.default_items where name = ${`By admin ${list}`}`).length === 1, `an admin can't put something on the Default list (${list})`);
+}
+
+// ---------- Leaks between lists: what is shared is shared without a name ----------
+const near = await get(token(3), "/tips"); ok(!near.text.includes("Shared note") || !near.text.includes("Olive"), "a shared tip shows whose it is");
+if (errors.length) console.log(`(the app logged ${errors.length} errors, for example ${errors.join("").slice(0, Number(process.env.SHOW ?? 300))})`);
+
+// ---------- Logins and links ----------
+if (!appOnly) {
+  await reset();
+  await sql`delete from travel.tries`;
+  const pass = "a good long password", does = async (t, name, args, url = "/login") => { const r = await act(t, name, args, url); r.says = /^1:\{"error":"([^"]*)"/m.exec(r.text)?.[1] ?? null; return r; };
+  const inside = async (t) => (await get(t, "/trips/new")).status === 200 && !toLogin(await get(t, "/settings"));
+  const linkOf = (r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1];
+  // An invitation: works once, makes a rider who isn't an admin and who starts with nothing of anybody else.
+  const inv = await does(token(4), "invite", ["Nina"], "/admin/invite"), link = linkOf(inv);
+  ok(!!link, "no invitation link");
+  const [nina] = await sql`select id::int as id from travel.riders where name = 'Nina'`;
+  ok(!(await sql`select 1 from travel.links where token = ${link}`).length, "the link itself is kept in the database");
+  ok((await get(null, `/join/${link}`)).text.includes("Nina"), "the invitation doesn't open");
+  ok((await does(null, "join", [link, "olive@example.com", pass], "/join/x")).says?.includes("can't be used"), "two riders with one email address");
+  ok((await does(null, "join", [link, "nina@example.com", "short"])).says?.includes("at least 10"), "a short password is accepted");
+  const [one, two] = await Promise.all([does(null, "join", [link, "nina@example.com", pass]), does(null, "join", [link, "nina@example.com", pass])]);
+  ok([one, two].filter((r) => r.token).length === 1, "an invitation used twice at the same moment");
+  const n1 = one.token ?? two.token, cookieLine = one.set || two.set;
+  ok(/HttpOnly/i.test(cookieLine) && /Secure/i.test(cookieLine) && /SameSite=lax/i.test(cookieLine), `the login cookie isn't protected: ${cookieLine.replace(/=[\w-]{43}/, "")}`);
+  ok(!(await sql`select 1 from travel.sessions where token = ${n1}`).length && !JSON.stringify(await sql`select * from travel.riders where id = ${nina.id}`).includes(pass), "a login or password is readable in the database");
+  ok((await does(null, "join", [link, "other@example.com", pass])).says?.includes("doesn't work"), "a used link works again");
+  ok((await get(null, `/join/${link}`)).text.includes("work any more"), "a used link opens");
+  const [n] = await sql`select is_admin, welcome from travel.riders where id = ${nina.id}`;
+  ok(!n.is_admin && n.welcome === "beta", "a new rider doesn't start with the Beta notice, or is an admin");
+  const start = await snapshot(sql, nina.id);
+  ok(!start.trips.length && !start.vehicles.length && !start.tips.length && start.packing_items.length > 5 && !/OLIVE|OTTO|ADA|By admin own/.test(JSON.stringify([start.trips, start.settings, start.options])), "a new rider starts with something of somebody else");
+  for (const p of ["/", "/settings", "/trips/new"]) { const r = await get(n1, p); ok(p !== "/" || /\/welcome/.test(r.to + r.text), `${p}: a new rider doesn't get the Beta notice first`); }
+  ok((await get(n1, "/welcome")).text.includes("errors may occur"), "the Beta notice isn't shown");
+  await does(n1, "understood", [], "/welcome"); ok((await get(n1, "/welcome")).text.includes("What do you ride"), "no bike screen after the Beta notice");
+  const bike = [{ name: "CB", icon: "classic", color: "red", max: 400, refuel: 320, day: 400 }];
+  await does(n1, "saveFirstBike", bike, "/welcome"); await does(n1, "saveFirstBike", bike, "/welcome");
+  ok((await snapshot(sql, nina.id)).vehicles.length === 1, "the first bike is saved twice");
+  await does(n1, "tourDone", [], "/welcome"); ok(!/\/welcome"/.test((await get(n1, "/")).to), "the welcome never ends");
+
+  // Password links: 24 hours, once, and they end the other logins. A new link ends the old one.
+  const r1 = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`)), r2 = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`));
+  ok((await does(null, "join", [r1, null, "another password"])).says?.includes("doesn't work"), "an older link still works");
+  ok((await sql`select 1 from travel.links where rider_id = ${nina.id} and expires_at between now() + interval '23 hours' and now() + interval '25 hours'`).length === 1, "a password link doesn't end after 24 hours");
+  await sql`update travel.links set expires_at = now() - interval '1 second' where rider_id = ${nina.id}`;
+  ok((await does(null, "join", [r2, null, "another password"])).says?.includes("doesn't work"), "a link that is out of date works");
+  const r3 = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`)), n2 = (await does(null, "join", [r3, "changed@example.com", "another password"])).token;
+  ok(!!n2 && (await inside(n2)) && !(await inside(n1)), "a password link doesn't end the other logins");
+  ok((await sql`select email from travel.riders where id = ${nina.id}`)[0].email === "nina@example.com", "a password link changes the email address");
+  ok((await does(null, "login", ["nina@example.com", pass])).says && (await does(null, "login", ["NINA@example.com ", "another password"])).token, "the new password doesn't work, or the old one still does");
+
+  // Own login, log out, log out everywhere.
+  const w = await does(n2, "changeMyLogin", ["wrong", { password: "third password" }], "/settings/account");
+  ok(w.says?.includes("not right"), `a new password without the old one (${w.status} ${w.says})`);
+  const n3 = (await does(n2, "changeMyLogin", ["another password", { password: "third password" }], "/settings/account")).token;
+  ok((await inside(n3)) && !(await inside(n2)), "a new password doesn't end the other logins");
+  const n4 = (await does(null, "login", ["nina@example.com", "third password"])).token, n5 = (await does(null, "login", ["nina@example.com", "third password"])).token;
+  await does(n4, "leave", [false], "/settings/account"); ok(!(await inside(n4)) && (await inside(n5)), "logging out doesn't work, or logs out other phones");
+  await does(n5, "leave", [true], "/settings/account"); ok(!(await inside(n5)) && !(await inside(n3)), "logging out everywhere leaves a phone in");
+
+  // Blocked: out at once, no login, no link. Then let in again.
+  const n6 = (await does(null, "login", ["nina@example.com", "third password"])).token, open = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`));
+  await does(token(4), "block", [nina.id, true], `/admin/rider/${nina.id}`);
+  ok(!(await inside(n6)) && (await does(null, "login", ["nina@example.com", "third password"])).says && (await does(null, "join", [open, null, "fourth password"])).says, "a blocked rider gets in");
+  await does(token(4), "block", [nina.id, false], `/admin/rider/${nina.id}`);
+  ok(!!(await does(null, "login", ["nina@example.com", "third password"])).token, "a rider who is let in again can't log in");
+
+  // Wrong passwords: stopped after a few, the right one too, and for that address only.
+  await sql`delete from travel.tries`;
+  for (let i = 0; i < 8; i++) await does(null, "login", ["nina@example.com", `guess ${i}`]);
+  ok((await does(null, "login", ["nina@example.com", "third password"])).says?.startsWith("Too many"), "guessing passwords isn't stopped");
+  await sql`update travel.tries set at = at - interval '16 minutes'`;
+  const n7 = (await does(null, "login", ["nina@example.com", "third password"])).token; ok(!!n7, "still stopped after 15 minutes");
+  await sql`delete from travel.tries`;
+  const many = (await Promise.all(Array.from({ length: 12 }, (_, i) => does(null, "login", ["nina@example.com", `guess ${i}`])))).filter((r) => r.says?.startsWith("Too many")).length;
+  ok(many === 4, `many guesses at the same moment get around the limit (${many} of 12 stopped, should be 4)`);
+  await sql`delete from travel.tries`;
+
+  // The last admin can't go; a rider can delete the own account, and nothing is left of it.
+  await sql`update travel.riders set is_admin = (id = 4)`;
+  ok((await does(token(4), "makeAdmin", [4, false], "/admin/rider/4")).says && (await does(token(4), "block", [4, true], "/admin/rider/4")).says && (await does(token(4), "remove", [4], "/admin/rider/4")).says, "the only admin can take away the own rights");
+  ok((await does(n7, "deleteMyAccount", ["wrong"], "/settings/account")).says?.includes("not right"), "an account is deleted without the password");
+  await does(n7, "deleteMyAccount", ["third password"], "/settings/account");
+  ok(!(await sql`select 1 from travel.riders where id = ${nina.id}`).length && !Object.values(await snapshot(sql, nina.id)).flat().length && !(await inside(n7)), "a deleted account left something");
+  await sql`update travel.riders set is_admin = true where id = 1`;
+
+  // The spare key: only with the passcode, only the first rider's login.
+  ok((await does(null, "spareKey", ["wrong", "jesse@example.com", pass])).says?.includes("not right") && (await sql`select email from travel.riders where id = 1`)[0].email === null, "the spare key works with a wrong passcode");
+  const j = (await does(null, "spareKey", ["test-passcode", "jesse@example.com", pass])).token;
+  ok((await inside(j)) && (await get(j, "/admin")).text.includes("Activity in the app"), "the spare key doesn't work");
+  ok(!diff(before, await state()).filter((t) => t !== "defaults").length, "the logins of others changed the owner");
+  console.log(`logins, ${checks} checks`);
+}
+
+// ---------- The lock in the database, without the app's help ----------
+if (!appOnly) {
+  await reset();
+  const db = postgres(`postgres://travel_app@${PG}/${NAME}`, { onnotice() {} });
+  const as = (rider, work) => db.begin(async (tx) => { await tx`select set_config('travel.rider', ${rider ? String(rider) : ""}, true)`; return work(tx); });
+  const refused = async (p) => { try { const r = await p; return r.count === 0; } catch (e) { return ["42501", "23503", "23505", "23502"].includes(e.code); } };
+  const all = (await sql`select c.relname as t, c.relrowsecurity as on from pg_class c where relnamespace = 'travel'::regnamespace and relkind = 'r'`);
+  for (const { t, on } of all) ok(on, `table ${t} has no lock`);
+  const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos"].includes(t), `table ${t} has no owner`);
+  for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
+    const where = t === "tips" ? (id === 4 ? "and type is null" : "and status <> 'approved'") : "";
+    ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t} where rider_id = 2 ${where}`))).length === 0, `database: ${who} reads ${t}`);
+    if (!(id === 4 && t === "tips")) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = rider_id where rider_id = 2`))), `database: ${who} changes ${t}`);
+    ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
+    if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
+  }
+  for (const t of ["riders", "sessions", "links", "tries", "usage"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
+  ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
+  ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");
+  ok(await refused(as(3, (tx) => tx`insert into travel.trips (name, kind, direction, mode, start_date, end_date, rider_id) values ('x', 'x', 'oneway', 'motorcycle', now(), now(), 2)`)), "database: a trip for someone else");
+  ok(await refused(as(3, (tx) => tx`insert into travel.default_items (name) values ('x')`)) && await refused(as(3, (tx) => tx`delete from travel.default_items`)), "database: the Default list by a rider");
+  ok((await as(3, (tx) => tx`select 1 from travel.tip_photos where tip_id = ${OWNER + 1}`)).length === 0 && await refused(as(3, (tx) => tx`delete from travel.tip_photos where tip_id = ${OWNER + 4}`)), "database: a photo of someone else");
+  // Approving is for admins only.
+  await as(3, (tx) => tx`update travel.tips set status = 'approved' where rider_id = 3`);
+  ok((await sql`select 1 from travel.tips where rider_id = 3 and status = 'approved' and id <> ${OTHER + 4}`).length === 0, "database: a rider approves a tip");
+  await as(3, (tx) => tx`update travel.tips set note = 'Changed' where id = ${OTHER + 4}`);
+  ok((await sql`select status from travel.tips where id = ${OTHER + 4}`)[0].status === "new", "database: a changed tip stays approved");
+  await as(4, (tx) => tx`insert into travel.tips (client_id, lat, lon, type, note) values (${uuid(777)}, 1, 1, 'food', 'x')`);
+  ok((await sql`select status from travel.tips where client_id = ${uuid(777)}`)[0].status === "approved", "database: an admin's own tip isn't approved at once");
+  ok((await as(3, (tx) => tx`select travel.activity(30) as a`))[0].a === null, "database: a rider reads the totals");
+  ok((await as(3, (tx) => tx`select travel.remove_rider(2) as g`))[0].g === false, "database: a rider removes a rider");
+  // Removing a rider takes everything but approved tips, which stay without an owner.
+  const rest = await snapshot(sql, 3);
+  ok((await as(4, (tx) => tx`select travel.remove_rider(2) as g`))[0].g === true, "database: an admin can't remove a rider");
+  ok(Object.values(await snapshot(sql, 2)).flat().length === 0 && (await row(2)) === "[]", "a removed rider left something behind");
+  ok((await sql`select 1 from travel.tips where id = ${OWNER + 4} and rider_id is null and status = 'approved'`).length === 1, "an approved tip of a removed rider is gone");
+  ok((await sql`select count(*)::int as n from travel.legs where from_place::text like '%OLIVE%'`)[0].n === 0, "days of a removed rider are left");
+  ok(!diff(rest, await snapshot(sql, 3)).length, "removing a rider changed another one");
+  await db.end();
+}
+await sql.end();
+stop();
+console.log(bad.length ? `\n${bad.length} of ${checks} checks FAILED` : `\nAll ${checks} checks passed${appOnly ? " with the database's lock off" : ""}.`);
+process.exit(bad.length ? 1 : 0);
