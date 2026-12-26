@@ -23,9 +23,9 @@ export async function limitAfter({ trip }: T, first: Leg, c: Change = {}): Promi
   return c.pace ? paceKm(limitOf({ vehicle_id, mode: first.mode }).km, c.pace) : limitOf({ vehicle_id, trip_id: trip.id, mode: first.mode }).km;
 }
 
-/** New overnight towns for this limit. `gaps`: there were too few towns along the road for it. */
-export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run): Promise<TownPlan & { gaps: number }> {
-  const bare = withoutTowns(t, limit, today(), auto);
+/** New overnight towns for this limit, or with `drop` only for the rides through those places, without them. `gaps`: there were too few towns along the road for it. */
+export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run, drop?: Place[]): Promise<TownPlan & { gaps: number }> {
+  const bare = withoutTowns(t, limit, today(), auto, drop);
   const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, stretchKm(limit, pace), run);
   return { ...plan, end: newEnd(t, plan.end) };
 }

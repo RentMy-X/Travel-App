@@ -70,13 +70,13 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
 }) {
   const [step, setStep] = useState(0);
   const [fresh] = useState<Omit<TripPlan, "via">>({
-    shape: "return", start: home, destination: null, suggest: true, there: [emptyStop()], back: [emptyStop()], loop: [emptyStop()],
+    shape: "return", start: home, destination: null, suggest: true, there: [emptyStop()], back: [], loop: [emptyStop()],
     bikeId: bikes[0]?.id ?? null, pace: "longer", dated: true, startDate: "", endDate: "", stayNights: 2, month: null,
     group: false, camping: false, support: false, carId: cars[0]?.id ?? null, name: "",
   });
   const [p, setP] = useState(fresh);
   const [via, setVia] = useState<PlanStop[]>([]);
-  const [sameBack, setSameBack] = useState(true);
+  const [sameBack, setSameBack] = useState(false); // never assumed (Jesse, Dec 26)
   const [pickBike, setPickBike] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,17 +94,17 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
         const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
         setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId, carId: has(cars, d.p.carId) ?? fresh.carId });
         // Drafts from before the visits hold only the places.
-        setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? true); setStep(d.step ?? 0); setResumed(true);
+        setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? false); setStep(d.step ?? 0); setResumed(true);
       }
     } catch { /* nothing usable was kept */ }
     setLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
   }, []);
-  const untouched = JSON.stringify({ p: fresh, via: [], sameBack: true, step: 0 });
+  const untouched = JSON.stringify({ p: fresh, via: [], sameBack: false, step: 0 });
   const keep = () => { try { if (draft === untouched) localStorage.removeItem(DRAFT); else localStorage.setItem(DRAFT, draft); } catch { /* private mode */ } };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when an answer changes
   useEffect(() => { if (loaded) keep(); }, [loaded, draft]);
-  const startOver = () => { setP(fresh); setVia([]); setSameBack(true); setResumed(false); go(0); };
+  const startOver = () => { setP(fresh); setVia([]); setSameBack(false); setResumed(false); go(0); };
 
   const plan: TripPlan = useMemo(() => ({
     ...p, via: via.filter((v) => v.place),
@@ -269,10 +269,10 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
                 {p.shape === "return" && (
                   <>
                     <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-3 font-semibold">
-                      <span>Same towns on the way back<span className="block text-[15px] font-normal text-muted">One night in each</span></span>
+                      <span>Same towns on the way back<span className="block text-[15px] font-normal text-muted">{sameBack ? "One night in each" : "Now only on the way there"}</span></span>
                       <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={sameBack} onChange={(e) => { setHint(null); setSameBack(e.target.checked); }} />
                     </label>
-                    {!sameBack && <><h2 className="h2">On the way back</h2><Stops id="back" list={p.back} recent={recent} onChange={(back) => set({ back })} /></>}
+                    {!sameBack && <><div><h2 className="h2">On the way back</h2>{!p.back.length && <p className="muted">Straight home, unless you add stops.</p>}</div><Stops id="back" list={p.back} recent={recent} onChange={(back) => set({ back })} /></>}
                   </>
                 )}
               </section>
@@ -283,6 +283,12 @@ export default function PlanTrip({ bikes, cars, dayKm, recent, home }: {
                   <div key={i} id={`via-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
                     <PlacePicker label="On the way" value={v.place} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(place) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, place } : y))); }} />
                     {v.place && <StopTime stop={v} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, ...x } : y))); }} />}
+                    {v.place && p.shape === "return" && (
+                      <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-2.5 font-semibold">
+                        <span>Also on the way back<span className="block text-[15px] font-normal text-muted">{!v.back ? "Now only on the way there" : v.nights > 0 ? "One more night there" : v.visit ? "Visit it again" : "Ride through it again"}</span></span>
+                        <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={!!v.back} onChange={(e) => setVia(via.map((y, j) => (j === i ? { ...y, back: e.target.checked } : y)))} />
+                      </label>
+                    )}
                     {!v.place && <button type="button" className="lnk" onClick={() => { setHint(null); setVia(via.filter((_, j) => j !== i)); }}>Remove</button>}
                   </div>
                 ))}
