@@ -6,6 +6,8 @@ import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
+import { stayDays } from "@/lib/fixedDays";
+import FixedMark from "./FixedMark";
 import Icon, { type IconName } from "./Icon";
 import { NavigateIcon } from "./Navigate";
 
@@ -24,7 +26,7 @@ export function StopRow({ icon, title, children, right, last = false }: { icon: 
 }
 
 /** The day as a line of stops: start, fuel stops, and where you sleep. */
-export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; stay?: Stay; base: string; blocked?: Spot[] }) {
+export default function DayStops({ leg, stay, base, start, blocked = [] }: { leg: Leg; stay?: Stay; base: string; start?: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const visits = viaKm(leg).filter((v) => v.place.visit);
@@ -53,6 +55,7 @@ export default function DayStops({ leg, stay, base, blocked = [] }: { leg: Leg; 
       <StopRow last icon={stay ? "bed" : "flag"} title={to} right={<NavigateIcon place={leg.to_place} label={to} />}>
         <p>{f.stops.length ? `${f.final_gap_km} km further` : `${f.route_km} km, no fuel stop needed`}{stay ? `, ${days(daysBetween(stay.check_in, stay.check_out), "night")}${stay.accommodation ? `, ${stay.accommodation}` : ""}` : ""}</p>
         {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">No fuel found there</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
+        {stay && start && <FixedMark key={`${stay.fixed}`} stayId={stay.id} place={to} days={stayDays(start, stay.check_in, stay.check_out)} on={stay.fixed} />}
       </StopRow>
     </ol>
   );

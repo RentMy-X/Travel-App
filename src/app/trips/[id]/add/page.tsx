@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import AddDays, { type AddKind } from "@/components/AddDays";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
-import { daysBetween, fmtRange, isUndated, iso, today } from "@/lib/dates";
+import { addDays, daysBetween, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { dayNo, short } from "@/lib/tripSteps";
+import { fixedAround } from "@/lib/fixedDays";
 import { loadTrip, options } from "@/lib/trips";
 
 const TITLES: Record<AddKind, string> = { nights: "Stay longer somewhere", stop: "Add a stop on the way", extend: "Ride on after the last day", earlier: "Leave earlier" };
@@ -22,13 +23,18 @@ export default async function Add({ params, searchParams }: { params: Promise<{ 
       const st = stays.find((x) => x.check_in === l.day && x.place.name === l.to_place.name);
       return st ? daysBetween(st.check_in, st.check_out) : 0;
     };
+    // Places on fixed days that move when the trip ends later or starts earlier. Extra nights in a place itself don't move it.
+    const around = (l: (typeof legs)[number], there: boolean) => {
+      const f = fixedAround(t, there ? { day: addDays(l.day, 1) } : l);
+      return { after: f.after, before: there ? fixedAround(t, l).before : f.before };
+    };
     return (
       <>
         <ScreenHead back={base} title={TITLES[kind]} sub={fmtRange(start, end)} />
         <Screen>
           <AddDays kind={kind} firstStopId={legs.find((l) => String(l.id) === q.stop)?.id} tripId={trip.id} start={start} end={end} today={today()} accommodations={await options("accommodation")}
-            stops={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: short(l.to_place.name), nights: nightsAt(l) }))}
-            departures={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: `${short(l.from_place.name)} to ${short(l.to_place.name)}`, nights: 0 }))}
+            stops={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: short(l.to_place.name), nights: nightsAt(l), ...around(l, true) }))}
+            departures={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: `${short(l.from_place.name)} to ${short(l.to_place.name)}`, nights: 0, ...around(l, false) }))}
             endPlace={last} home={legs.length && home !== last ? legs[0].from_place : null} firstStop={legs.length ? short(legs[0].to_place.name) : ""} />
         </Screen>
       </>

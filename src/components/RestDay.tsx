@@ -3,7 +3,7 @@
 import { Busy } from "./Spinner";
 
 import { useState } from "react";
-import { useWork } from "@/lib/useWork";
+import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
 import { restDayTravel } from "@/app/actions";
 import type { LaterEnd } from "./ChangeEnd";
@@ -13,22 +13,12 @@ import type { Place } from "@/lib/types";
 export default function RestDay({ legId, day, dayLabel, stops }: { legId: number; day: string; dayLabel: string; stops: LaterEnd[] }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useWork();
+  const { pending, run, note } = useChange();
   const short = (n: string) => n.split(",")[0];
   const hit = place ? stops.find((s) => s.place.name === place.name) : undefined;
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;
 
-  const save = (how: "extra" | "earlier" | null) =>
-    start(async () => {
-      setError(null);
-      try {
-        const r = await restDayTravel(legId, day, place!, how);
-        if (r.error) setError(r.error);
-      } catch {
-        setError("That didn't go through. Reload the page and try again.");
-      }
-    });
+  const save = (how: "extra" | "earlier" | null) => run((anyway) => restDayTravel(legId, day, place!, how, anyway));
 
   if (!open) return <button type="button" className="lnk" onClick={() => setOpen(true)}>Ride on this day instead</button>;
   return (
@@ -59,13 +49,13 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
             <p className="muted">There&apos;s no stay booked in {short(place.name)}, so the extra nights can&apos;t go there.</p>
           )}
           <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("earlier")}>
-            Move later days {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier
+            {hit.fixed ? `Move ${hit.fixed.place} to ${hit.fixed.earlier}` : `Move later days ${hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier`}
           </button>
           {stops[0]?.place.name !== place.name && <p className="muted">The stops in between are dropped.</p>}
         </div>
       )}
       <button type="button" className="lnk" onClick={() => { setOpen(false); setPlace(null); }}>Keep the rest day</button>
-      {error && <p className="text-alert">{error}</p>}
+      {note}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { revalidatePath } from "next/cache";
-import { limitAfter, planTowns, saveTowns } from "@/lib/changeTrip";
+import { isPlan, limitAfter, planTowns, saveTowns, type TownPlan, tripSig } from "@/lib/changeTrip";
 import { daysBetween, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { setLegVia } from "@/app/actions";
+import { type FixChoice, keepFixed } from "@/lib/fixedDays";
 import { askNewTowns, passedAgain } from "@/lib/newTowns";
 import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /** The answer to "Suggest new towns?" after a bike or pace change. { keep: true } leaves the towns as they are.
- * With { back: true } it is the answer to "Ride through ... again?": only the way back is planned again, by the normal route. */
+ * `pin`: a place to fix on its days first. When fixed days
+ * leave a choice, the answer is a question (`ask`), and the rider's `fix` comes back with the same plan. With { back: true } it is the answer to "Ride through ... again?": only the way back is planned again, by the normal route. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
@@ -22,7 +24,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 }
 
 async function towns(req: Request, id: string, run: Run): Promise<Response> {
-  const { keep, back } = (await req.json().catch(() => ({}))) as { keep?: boolean; back?: boolean };
+  const { keep, back, pin, fix, plan: sent, sig: was } = (await req.json().catch(() => ({}))) as { keep?: boolean; back?: boolean; pin?: number | string; fix?: FixChoice; plan?: unknown; sig?: string };
+  if (pin != null && !keep && /^\d+$/.test(String(pin))) await sql`update travel.stays set fixed = true where id = ${pin} and trip_id = ${id}`;
   const t = /^\d+$/.test(id) ? await loadTrip(+id) : null;
   if (!t) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   const { trip, legs } = t;
@@ -35,17 +38,28 @@ async function towns(req: Request, id: string, run: Run): Promise<Response> {
     return Response.json({ ok: true });
   }
   if (keep) {
-    await sql`update travel.trips set towns_km = ${limit} where id = ${id} and towns_km is not null`;
+    await sql`update travel.trips set towns_km = case when towns_km is null then null else ${limit}::int end, towns_from = null where id = ${id}`;
     revalidatePath("/", "layout");
     return Response.json({ ok: true });
   }
   // Answered already, for example in another tab.
   if (back ? !again.length : !askNewTowns(t, limit, today())) return Response.json({ ok: true });
+  // The app chooses this trip's towns for the first time: places on both ways were the rider's own, so that isn't asked about.
+  if (trip.towns_km == null) for (const p of passedAgain({ trip: { ...trip, towns_km: limit }, legs }, today())) p.back = true;
+  const sig = tripSig(t, limit);
+  const moved = Response.json({ error: "The trip was changed while the towns were being looked up. Please try again." }, { status: 409 });
   try {
-    const plan = await planTowns(t, limit, false, trip.pace, run, back ? again : undefined);
+    let plan: TownPlan & { gaps?: number };
+    if (fix) {
+      if (was !== sig || !isPlan(sent)) return moved;
+      plan = sent;
+    } else plan = await planTowns(t, limit, false, trip.pace, run, back ? again : undefined);
     if (plan.gaps) await clearTownWork(id);
     if (plan.gaps) return Response.json({ error: "There are not enough towns along the route for this distance. Your towns are still as they were." }, { status: 422 });
-    if (!(await saveTowns(t, first, plan, back ? trip.towns_km! : limit, trip.start_date))) return Response.json({ error: "The trip was changed while the towns were being looked up." }, { status: 409 });
+    const settled = keepFixed(t, plan, today(), fix);
+    if (!settled) return moved;
+    if (settled.ask) return Response.json({ ask: settled.ask, plan: { legs: plan.legs, stays: plan.stays, end: plan.end }, sig });
+    if (!(await saveTowns(t, first, settled.plan, back ? trip.towns_km! : limit, settled.plan.start, {}, true))) return moved;
     await clearTownWork(id);
     revalidatePath("/", "layout");
     return Response.json({ ok: true, was: daysBetween(trip.start_date, trip.end_date) + 1 });

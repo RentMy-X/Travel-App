@@ -39,7 +39,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   if (what === "rest") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Now ${from} to ${to}`} />
-      <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} spareNights={c.spareNights} firstDay={c.firstDay} /></Screen>
+      <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} spareNights={c.spareNights} firstDay={c.firstDay} fixed={c.fixed.after} canStart={c.canStart && !c.firstDay} /></Screen>
     </>
   );
 

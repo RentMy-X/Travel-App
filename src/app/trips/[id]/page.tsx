@@ -6,10 +6,11 @@ import Icon from "@/components/Icon";
 import NewTowns from "@/components/NewTowns";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
+import UndoTowns from "@/components/UndoTowns";
 import TripStops from "@/components/TripStops";
 import TripTotals, { TripSub } from "@/components/TripTotals";
 import { sql } from "@/lib/db";
-import { daysBetween, fmtDay, isUndated, iso, today } from "@/lib/dates";
+import { daysBetween, fmtDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
@@ -19,11 +20,12 @@ import { loadTips } from "@/lib/tipsDb";
 import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 import { me } from "@/lib/riders";
+import { canUndo } from "@/lib/undoTowns";
 
 /** The trip's first screen: the one next step if there is one, then the days as a short list. */
-export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string; by?: string; early?: string }> }) {
+export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string; by?: string }> }) {
   const { id } = await params;
-  const { was: before, by, early } = await searchParams;
+  const { was: before, by } = await searchParams;
   const was = Number(before) || 0; // days before the app chose new towns
   const t = await tripWithWeather(+id);
   if (!t) notFound();
@@ -35,6 +37,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
+  const undo = end >= now && !step?.newTowns && (await canUndo(trip.id));
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
   const replan = <AutoPlan total={legs.filter((l) => l.mode !== "air").length} days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
@@ -58,13 +61,13 @@ export default async function Route({ params, searchParams }: { params: Promise<
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}
         {was > 0 && (
-          <p className="rounded-[14px] bg-sun-light px-3.5 py-3">
+          <div className="rounded-[14px] bg-sun-light px-3.5 py-3"><p>
             {by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : " for a leisurely pace"}, up to ${limit.km} km a day. ` : "Your days have new towns. "}
-            {long === was ? `The trip still takes ${days(was)}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : early ? `, and starts on ${fmtDay(start)}` : `, and ends on ${fmtDay(end)}`}.`}
-          </p>
+            {long === was ? `The trip still takes ${days(was)}${isUndated(start) ? "" : `, ${fmtRange(start, end)}`}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `: ${fmtRange(start, end)}`}.`}
+          </p>{undo && <UndoTowns tripId={trip.id} text="Undo the new towns" />}</div>
         )}
         <TipsWaiting />
-        {step?.newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} head={step.head} title={step.title} sub={step.sub} after={step.after} back={step.newTowns === "back"} /></section>}
+        {step?.newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} head={step.head} title={step.title} sub={step.sub} after={step.after} pin={step.pin} back={step.newTowns === "back"} /></section>}
         {step && !step.newTowns && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
           <div>
             {step.head && <p className="text-sm font-semibold text-sea-dark">{step.head}</p>}
@@ -82,10 +85,10 @@ export default async function Route({ params, searchParams }: { params: Promise<
           {legs.map((l) => {
             const p = dayProblem(t, l, limitOf);
             const rest = rests.get(String(l.id));
+            const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const places = l.mode === "air" ? "" : dayPlaces(l);
             const n = tipsOnDay(tips, l).length;
-            const facts = [dayFacts(l, limitOf(l), p === "long", false), n ? days(n, "tip") : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
-            const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
+            const facts = [dayFacts(l, limitOf(l), p === "long", false), n ? days(n, "tip") : "", stay?.fixed && !rest ? `fixed night${daysBetween(stay.check_in, stay.check_out) > 1 ? "s" : ""} there` : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
             const body = (
               <>
                 <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
@@ -112,7 +115,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[17px] leading-snug font-semibold text-muted">{restTitle(l.to_place.name)}</span>
-                      <span className="block text-[15px] text-muted">{days(rest.days.length)}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
+                      <span className="block text-[15px] text-muted">{days(rest.days.length)}{stay?.fixed ? ", fixed" : ""}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
                     </span>
                     <Icon name="next" size={18} className="text-[#8a8d90]" />
                   </Link>
@@ -122,6 +125,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
           })}
           {isUndated(start) && <RowLink href={`/trips/${id}/details?edit=dates`} icon="cal" title="Set your dates" sub="For the weather and your clothing plan" />}
           <div className="border-t border-line"><Link href={`/trips/${id}/add`} className="lnk">Add days or a stop</Link></div>
+          {undo && !was && <UndoTowns tripId={trip.id} text="Undo the new towns" />}
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
         </section>}
       </Screen>

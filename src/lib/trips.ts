@@ -86,7 +86,7 @@ async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Pr
     if (!before || !after) continue;
     await sql.begin(async (tx) => {
       await tx`delete from travel.legs where id = ${l.id}`;
-      await tx`update travel.stays set check_out = ${after.check_out} where id = ${before.id}`;
+      await tx`update travel.stays set check_out = ${after.check_out}, fixed = ${before.fixed || after.fixed} where id = ${before.id}`;
       await tx`delete from travel.stays where id = ${after.id}`;
       await tx`update travel.legs x set seq = o.n from (
         select id, row_number() over (order by seq) - 1 as n from travel.legs where trip_id = ${tripId}) o where x.id = o.id`;
@@ -95,6 +95,7 @@ async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Pr
     });
     legs.splice(legs.indexOf(l), 1);
     before.check_out = after.check_out;
+    before.fixed ||= after.fixed;
     stays.splice(stays.indexOf(after), 1);
     changed = true;
   }
