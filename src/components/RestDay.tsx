@@ -3,6 +3,7 @@
 import { Busy } from "./Spinner";
 
 import { useState } from "react";
+import { sameTown } from "@/lib/visits";
 import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
 import { restDayTravel } from "@/app/actions";
@@ -15,7 +16,7 @@ export default function RestDay({ legId, day, dayLabel, stops }: { legId: number
   const [place, setPlace] = useState<Place | null>(null);
   const { pending, run, note } = useChange();
   const short = (n: string) => n.split(",")[0];
-  const hit = place ? stops.find((s) => s.place.name === place.name) : undefined;
+  const hit = place ? stops.find((s) => sameTown(s.place, place)) : undefined;
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;
 
   const save = (how: "extra" | "earlier" | null) => run((anyway) => restDayTravel(legId, day, place!, how, anyway));

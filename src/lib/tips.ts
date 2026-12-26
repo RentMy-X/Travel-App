@@ -1,4 +1,5 @@
-import { addDays, isUndated } from "./dates";
+import { closerParts } from "./borders";
+import { addDays, isUndated, today } from "./dates";
 import { haversineKm } from "./geo";
 import type { IconName } from "@/components/Icon";
 import type { Leg } from "./types";
@@ -64,10 +65,11 @@ export const inSpot = (p: Pt, spots: Spot[]) => spots.some((s) => metres(s, p) <
 /** Stations riders called a good stop: preferred over others that fit the tank just as well. */
 export const goodStops = (tips: Tip[]): Spot[] => tips.filter((t) => t.fuel_status === "good").map((t) => ({ lat: t.lat, lon: t.lon, m: t.radius_m }));
 
-/** A day whose fuel stops need working out again: never planned, set aside after a tip, or using a station that is out. */
-export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day">, tips: Tip[]): boolean {
+/** A day whose fuel stops need working out again: never planned, set aside after a tip, using a station that is out, or planned before stops came closer together in some countries (not today's ride). */
+export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day" | "mode">, tips: Tip[]): boolean {
   if (!l.fuel) return true;
   if (!l.fuel_at) return true;
+  if (l.fuel.closer_km === undefined && l.day > today() && l.mode !== "car" && closerParts(l.fuel.line).length) return true;
   const out = blockedOn(tips, l.day);
   return l.fuel.stops.some((s) => inSpot(s, out));
 }

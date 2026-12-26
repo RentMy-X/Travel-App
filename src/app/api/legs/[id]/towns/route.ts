@@ -3,7 +3,7 @@ import { dayLimits, loadTrip } from "@/lib/trips";
 import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
-import { TWISTY } from "@/lib/limits";
+import { borderDayKm } from "@/lib/limits";
 import { visitCosts } from "@/lib/visits";
 import { owns } from "@/lib/own";
 
@@ -24,16 +24,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const i = legs.findIndex((l) => String(l.id) === String(id));
   if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
   const dl = (await dayLimits())(legs[i], true); // a longer day chosen for this road doesn't count for a new one
-  // Towns before the border are judged without the 100 km border reduction, towns past it with it (Jesse, Dec 23).
-  // An accepted twisty-day reduction applies to both.
-  const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;
+  // Towns before the border are judged without the border reduction, towns past it with it (Jesse, Dec 23).
+  // What comes off for twisty road applies to both.
+  const twistOff = dl.twisty && !dl.twisty.kept ? 1 - dl.twisty.off : 1;
   // Towns before a visit are judged without the time it takes, towns past it with it.
   const costs = visitCosts(legs[i], dl);
   const visitOff = costs ? costs.morning + costs.visits.reduce((a, v) => a + v.cost, 0) : 0;
   const spent = (km: number) => (costs ? costs.morning + costs.visits.filter((v) => v.km < km).reduce((a, v) => a + v.cost, 0) : 0);
-  const borderLimit = Math.round(dl.km + visitOff);
   const ferryShare = dl.ferry?.time === "2h" ? 0.75 : dl.ferry?.time === "half" ? 0.5 : 1;
-  const limit = dl.border && dl.fullKm ? Math.round(Math.round(dl.fullKm * ferryShare) * twistOff) : borderLimit;
+  const limit = dl.border && dl.fullKm ? Math.round(Math.round(dl.fullKm * ferryShare) * twistOff) : Math.round(dl.km + visitOff);
+  // Over a border: the full day cut first, then the ferry and twisty shares, as on the day itself. The next day's road can cross one too.
+  const full = dl.fullKm ?? limit / (ferryShare * twistOff);
+  const over = (countries: string[] | null) => (countries ? Math.round(borderDayKm(full, countries) * ferryShare * twistOff) : limit);
   try {
     // This day's road, then the next days' until the bike's reach is covered.
     const parts: { line: [number, number][]; route_km: number }[] = [];
@@ -49,11 +51,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     for (let k = 1; k < line.length; k++) lineKm += haversineKm(line[k - 1], line[k]);
     const scale = km / (lineKm || 1); // road km per straight-line km
     const reach = Math.min(limit, km) / scale;
+    const borderLimit = over(borderCountries(line));
     const seen = new Map<string, TownOption>();
     for (const f of [0.55, 0.7, 0.85, 0.97]) {
       for (const town of await townsNear(line, reach * f)) {
         if (seen.has(town.name) || town.km * scale > limit + 5) continue;
-        if (limit > borderLimit && town.km * scale > borderLimit + 5 && crossesBefore(line, town.km)) continue;
+        if (limit > borderLimit && town.km * scale > borderLimit + 5 && town.km * scale > over(bordersBefore(line, town.km)) + 5) continue;
         if (costs && town.km * scale > limit - spent(town.km * scale) + 5) continue;
         seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
       }
@@ -64,9 +67,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-/** Whether the route crosses a border before `km` (straight-line km along the line). */
-function crossesBefore(line: [number, number][], km: number): boolean {
+/** The countries of the route up to `km` (straight-line km along the line), or null without a border before it. */
+function bordersBefore(line: [number, number][], km: number): string[] | null {
   let c = 0, k = 1;
   for (; k < line.length && c < km; k++) c += haversineKm(line[k - 1], line[k]);
-  return !!borderCountries(line.slice(0, k));
+  return borderCountries(line.slice(0, k));
 }

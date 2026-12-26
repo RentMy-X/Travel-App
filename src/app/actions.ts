@@ -10,8 +10,8 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
-import { crowKm, geocode, haversineKm } from "@/lib/geo";
-import { nameStops, planFuel, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
+import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
+import { nameStops, planFuel, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM } from "@/lib/limits";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
@@ -19,9 +19,9 @@ import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
-import { lateVisit, samePlace, viaKm } from "@/lib/visits";
-import { shortKey, stopsAhead } from "@/lib/tripSteps";
-import { appNight } from "@/lib/newTowns";
+import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
+import { dayNo, shortKey, stopsAhead } from "@/lib/tripSteps";
+import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
 import { stayDays } from "@/lib/fixedDays";
 import { restoreDays } from "@/lib/undoTowns";
@@ -753,7 +753,6 @@ export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
   return {};
 }
 
-/** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
 /** The rider's pick between the shorter, rougher route and the usual longer one (Jesse, Dec 23); the day is planned again. */
 export async function setRouteChoice(legId: number, choice: "short" | "long") {
   if (!(await owns("legs", legId))) return GONE;
@@ -786,7 +785,8 @@ export async function setFerryTime(legId: number, time: "2h" | "half" | "most" |
   if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
 }
 
-export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {
+/** "keep" takes back the lower limit for twisty road, for the road the day has now; null lowers it again (Jesse, Dec 26). */
+export async function setTwisty(legId: number, choice: "keep" | null) {
   if (!(await owns("legs", legId))) return;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set twisty_choice = ${choice}, twisty_for = ${choice ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
@@ -820,17 +820,64 @@ export async function keepShortDay(legId: number, keep: boolean): Promise<{ erro
   return {};
 }
 
-/** Towns near `targetKm` along a planned day's route, for moving the night before it. */
-export async function balanceTowns(legId: number, targetKm: number): Promise<{ towns: TownOption[]; error?: string }> {
-  if (!(await owns("legs", legId))) return { towns: [], ...GONE };
-  const [leg] = await sql<{ fuel: { line: [number, number][] } | null }[]>`select fuel from travel.legs where id = ${legId}`;
-  if (!leg?.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
+/** A town for the night between two days, with the real length of both days. */
+export type EvenTown = TownOption & { aKm: number; bKm: number };
+/**
+ * Towns that make a short day and the long one after it more even. The second day's road can turn back the way the rider came, so both
+ * days are measured with the new town in them, and only towns that really help are offered (Jesse, Dec 26: a suggestion left a day of 9 km).
+ * `straight`: without this night, both days are one ride of that many km, within the daily limit.
+ */
+export async function balanceTowns(legAId: number, legBId: number): Promise<{ towns: EvenTown[]; straight?: number; error?: string }> {
+  if (!(await owns("legs", legAId, legBId))) return { towns: [], ...GONE };
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legAId}`;
+  const legs = row && (await loadTrip(row.trip_id))?.legs;
+  const a = legs?.find((l) => String(l.id) === String(legAId)), b = legs?.find((l) => String(l.id) === String(legBId));
+  if (!a || !b) return { towns: [], error: "These days changed. Reload the page." };
+  if (!a.fuel || !b.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
+  const short = a.fuel.route_km, long = b.fuel.route_km;
   try {
-    const towns = await townsNear(leg.fuel.line, targetKm);
-    return { towns, error: towns.length ? undefined : "No towns found near the halfway point." };
+    const limit = (await dayLimits())(a, true).km;
+    const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place])]);
+    const towns: EvenTown[] = [];
+    for (const t of near) {
+      const place: Place = { name: t.name, lat: t.lat, lon: t.lon };
+      const { moved, kept } = splitVia(a.to_place, place, b.via);
+      const [x, y] = await Promise.all([routeLine([a.from_place, ...a.via, ...moved, place]), routeLine([place, ...kept, b.to_place])]);
+      if (Math.min(x.route_km, y.route_km) > short && Math.max(x.route_km, y.route_km) < long) towns.push({ ...t, aKm: x.route_km, bKm: y.route_km });
+    }
+    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit ? whole.route_km : undefined;
+    return { towns, straight, error: towns.length || straight ? undefined : "No town on the way makes these two days more even." };
   } catch (e) {
-    return { towns: [], error: `Could not look up towns: ${(e as Error).message}.` };
+    return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
   }
+}
+
+/** Via points of a day that come before a new stop on it, and those after it. */
+function splitVia(from: Place, place: Place, via: Place[]): { moved: Place[]; kept: Place[] } {
+  const km = (p: Place) => haversineKm([from.lat, from.lon], [p.lat, p.lon]), split = km(place);
+  return { moved: via.filter((v) => km(v) < split), kept: via.filter((v) => km(v) >= split) };
+}
+
+/** A town that doesn't lie on a day's ride, but at its start, at its end, or on a later day's ride (`later`; `next`: the very next one). */
+export type TownFit = { at: "start" | "end" | "past"; to: string; canEnd: boolean; later?: { legId: number; day: string; from: string; next: boolean } };
+/** Whether a town the rider searched for is really on this day's ride. Null when it is, or when there is no telling. */
+export async function townFit(legId: number, place: Place): Promise<TownFit | null> {
+  if (!(await owns("legs", legId))) return null;
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  const t = row && (await loadTrip(row.trip_id));
+  const i = t ? t.legs.findIndex((l) => String(l.id) === String(legId)) : -1;
+  if (!t || i < 0) return null;
+  const { legs, stays, trip } = t, leg = legs[i];
+  const crow = (p: Place) => haversineKm([p.lat, p.lon], [place.lat, place.lon]);
+  const night = stays.find((s) => s.check_in === leg.day && s.place.name === leg.to_place.name);
+  const base = { to: leg.to_place.name.split(",")[0], canEnd: !!legs[i + 1] && !!night && !night.fixed && daysBetween(night.check_in, night.check_out) === 1 && !samePlace(leg.to_place, destination(t)) };
+  if (crow(leg.from_place) < 15) return { at: "start", ...base, canEnd: false };
+  if (crow(leg.to_place) < 15) return { at: "end", ...base };
+  if (!leg.fuel?.line?.length || kmToLine(place, leg.fuel.line) <= 25) return null;
+  const ahead = stopsAhead(legs, i, trip.direction === "circular"), last = legs.indexOf(ahead[ahead.length - 1]);
+  const k = legs.findIndex((l, n) => n > i && n <= last && !!l.fuel?.line?.length && kmToLine(place, l.fuel.line) <= 25);
+  if (k < 0) return null;
+  return { at: "past", ...base, later: { legId: legs[k].id, day: dayNo(trip.start_date, legs[k].day), from: legs[k].from_place.name.split(",")[0], next: k === i + 1 } };
 }
 
 /** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. The rider picked it, so it is kept from now on. */
@@ -842,11 +889,8 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   const b = rows.find((r) => r.id === legBId);
   if (!a || !b || a.trip_id !== b.trip_id || a.to_place.name !== b.from_place.name) return { error: "These days changed. Reload the page." };
   const old = a.to_place;
-  const ll = (p: Place): [number, number] => [p.lat, p.lon];
   // Via points of the second day that come before the new stop now belong to the first day.
-  const split = haversineKm(ll(old), ll(place));
-  const moved = b.via.filter((v) => haversineKm(ll(old), ll(v)) < split);
-  const kept = b.via.filter((v) => haversineKm(ll(old), ll(v)) >= split);
+  const { moved, kept } = splitVia(old, place, b.via);
   await sql.begin(async (tx) => {
     await tx`update travel.stays set place = ${tx.json(place)}, keep = true
       where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
@@ -877,7 +921,8 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
   if (samePlace(place, a.to_place)) return { error: `This day already ends in ${place.name.split(",")[0]}.` };
   const [trip] = await sql<{ direction: string }[]>`select direction from travel.trips where id = ${cur.trip_id}`;
   // A stop on the way home with the same name is another night, not where this day goes on to.
-  const go = stopsAhead(legs, i, trip.direction === "circular").find((l) => l.to_place.name === place.name);
+  const go = stopsAhead(legs, i, trip.direction === "circular").find((l) => sameTown(l.to_place, place));
+  if (go) place = go.to_place; // the town as the trip knows it
   const j = go ? legs.indexOf(go) : -1;
 
   if (j === -1 && !legs[i + 1] && last === "rideOn") {
@@ -958,7 +1003,8 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
   if (daysBetween(day, b.day) < 1) return { error: "That day already has travel. Reload the page." };
   const x = b.from_place;
   const [trip] = await sql<{ direction: string }[]>`select direction from travel.trips where id = ${cur.trip_id}`;
-  const go = stopsAhead(legs, i, trip.direction === "circular", true).find((l) => l.to_place.name === place.name);
+  const go = stopsAhead(legs, i, trip.direction === "circular", true).find((l) => sameTown(l.to_place, place));
+  if (go) place = go.to_place;
   const k = go ? legs.indexOf(go) : -1;
   if (place.name === x.name || haversineKm([x.lat, x.lon], [place.lat, place.lon]) < 3)
     return { error: `You're already in ${x.name.split(",")[0]} that day. Pick a different town to ride to, or keep it as a rest day.` };

@@ -6,6 +6,26 @@ export const ACCEPT_OVER_KM = 100;
 /** A day this long in a straight line needs nights on the way first: planning it would use up a day's map lookups for nothing. */
 export const FAR_KM = 2000;
 
+/**
+ * A day that crosses a border in Africa is half as long (Jesse, Dec 26: rather time to spare after a long wait than riding after dark).
+ * Between these countries the posts are quicker, and only 100 km comes off. Names as in src/data/africa-countries.json.
+ */
+const EASY_BORDERS = ["South Africa", "Botswana", "Namibia", "Lesotho", "eSwatini"];
+export const slowCountry = (c: string) => !EASY_BORDERS.includes(c);
+export const slowBorder = (countries: string[]) => countries.some(slowCountry);
+/** What is left of `km` on a day through these countries (null: no border). Once, however many crossings. */
+export function borderDayKm(km: number, countries: string[] | null | undefined): number {
+  if (!countries) return km;
+  const half = Math.round(km / 2);
+  return Math.max(50, slowBorder(countries) ? half : Math.max(half, km - 100));
+}
+
+/**
+ * Fuel stops closer together in the African countries beyond those borders (Jesse, Dec 26): refuel after about two thirds of the
+ * bike's normal distance, so that a station that is dry or closed still leaves fuel to reach another one.
+ */
+export const closerKm = (refuelKm: number) => Math.round((refuelKm * 2) / 30) * 10;
+
 /** Leisurely pace (Jesse, Dec 25): 60% of the bike's daily limit. */
 export const LEISURELY = 0.6;
 export const paceKm = (km: number, pace?: string | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : km);
@@ -31,13 +51,16 @@ export function limitState(leg: Pick<Leg, "mode" | "fuel" | "over_ok_km">, dayKm
 export const ON_ROUTE_M = 750;
 
 /**
- * Twisty or mountainous days (Jesse, Dec 23): the app suggests a lower limit, which the rider accepts or not:
- * 30% off when part of the day is twisty, 60% off when most of it is. Cut-offs (Claude's, checked on real roads):
- * "partly" from 12% of the day's km on twisty road, "fully" from 30% (Maseru-Mokhotlong is 36%).
+ * Twisty days are shorter by themselves (Jesse, Dec 26), with an Undo: from 5% of the day's km on twisty road, the limit drops by
+ * twice that share, at most 60%. So 15% twisty is 30% off, and 30% (Maseru-Mokhotlong is 36%) is 60% off.
  */
-export const TWISTY = { part: { share: 0.12, off: 0.3 }, full: { share: 0.3, off: 0.6 } } as const;
-export function twistyLevel(fuel: { route_km: number; twisty_km?: number } | null | undefined): { level: "part" | "full"; share: number } | null {
+const TWISTY_FROM = 0.05, TWISTY_MOST = 0.6;
+/** The share of the day's km on twisty road, and the share of the limit that comes off for it. Null when it doesn't count. */
+export function twistyCut(fuel: { route_km?: number; twisty_km?: number } | null | undefined): { share: number; off: number } | null {
   if (!fuel?.twisty_km || !fuel.route_km) return null;
   const share = fuel.twisty_km / fuel.route_km;
-  return share >= TWISTY.full.share ? { level: "full", share } : share >= TWISTY.part.share ? { level: "part", share } : null;
+  return share >= TWISTY_FROM ? { share, off: Math.min(TWISTY_MOST, share * 2) } : null;
 }
+/** The rider took the lower limit back, for the road the day has now. */
+export const twistyKept = (l: { twisty_choice?: string | null; twisty_for?: number | null; fuel?: { route_km?: number } | null }) =>
+  l.twisty_choice === "keep" && l.twisty_for != null && Number(l.twisty_for) === l.fuel?.route_km;

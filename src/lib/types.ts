@@ -54,7 +54,7 @@ export type Leg = {
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
   /** Last headwind check (see lib/wind.ts), only for days in the next few days. */
   wind?: unknown;
-  /** The rider's answer to the twisty-day suggestion, for the route length it was given for. */
+  /** "keep": the rider took back the lower limit for twisty road, for the route length it was for ("accept" is from before Dec 26, and no longer needed). */
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
   /** The rider keeps this a short day although a long one follows: the two days it was said for (lib/tripSteps.ts shortKey). */
   short_ok?: string | null;
@@ -69,11 +69,15 @@ export type WeatherDay = {
   rain_chance: number | null; wind_ms: number | null; symbol: string | null; source: "forecast" | "seasonal"; fetched_at: string;
 };
 
-export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean };
+export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean;
+  /** Fill up here: the next fuel is this many km further, more than the app normally plans in this country. */
+  long_km?: number };
 export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   /** Fuel found within ~5 km of the day's end (null = the lookup failed; missing = old plan); the note when there is none. */
   dest_fuel?: boolean | null; dest_note?: string;
+  /** Refuel distance in countries where stops are planned closer together (lib/limits.ts closerKm), 0 when the day goes through none, missing on older plans; `start_long_km` is long_km for the start. */
+  closer_km?: number; start_long_km?: number;
   /** Km already on the tank when the day started, because the night's stop had no fuel. */
   start_used?: number;
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
@@ -89,8 +93,10 @@ export type FuelPlan = {
     kind?: "shorter"; short_via?: string[]; long_via?: string[]; short_border?: boolean;
     /** The line of the road the plan does not use, for the map while the rider still has to choose. */
     other?: [number, number][] };
-  /** Km of twisty road (see fuel.ts twistyKm); missing on plans made before Dec 23. */
+  /** Km of twisty road (see fuel.ts twisty); missing on plans made before Dec 23. */
   twisty_km?: number;
+  /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */
+  twisty_at?: [number, number][];
 };
 
 export type TripItem = {

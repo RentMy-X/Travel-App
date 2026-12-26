@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
-import { limitState } from "@/lib/limits";
+import { borderDayKm, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
 import { short } from "@/lib/tripSteps";
@@ -34,7 +34,7 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
-  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${Math.max(50, limit.fullKm - 100)} km` : `The limit is ${limit.km} km`}, for time at the border.` });
+  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${borderDayKm(limit.fullKm, limit.border)} km` : `The limit is ${limit.km} km`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
   if (fe && (fe.only || fe.decided)) {
     if (fe.chosen === "ferry" && time) notes.push({
       key: "ferry", icon: "ferry", warn: time === "unknown",
@@ -60,7 +60,10 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
     action: alt.chosen === "short" ? change("alt", `Take the usual route instead (${alt.long_km} km)`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter route instead (${alt.short_km} km)`, () => setRouteChoice(leg.id, "short")),
   });
   if (!alt && f.route_note) notes.push({ key: "rn", icon: "route", text: f.route_note });
-  if (tw?.choice) notes.push({ key: "tw", icon: "bend", text: tw.choice === "accept" ? `Twisty day: limit lowered from ${tw.beforeKm} to ${tw.suggestKm} km.` : `Twisty day: you kept the ${tw.beforeKm} km limit.`, action: change("tw", "Change", () => setTwisty(leg.id, null)) });
+  // Only where it matters: not on a day that is short enough anyway, and a day that is too long says it in its yellow box.
+  if (tw && f.route_km > tw.lowKm && (tw.kept || !["over", "far"].includes(limitState(leg, limit.km)))) notes.push({ key: "tw", icon: "bend",
+    text: tw.kept ? `Twisty road, but you kept the ${tw.beforeKm} km limit.` : `About ${Math.round(tw.share * 100)}% of this road is twisty, so the limit drops from ${tw.beforeKm} to ${tw.lowKm} km.`,
+    action: change("tw", tw.kept ? `Lower it to ${tw.lowKm} km` : `Undo, keep ${tw.beforeKm} km`, () => setTwisty(leg.id, tw.kept ? null : "keep")) });
   if (f.dest_fuel === null) notes.push({ key: "df", icon: "fuel", text: `Fuel at ${short(leg.to_place.name)} couldn't be checked: the map service didn't answer.`, action: <Link href={`${base}/change`} className="lnk">Look again</Link> });
   if (f.dest_note) notes.push({ key: "dn", icon: "fuel", warn: true, text: f.dest_note });
   f.warnings.forEach((w, i) => notes.push({ key: `w${i}`, icon: "fuel", warn: true, text: w }));
