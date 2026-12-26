@@ -14,8 +14,8 @@ export default async function Settings() {
   const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
     select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
       (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
-  // Only for admins: what waits for them.
-  const riders = rider.is_admin ? (await listRiders()).length : 0;
+  // Only for admins: what waits for them, and how many riders have joined (an open invitation doesn't count).
+  const riders = rider.is_admin ? (await listRiders()).filter((r) => r.joined).length : 0;
   const [check] = rider.is_admin ? await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id}` : [];
   const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where rider_id = ${rider.id} and active and days_per_item is not null order by sort limit 1`;
   return (
