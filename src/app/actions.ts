@@ -1,13 +1,14 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin";
 import { tripTitles } from "@/lib/title";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
-import { PASS_COOKIE, passToken } from "@/lib/auth";
+import { GONE, owns } from "@/lib/own";
+import { me } from "@/lib/riders";
 import { crowKm, geocode, haversineKm } from "@/lib/geo";
 import { nameStops, planFuel, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM } from "@/lib/limits";
@@ -23,18 +24,9 @@ import { appNight } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
 
-// ---------- Passcode ----------
-export async function unlock(_: string | null, form: FormData): Promise<string | null> {
-  const code = process.env.APP_PASSCODE;
-  if (!code || String(form.get("code") ?? "").trim() !== code) return "That passcode is not right.";
-  (await cookies()).set(PASS_COOKIE, await passToken(code), {
-    httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365,
-  });
-  redirect("/");
-}
-
 // ---------- Places ----------
 export async function searchPlaces(q: string, here?: [number, number] | null): Promise<{ places: Place[]; error?: string }> {
+  await me();
   if (q.trim().length < 2) return { places: [] };
   // Closest first: the phone's own location when the rider allows it, else Vercel's approximate location of the
   // internet connection (can be far off on a mobile network), else the middle of South Africa.
@@ -54,6 +46,7 @@ export async function searchPlaces(q: string, here?: [number, number] | null): P
 export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   const it = buildItinerary(d);
   if (!it || !d.kind || !d.mode || !d.direction) return { error: "Some trip details are missing." };
+  if (!(await owns("vehicles", ...it.legs.flatMap((l) => [l.vehicle_id, l.support_vehicle_id])))) return GONE;
   const kind = d.kind.trim();
   const activities = [...new Set(d.activities.map((a) => a.trim()).filter(Boolean))];
 
@@ -62,7 +55,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   const first = it.legs[0];
   const [dup] = await sql<{ id: number }[]>`
     select t.id from travel.trips t join travel.legs l on l.trip_id = t.id and l.seq = 0
-    where t.created_at > now() - interval '3 minutes' and t.name = ${d.name.trim()} and t.mode = ${d.mode} and t.start_date = ${d.startDate}
+    where t.rider_id = ${await me()} and t.created_at > now() - interval '3 minutes' and t.name = ${d.name.trim()} and t.mode = ${d.mode} and t.start_date = ${d.startDate}
       and t.end_date = ${it.endDate} and l.from_place->>'name' = ${first.from_place.name} and l.to_place->>'name' = ${first.to_place.name}
     order by t.id limit 1`;
   if (dup) redirect(`/trips/${dup.id}`);
@@ -96,6 +89,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
 
 /** A new trip from "Plan a trip" (three steps, Jesse Dec 25). The app fills in the overnight towns once the trip is open. */
 export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } | void> {
+  if (!(await owns("vehicles", p.bikeId, p.carId))) return GONE;
   const plan = buildPlan(p);
   if (!plan) return { error: "Some trip details are missing." };
   if (!p.bikeId) return { error: "Choose a motorcycle first." };
@@ -103,7 +97,7 @@ export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } 
   // The same trip sent twice: open the one just made (see createTrip). The key holds every answer, so a changed plan is a new trip.
   const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
   const [dup] = await sql<{ id: number }[]>`
-    select id from travel.trips where plan_key = ${key} and created_at > now() - interval '3 minutes' order by id limit 1`;
+    select id from travel.trips where rider_id = ${await me()} and plan_key = ${key} and created_at > now() - interval '3 minutes' order by id limit 1`;
   if (dup) redirect(`/trips/${dup.id}`);
   const suggest = p.suggest && plan.direction !== "sameday";
   const car = p.support ? p.carId : null;
@@ -132,7 +126,7 @@ async function fillNewTrip(tripId: number) {
   const { trip, legs, stays } = loaded;
   const support = hasSupport(trip, legs);
   await sql`update travel.trips set new_list = true where id = ${tripId}`;
-  const master = await sql<PackingItem[]>`select * from travel.packing_items where active order by sort, id`;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active order by sort, id`;
   for (const i of matchItems(master, trip, legs, stays)) {
     await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
       values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list', ${i.important}, ${i.sort})`;
@@ -140,12 +134,12 @@ async function fillNewTrip(tripId: number) {
   const modes = tripModes(trip, legs);
   await sql`insert into travel.trip_checks (trip_id, text, sort)
     select ${tripId}, text, sort from travel.check_templates
-    where active and (cardinality(modes) = 0 or modes && ${modes}::text[])`;
+    where rider_id = ${await me()} and active and (cardinality(modes) = 0 or modes && ${modes}::text[])`;
 
   // Weather and clothing (best effort: the trip page retries).
   try {
     const wx = await getWeather(trip, legs, stays);
-    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active`;
     await syncClothing(tripId, clothingFor(rules, trip, legs, wx.days, await laundryDays()).lines, support);
   } catch {
     /* shown on the trip page */
@@ -154,6 +148,7 @@ async function fillNewTrip(tripId: number) {
 
 /** An exact, separate copy of a trip (days, stops, routes and fuel plans, bike, packing list, checklist, weather), named "Copy of …". */
 export async function copyTrip(id: number): Promise<{ id?: number; error?: string }> {
+  if (!(await owns("trips", id))) return GONE;
   const cols = async (table: string) =>
     (await sql<{ c: string }[]>`select column_name as c from information_schema.columns
       where table_schema = 'travel' and table_name = ${table} and column_name not in ('id', 'trip_id', 'created_at')`).map((r) => `"${r.c}"`).join(", ");
@@ -187,6 +182,7 @@ export async function copyTrip(id: number): Promise<{ id?: number; error?: strin
  * clothing, which is worked out again for the new days. My Trips shows the newest version only.
  */
 export async function resetTrip(id: number): Promise<{ error?: string }> {
+  if (!(await owns("trips", id))) return GONE;
   const loaded = await loadTrip(id);
   if (!loaded) return { error: "That trip no longer exists." };
   const { trip, legs } = loaded;
@@ -208,7 +204,7 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
   const checkCols = await colsOf("trip_checks");
   const family = (trip as { family_id?: number | null }).family_id ?? trip.id;
   const newId = await sql.begin(async (tx) => {
-    const [{ v }] = await tx<{ v: number }[]>`select coalesce(max(version), 1) + 1 as v from travel.trips where coalesce(family_id, id) = ${family}`;
+    const [{ v }] = await tx<{ v: number }[]>`select coalesce(max(version), 1) + 1 as v from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = ${family}`;
     const [row] = await tx.unsafe<{ id: number }[]>(
       `insert into travel.trips (${tripCols}, family_id, version, start_date, end_date)
        select ${tripCols}, $2, $3, $4, $5 from travel.trips where id = $1 returning id`, [id, family, v, startDate, endDate]);
@@ -224,7 +220,7 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
   try {
     const t = (await loadTrip(newId))!;
     const wx = await getWeather(t.trip, t.legs, t.stays);
-    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active`;
     await syncClothing(newId, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, hasSupport(t.trip, t.legs));
   } catch { /* the trip page retries */ }
   revalidatePath("/");
@@ -233,41 +229,47 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
 
 /** Delete every version of a trip (from My Trips). */
 export async function removeTripFamily(id: number) {
-  await sql`delete from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${id})`;
+  if (!(await owns("trips", id))) return;
+  await sql`delete from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${id})`;
   revalidatePath("/");
 }
 
 /** Delete one version of a trip (from its Overview); the newest remaining version is then shown. */
 export async function deleteTripVersion(id: number) {
+  if (!(await owns("trips", id))) return;
   const [f] = await sql<{ fam: number }[]>`select coalesce(family_id, id) as fam from travel.trips where id = ${id}`;
   await sql`delete from travel.trips where id = ${id}`;
-  const [next] = f ? await sql<{ id: number }[]>`select id from travel.trips where coalesce(family_id, id) = ${f.fam} order by version desc limit 1` : [];
+  const [next] = f ? await sql<{ id: number }[]>`select id from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = ${f.fam} order by version desc limit 1` : [];
   revalidatePath("/");
   redirect(next ? `/trips/${next.id}` : "/");
 }
 
 export async function deleteTrip(id: number) {
+  if (!(await owns("trips", id))) return;
   await sql`delete from travel.trips where id = ${id}`;
   redirect("/");
 }
 
 /** Delete a trip from My Trips (stays on the page). Everything of the trip goes with it. */
 export async function removeTrip(id: number) {
+  if (!(await owns("trips", id))) return;
   await sql`delete from travel.trips where id = ${id}`;
   revalidatePath("/");
 }
 
 export async function refreshWeather(id: number) {
+  if (!(await owns("trips", id))) return;
   const t = await loadTrip(id);
   if (!t) return;
   const wx = await getWeather(t.trip, t.legs, t.stays, true);
-  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active`;
   await syncClothing(id, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, hasSupport(t.trip, t.legs));
   revalidatePath(`/trips/${id}`, "layout");
 }
 
 /** Move the whole trip to new dates: every day, stay and rest day keeps its place. Weather and clothing are worked out again. */
 export async function moveTrip(tripId: number, newStart: string): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(newStart)) return { error: "Pick a start date." };
   const [t] = await sql<{ start_date: string }[]>`select start_date::text as start_date from travel.trips where id = ${tripId}`;
   if (!t) return { error: "That trip no longer exists." };
@@ -293,7 +295,7 @@ export async function moveTrip(tripId: number, newStart: string): Promise<{ erro
 async function fittingItems(tripId: number): Promise<Set<string>> {
   const t = await loadTrip(tripId);
   if (!t) return new Set();
-  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active`;
   return new Set(matchItems(master, t.trip, t.legs, t.stays).map((i) => String(i.id)));
 }
 
@@ -302,7 +304,7 @@ async function refreshPacking(tripId: number, before: Set<string>) {
   const t = await loadTrip(tripId);
   if (!t || t.trip.status === "reviewed") return;
   const support = hasSupport(t.trip, t.legs);
-  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active`;
   // Items hidden because they didn't fit on the bike alone come back with a support vehicle.
   if (support) await sql`update travel.trip_items set removed = false, location = 'vehicle' where trip_id = ${tripId} and source = 'list' and removed and not taken_off`;
   const have = new Set((await sql<{ item_id: number | null }[]>`select item_id from travel.trip_items where trip_id = ${tripId}`).map((r) => String(r.item_id)));
@@ -314,13 +316,14 @@ async function refreshPacking(tripId: number, before: Set<string>) {
   }
   try {
     const wx = await getWeather(t.trip, t.legs, t.stays);
-    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where active`;
+    const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active`;
     await syncClothing(tripId, clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays()).lines, support);
   } catch { /* worked out again when the trip opens */ }
 }
 
 /** Where the rider sleeps at each stop, and what is planned (Trip details). Packing items that fit are added; nothing is taken off the list. */
 export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; accommodation: string | null }[], activities: string[]): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const acts = [...new Set(activities.map((a) => a.trim()).filter(Boolean))];
   const before = await fittingItems(tripId);
   await sql.begin(async (tx) => {
@@ -339,6 +342,7 @@ export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; ac
 
 /** Add, change or drop the support vehicle of a motorcycle trip. It only matters for packing (Jesse, Dec 22), so no day is planned again. */
 export async function setSupportVehicle(tripId: number, vehicleId: number | null): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId)) || !(await owns("vehicles", vehicleId))) return GONE;
   const [t] = await sql<{ mode: string }[]>`select mode from travel.trips where id = ${tripId}`;
   if (!t || !["motorcycle", "moto_support"].includes(t.mode)) return { error: "Only a motorcycle trip can have a support vehicle." };
   const mode = vehicleId ? "moto_support" : "motorcycle";
@@ -365,6 +369,7 @@ export async function setSupportVehicle(tripId: number, vehicleId: number | null
 
 /** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes; the trip then asks about new towns (lib/newTowns.ts). */
 export async function setPace(tripId: number, pace: "leisurely" | "longer"): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   if (pace !== "leisurely" && pace !== "longer") return { error: "Choose a pace." };
   await sql`update travel.trips set pace = ${pace} where id = ${tripId}`;
   revalidatePath(`/trips/${tripId}`, "layout");
@@ -374,6 +379,7 @@ export async function setPace(tripId: number, pace: "leisurely" | "longer"): Pro
 
 /** Alone or in a group: it only decides whether gear can be shared on the packing list. */
 export async function setGroup(tripId: number, group: boolean): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   await sql.begin(async (tx) => {
     await tx`update travel.trips set is_group = ${group} where id = ${tripId}`;
     // Alone again: the rider carries everything.
@@ -386,6 +392,7 @@ export async function setGroup(tripId: number, group: boolean): Promise<{ error?
 
 /** Camping yes or no. Yes adds the camping gear; nothing is taken off the list. */
 export async function setCamping(tripId: number, camping: boolean): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const before = await fittingItems(tripId);
   await sql`update travel.trips set camping = ${camping} where id = ${tripId}`;
   await refreshPacking(tripId, before);
@@ -427,7 +434,7 @@ async function saveOnDefault(d: ItemInput, category: string): Promise<number> {
 /** Put an item on the rider's own list for future trips. An item of that name that is there already, or was taken off, is used again. */
 async function saveOnOwn(d: ItemInput, category: string, defaultId: number | null): Promise<number> {
   const vals = { name: d.name, category, qty: d.qty ?? 1, ...conditions(d), modes: [] as string[], kinds: [] as string[], active: true, ...(defaultId ? { default_id: defaultId } : {}) };
-  const [old] = await sql<{ id: number }[]>`select id from travel.packing_items where lower(name) = ${d.name.toLowerCase()} order by active desc, id limit 1`;
+  const [old] = await sql<{ id: number }[]>`select id from travel.packing_items where rider_id = ${await me()} and lower(name) = ${d.name.toLowerCase()} order by active desc, id limit 1`;
   if (old) { await sql`update travel.packing_items set ${sql(vals)} where id = ${old.id}`; return old.id; }
   const [row] = await sql<{ id: number }[]>`insert into travel.packing_items ${sql(vals)} returning id`;
   return row.id;
@@ -435,6 +442,7 @@ async function saveOnOwn(d: ItemInput, category: string, defaultId: number | nul
 
 /** Add an item to a trip, and to the rider's list for future trips unless it is only for this one. */
 export async function addTripItem(tripId: number, input: ItemInput, source: "added" | "forgot" = "added"): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const d = { ...input, name: input.name.trim() };
   if (!d.name) return { error: "Type what the item is." };
   if (noCondition(d)) return { error: "Choose which trips it is for." };
@@ -455,6 +463,7 @@ export async function addTripItem(tripId: number, input: ItemInput, source: "add
 }
 
 export async function setItem(id: number, patch: { packed?: boolean; important?: boolean; unused?: boolean; qty?: number; location?: string; shared?: boolean; other_carries?: boolean }) {
+  if (!(await owns("trip_items", id))) return;
   const [row] = await sql<{ trip_id: number }[]>`
     update travel.trip_items set
       packed = coalesce(${patch.packed ?? null}::boolean, packed),
@@ -471,6 +480,7 @@ export async function setItem(id: number, patch: { packed?: boolean; important?:
 
 /** Take an item off this trip, and with `future` off the rider's list for later trips too. Other trips keep it. */
 export async function takeOffItem(id: number, future: boolean, fromDefault: boolean) {
+  if (!(await owns("trip_items", id))) return;
   // Rows from the list and from the clothing amounts are hidden, not deleted, so that they aren't added back by themselves.
   const [row] = await sql<{ trip_id: number; item_id: number | null; rule_id: number | null; name: string }[]>`
     update travel.trip_items set removed = true, taken_off = true, packed = false where id = ${id} returning trip_id, item_id, rule_id, name`;
@@ -487,12 +497,14 @@ export async function takeOffItem(id: number, future: boolean, fromDefault: bool
 
 /** The reminder on the morning of departure: a tick there also means the item is packed. */
 export async function checkItem(id: number, checked: boolean) {
+  if (!(await owns("trip_items", id))) return;
   const [row] = await sql<{ trip_id: number }[]>`update travel.trip_items set checked = ${checked}, packed = packed or ${checked} where id = ${id} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
 /** "I have everything": all important items are with the rider. */
 export async function haveEverything(tripId: number) {
+  if (!(await owns("trips", tripId))) return;
   await sql.begin(async (tx) => {
     await tx`update travel.trip_items set checked = true, packed = true where trip_id = ${tripId} and important and not removed and not other_carries`;
     await tx`update travel.trips set morning_done = start_date where id = ${tripId}`;
@@ -502,11 +514,13 @@ export async function haveEverything(tripId: number) {
 
 // ---------- Checklist ----------
 export async function setCheck(id: number, done: boolean) {
+  if (!(await owns("trip_checks", id))) return;
   const [row] = await sql<{ trip_id: number }[]>`update travel.trip_checks set done = ${done} where id = ${id} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
 export async function addCheck(tripId: number, text: string, remember: boolean) {
+  if (!(await owns("trips", tripId))) return;
   text = text.trim();
   if (!text) return;
   await sql`insert into travel.trip_checks (trip_id, text, sort) values (${tripId}, ${text}, 200)`;
@@ -532,6 +546,7 @@ async function tankAtStart(legId: number): Promise<number> {
 
 /** After a day is planned: if the next day was planned for a different tank at its start, plan it again. */
 export async function nextDayTank(legId: number, plan: FuelPlan) {
+  if (!(await owns("legs", legId))) return;
   const used = plan.dest_fuel === false ? plan.final_gap_km : 0;
   await sql`
     update travel.legs n set fuel = null
@@ -541,6 +556,7 @@ export async function nextDayTank(legId: number, plan: FuelPlan) {
 }
 
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
   const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry, ...c.tips });
@@ -550,6 +566,7 @@ export async function planLegFuel(legId: number): Promise<{ error?: string }> {
 
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
+  if (!(await owns("legs", legId))) return { error: "That day no longer exists. Reload the page." } as const;
   const [leg] = await sql<{ trip_id: number; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
     select trip_id, day::text as day, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
       ferry_choice_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_ferry,
@@ -557,13 +574,14 @@ export async function fuelContext(legId: number) {
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
   if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
-  const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations`;
+  const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations where rider_id = ${await me()}`;
   const startUsed = await tankAtStart(legId);
   const tips = tipOpts(await loadTips(), leg.day);
   return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {
+  if (!(await owns("skipped_stations", id))) return;
   await sql`delete from travel.skipped_stations where id = ${id}`;
   revalidatePath("/settings", "layout");
 }
@@ -596,6 +614,7 @@ async function planOne(legId: number, points: Place[], v: Vehicle, opts: FuelOpt
 
 /** Fill in town names that an earlier plan couldn't find, without re-planning the route. */
 export async function repairStopNames(legId: number): Promise<void> {
+  if (!(await owns("legs", legId))) return;
   const [leg] = await sql<{ trip_id: number; fuel: FuelPlan | null }[]>`select trip_id, fuel from travel.legs where id = ${legId}`;
   const stops = leg?.fuel?.stops ?? [];
   const bad = stops.filter((s) => /^(Fuel station|Refueling Point) \(/.test(s.name));
@@ -607,12 +626,14 @@ export async function repairStopNames(legId: number): Promise<void> {
 }
 
 export async function setLegVehicle(legId: number, vehicleId: number) {
+  if (!(await owns("legs", legId)) || !(await owns("vehicles", vehicleId))) return;
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set vehicle_id = ${vehicleId}, fuel = null where id = ${legId} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
 /** One bike for the whole trip: every riding day uses it, and all of them are planned again. */
 export async function setTripBike(tripId: number, bikeId: number) {
+  if (!(await owns("trips", tripId)) || !(await owns("vehicles", bikeId))) return;
   // Days already ridden keep their route and fuel stops.
   await sql`update travel.legs set vehicle_id = ${bikeId}, fuel = case when day < ${today()} then fuel end,
     fuel_error = case when day < ${today()} then fuel_error end, over_ok_km = case when day < ${today()} then over_ok_km end
@@ -622,6 +643,7 @@ export async function setTripBike(tripId: number, bikeId: number) {
 }
 
 export async function setLegVia(legId: number, via: Place[]) {
+  if (!(await owns("legs", legId))) return;
   const [old] = await sql<{ via: Place[] }[]>`select via from travel.legs where id = ${legId}`;
   if (!old) return;
   // Only the time spent somewhere changed: the road, its fuel stops and the answers about the road stay.
@@ -646,6 +668,7 @@ async function lateOn(legId: number) {
 
 /** The rider won't visit the town they sleep in before riding on. */
 export async function dropMorningVisit(legId: number): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [row] = await sql<{ trip_id: number }[]>`update travel.legs set from_place = from_place - 'visit' where id = ${legId} returning trip_id`;
   if (!row) return { error: "That day no longer exists. Reload the page." };
   revalidatePath(`/trips/${row.trip_id}`, "layout");
@@ -654,6 +677,7 @@ export async function dropMorningVisit(legId: number): Promise<{ error?: string 
 
 /** "No, ride on" after a late visit: the app doesn't ask again. */
 export async function rideOnAfterVisit(legId: number): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const c = await lateOn(legId);
   if (!c?.late) return { error: "This day changed. Reload the page." };
   await setLegVia(legId, c.leg.via.map((v) => (samePlace(v, c.late!.place) ? { ...v, go: true } : v)));
@@ -662,6 +686,7 @@ export async function rideOnAfterVisit(legId: number): Promise<{ error?: string 
 
 /** "Yes, sleep there": the night the app chose further on moves to the visited town. Reached at the end of the day, the visit is the next morning. */
 export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const c = await lateOn(legId);
   const stay = c && appNight(c.t, c.leg);
   if (!c?.late || !stay) return { error: "This day changed. Reload the page." };
@@ -684,6 +709,7 @@ export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
 /** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
 /** The rider's pick between the shorter, rougher route and the usual longer one (Jesse, Dec 23); the day is planned again. */
 export async function setRouteChoice(legId: number, choice: "short" | "long") {
+  if (!(await owns("legs", legId))) return GONE;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set route_choice = ${choice}, route_for = ${sql`concat_ws('|', from_place->>'name', via::text, to_place->>'name')`}
     where id = ${legId} returning trip_id`;
@@ -695,6 +721,7 @@ export async function setRouteChoice(legId: number, choice: "short" | "long") {
 
 /** Ferry or road for a day (Jesse, Dec 24); the day is planned again. */
 export async function setFerryChoice(legId: number, choice: "ferry" | "road") {
+  if (!(await owns("legs", legId))) return GONE;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set ferry_choice = ${choice}, ferry_choice_for = ${sql`concat_ws('|', from_place->>'name', via::text, to_place->>'name')`}
     where id = ${legId} returning trip_id`;
@@ -706,12 +733,14 @@ export async function setFerryChoice(legId: number, choice: "ferry" | "road") {
 
 /** How much of the day the ferry takes, waiting included (sets that day's limit), for the route it was given for. */
 export async function setFerryTime(legId: number, time: "2h" | "half" | "most" | "unknown" | null) {
+  if (!(await owns("legs", legId))) return;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set ferry_time = ${time}, ferry_time_for = ${time ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
   if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
 }
 
 export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {
+  if (!(await owns("legs", legId))) return;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set twisty_choice = ${choice}, twisty_for = ${choice ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;
   if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
@@ -719,6 +748,7 @@ export async function setTwisty(legId: number, choice: "accept" | "keep" | null)
 
 /** Accept (or stop accepting) a long day: a little over the limit, or on a leisurely trip up to the bike's normal limit for the day. */
 export async function acceptOverLimit(legId: number, accept: boolean): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   const leg = row && (await loadTrip(row.trip_id))?.legs.find((l) => String(l.id) === String(legId));
   if (!leg) return { error: "That day no longer exists. Reload the page." };
@@ -733,6 +763,7 @@ export async function acceptOverLimit(legId: number, accept: boolean): Promise<{
 
 /** "Keep it a short day" (or ask again): leaves a short day and the long one after it as they are, until one of them changes. */
 export async function keepShortDay(legId: number, keep: boolean): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   const road = row && (await loadTrip(row.trip_id))?.legs.filter((l) => l.mode !== "air");
   const i = road ? road.findIndex((l) => String(l.id) === String(legId)) : -1;
@@ -744,6 +775,7 @@ export async function keepShortDay(legId: number, keep: boolean): Promise<{ erro
 
 /** Towns near `targetKm` along a planned day's route, for moving the night before it. */
 export async function balanceTowns(legId: number, targetKm: number): Promise<{ towns: TownOption[]; error?: string }> {
+  if (!(await owns("legs", legId))) return { towns: [], ...GONE };
   const [leg] = await sql<{ fuel: { line: [number, number][] } | null }[]>`select fuel from travel.legs where id = ${legId}`;
   if (!leg?.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
   try {
@@ -756,6 +788,7 @@ export async function balanceTowns(legId: number, targetKm: number): Promise<{ t
 
 /** Move the overnight stop between two days (an added stop) to `place`, then re-plan fuel for both days. The rider picked it, so it is kept from now on. */
 export async function moveOvernight(legAId: number, legBId: number, place: Place): Promise<{ error?: string }> {
+  if (!(await owns("legs", legAId, legBId))) return GONE;
   const rows = await sql<{ id: number; trip_id: number; day: string; from_place: Place; to_place: Place; via: Place[] }[]>`
     select id, trip_id, day::text as day, from_place, to_place, via from travel.legs where id in (${legAId}, ${legBId})`;
   const a = rows.find((r) => r.id === legAId);
@@ -783,6 +816,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
  * "extra" adds them to the stay at `place`, "earlier" moves every later day earlier. Otherwise the night's stop is replaced.
  */
 export async function changeDayEnd(legId: number, place: Place, how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere"): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   if (!cur) return { error: "That day no longer exists. Reload the page." };
   const legs = await sql<{ id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
@@ -852,6 +886,7 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
  * If `place` is a new town, you ride there on `day` and sleep there until the next ride, which then starts from it.
  */
 export async function restDayTravel(legId: number, day: string, place: Place, how: "extra" | "earlier" | null): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [cur] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
   if (!cur) return { error: "That day no longer exists. Reload the page." };
   const legs = await sql<{ id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; from_place: Place; to_place: Place }[]>`
@@ -918,6 +953,7 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
  * push: every later day moves a day later; keep: the stay at the ride's destination loses its first night.
  */
 export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [a] = await sql<{ trip_id: number; seq: number; day: string; from_place: Place; to_place: Place }[]>`
     select trip_id, seq, day::text as day, from_place, to_place from travel.legs where id = ${legId}`;
   if (!a) return { error: "That day no longer exists. Reload the page." };
@@ -954,6 +990,7 @@ export async function makeRestDay(legId: number, how: "push" | "keep"): Promise<
 export async function addOvernightStop(
   legId: number, place: Place, how: "push" | "keep" | "start" | "take", accommodation: string | null, nights = 1, added = true, takeStayId: number | null = null,
 ): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
   const [leg] = await sql<{ trip_id: number; seq: number; day: string; mode: string; vehicle_id: number | null; support_vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[] }[]>`
     select trip_id, seq, day::text as day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." };
@@ -1032,6 +1069,7 @@ export type AddDays =
 
 /** Add days to a trip: extra nights at a stop, a new stop on the way, more at the end, or leave earlier. */
 export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   if (a.kind === "stop") {
     if (a.nights < 1) return { error: "Choose at least one night." };
     return addOvernightStop(a.legId, a.place, a.grow === "earlier" ? "start" : "push", a.accommodation, a.nights, false);
@@ -1120,11 +1158,13 @@ export async function addTripDays(tripId: number, a: AddDays): Promise<{ error?:
 
 // ---------- Review ----------
 export async function neverPack(itemId: number, tripId: number) {
+  if (!(await owns("packing_items", itemId)) || !(await owns("trips", tripId))) return;
   await sql`update travel.packing_items set active = false where id = ${itemId}`;
   revalidatePath(`/trips/${tripId}`, "layout");
 }
 
 export async function finishReview(tripId: number, notes: string) {
+  if (!(await owns("trips", tripId))) return;
   await sql.begin(async (tx) => {
     const [t] = await tx<{ status: string }[]>`select status from travel.trips where id = ${tripId} for update`;
     if (t?.status !== "reviewed") {
@@ -1148,6 +1188,7 @@ const num = (v: FormDataEntryValue | null, d = 0) => (String(v ?? "").trim() ===
 
 export async function saveVehicle(form: FormData) {
   const id = num(form.get("id"));
+  if (!(await owns("vehicles", id || null))) return;
   const name = String(form.get("name") ?? "").trim();
   if (!name) return;
   const kind = form.get("kind") === "motorcycle" ? "motorcycle" : "car";
@@ -1169,6 +1210,7 @@ export type RuleInput = { name: string; days_per_item: number | null; fixed: num
 
 /** Save a clothing amount (id 0: a new one). */
 export async function saveRule(id: number, d: RuleInput): Promise<{ error?: string }> {
+  if (!(await owns("clothing_rules", id || null))) return GONE;
   const name = d.name.trim();
   const whole = (n: number) => Math.max(0, Math.round(Number(n) || 0));
   const days = d.days_per_item == null ? null : Number(d.days_per_item);
@@ -1189,47 +1231,52 @@ export async function saveRule(id: number, d: RuleInput): Promise<{ error?: stri
 
 /** Switch a clothing amount off or on again; it stays in Settings. */
 export async function setRuleActive(id: number, active: boolean) {
+  if (!(await owns("clothing_rules", id))) return;
   await sql`update travel.clothing_rules set active = ${active} where id = ${id}`;
   revalidatePath("/", "layout");
 }
 
 export async function saveLaundryDays(form: FormData) {
+  await me();
   const n = Math.round(num(form.get("laundry_days"), 7));
   if (n < 1) return;
   await sql`insert into travel.settings (key, value) values ('laundry_days', ${String(n)})
-    on conflict (key) do update set value = excluded.value`;
+    on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/settings/clothing");
   revalidatePath("/trips", "layout");
 }
 
 export async function saveAllModes(form: FormData) {
+  await me();
   const on = form.get("all_modes") === "on" ? "on" : "off";
   await sql`insert into travel.settings (key, value) values ('all_modes', ${on})
-    on conflict (key) do update set value = excluded.value`;
+    on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/", "layout");
 }
 
 export async function saveMaxDayKm(form: FormData) {
+  await me();
   const n = Math.round(num(form.get("max_day_km"), 400));
   if (n < 1) return;
   await sql`insert into travel.settings (key, value) values ('max_day_km', ${String(n)})
-    on conflict (key) do update set value = excluded.value`;
+    on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/settings", "layout");
   revalidatePath("/trips", "layout");
 }
 
 /** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */
 export async function saveListItem(list: "own" | "default", id: number, input: ItemInput): Promise<{ error?: string }> {
+  if (list === "own" && !(await owns("packing_items", id || null))) return GONE;
   const d = { ...input, name: input.name.trim(), qty: Math.max(1, Math.round(Number(input.qty) || 1)) };
   if (!d.name) return { error: "Type what the item is." };
   if (noCondition(d)) return { error: "Choose which trips it is for." };
-  if (list === "default" && !(await isAdmin())) return { error: "Only an admin can change the Default list." };
+  if ((list !== "own" || d.toDefault) && !(await isAdmin())) return { error: "Only an admin can change the Default list." };
   const table = sql(list === "own" ? "travel.packing_items" : "travel.default_items");
-  const [twin] = await sql`select 1 from ${table} where lower(name) = ${d.name.toLowerCase()} and id <> ${id} ${list === "own" ? sql`and active` : sql``}`;
+  const [twin] = await sql`select 1 from ${table} where lower(name) = ${d.name.toLowerCase()} and id <> ${id} ${list === "own" ? sql`and active and rider_id = ${await me()}` : sql``}`;
   if (twin) return { error: `${d.name} is already on this list.` };
   const category = await normaliseCategory(d.category);
   if (id) await sql`update ${table} set ${sql({ name: d.name, category, qty: d.qty, ...conditions(d) })} where id = ${id}`;
-  else if (list === "default") await saveOnDefault(d, category);
+  else if (list !== "own") await saveOnDefault(d, category);
   if (list === "own" && (!id || d.toDefault)) {
     const def = d.toDefault ? await saveOnDefault(d, category) : null;
     if (!id) await saveOnOwn(d, category, def);
@@ -1241,6 +1288,7 @@ export async function saveListItem(list: "own" | "default", id: number, input: I
 
 /** Take an item off the rider's own list, or put it back. Trips that have it keep it. */
 export async function setOwnActive(id: number, active: boolean) {
+  if (!(await owns("packing_items", id))) return;
   await sql`update travel.packing_items set active = ${active} where id = ${id}`;
   revalidatePath("/settings", "layout");
 }
@@ -1253,6 +1301,7 @@ export async function deleteDefaultItem(id: number) {
 
 export async function saveCheckTemplate(form: FormData) {
   const id = num(form.get("id"));
+  if (!(await owns("check_templates", id || null))) return;
   const text = String(form.get("text") ?? "").trim();
   if (!text) return;
   const modes = csv(form.get("modes"));
@@ -1263,7 +1312,8 @@ export async function saveCheckTemplate(form: FormData) {
 }
 
 export async function deleteOption(type: string, value: string) {
-  await sql`delete from travel.options where type = ${type} and value = ${value}`;
+  const rider = await me();
+  await sql`delete from travel.options where rider_id = ${rider} and type = ${type} and value = ${value}`;
   revalidatePath("/settings", "layout");
 }
 
@@ -1273,6 +1323,7 @@ export async function deleteOption(type: string, value: string) {
  * Days that match an old day keep their planned route and fuel stops; new days are planned by AutoPlan.
  */
 export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "legs" | "choices" | "delta" | "destStop">, choice: Choice["key"]): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const c = plan.choices.find((x) => x.key === choice);
   if (!c || plan.stops.length !== plan.legs.length || !plan.legs.length) return { error: "That plan is out of date. Work it out again." };
   const [trip] = await sql<{ start: string }[]>`select start_date::text as start from travel.trips where id = ${tripId}`;
@@ -1310,6 +1361,7 @@ export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "
 
 /** Rename a trip. Blank goes back to "Unnamed trip"; the route line is worked out from the days as before. */
 export async function renameTrip(tripId: number, name: string): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const n = name.trim().slice(0, 120);
   await sql`update travel.trips set name = ${n} where id = ${tripId}`;
   revalidatePath(`/trips/${tripId}`, "layout");

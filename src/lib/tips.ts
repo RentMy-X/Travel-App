@@ -13,6 +13,8 @@ export type FuelStatus = "closed" | "nofuel" | "open" | "good";
 export type Tip = {
   id: number; client_id: string; lat: number; lon: number; radius_m: number; accuracy_m: number | null; source: "gps" | "place";
   place: string | null; type: TipType | null; fuel_status: FuelStatus | null; note: string; spotted_at: string; has_photo: boolean;
+  /** The rider's own tip, and whether other riders see it: an admin checks it first. */
+  mine?: boolean; status?: "new" | "approved" | "rejected";
 };
 
 export const TIP_TYPES: { type: TipType; label: string; icon: IconName }[] = [

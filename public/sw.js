@@ -6,7 +6,7 @@ const CACHE = "offline";
 
 async function refresh() {
   const page = await fetch("/offline", { credentials: "same-origin", cache: "no-store" });
-  if (!page.ok || page.redirected) return; // the passcode page
+  if (!page.ok || page.redirected) return; // the login page
   const html = await page.clone().text();
   const files = new Set((html.match(/static\/(?:chunks|css)\/[^"'\\<>\s]+?\.(?:js|css)(?:\?[^"'\\<>\s]*)?/g) || []).map((f) => new URL(`/_next/${f}`, location.origin).href));
   const cache = await caches.open(CACHE);

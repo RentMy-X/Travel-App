@@ -12,14 +12,15 @@ import { openSpotList, openTip } from "./TipHost";
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
 export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string }) {
-  return (
-    <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>
+  // Another rider's tip can be read, not changed.
+  const own = tip.mine !== false;
+  const body = (
       <RowBody icon={tipIcon(tip)} title={<>{tipTitle(tip)}{tag && <span className="tag ml-2">{tag}</span>}</>}
         sub={<>{tip.note && <span className="block break-words whitespace-pre-line text-ink">{tip.note}</span>}{sub}</>}
         // eslint-disable-next-line @next/next/no-img-element
-        right={tip.has_photo ? <img src={`/api/tips/${tip.id}/photo`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-line object-cover" /> : undefined} />
-    </button>
+        right={tip.has_photo ? <img src={`/api/tips/${tip.id}/photo`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-line object-cover" /> : own ? undefined : <span />} />
   );
+  return own ? <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>{body}</button> : <div className="row active:!bg-transparent">{body}</div>;
 }
 
 /** The tips a riding day passes, in riding order. */

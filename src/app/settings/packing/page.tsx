@@ -8,10 +8,11 @@ import { isAdmin } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { categories } from "@/lib/trips";
 import type { PackingItem } from "@/lib/types";
+import { me } from "@/lib/riders";
 
 /** The rider's own list, used for every new trip: their own items, and what came from the Default list. */
 export default async function MyList() {
-  const items = await sql<PackingItem[]>`select * from travel.packing_items order by sort, name`;
+  const items = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} order by sort, name`;
   const order = await categories();
   const on = items.filter((i) => i.active), off = items.filter((i) => !i.active);
   const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;

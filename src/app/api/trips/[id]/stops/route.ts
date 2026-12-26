@@ -6,6 +6,7 @@ import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { chooseTowns, clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { dayLimits, loadTrip } from "@/lib/trips";
+import { owns } from "@/lib/own";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -13,6 +14,7 @@ export const maxDuration = 300;
 /** Fill in the overnight towns of a new trip, once. { more: true } in the answer: ask again for the next part. With { skip: true } the trip goes on without them. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   return withProgress(req, (run) => stops(req, id, run));
 }
 

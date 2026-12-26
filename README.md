@@ -14,3 +14,15 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 Stack: Next.js on Vercel, Postgres in a separate `travel` schema of the RentMy-X Supabase project, accessed only server-side by the restricted `travel_app` role. Schema and seed: `db/0001_init.sql`.
 
 Environment: see `.env.example`.
+
+## Riders and logins
+
+Every record belongs to a rider (`rider_id`). Two locks keep riders apart: the app checks each number it gets (`src/lib/own.ts`), and the database itself refuses rows of another rider (`db/0026_riders_lock.sql`). Queries go through `sql` in `src/lib/db.ts`, which tells the database who is asking; logins are only in `src/lib/riders.ts`. New riders join by an invitation link from the admin page.
+
+Tests, on a throwaway Postgres 16 on your own computer (never the live database):
+
+    npm run build
+    npm run test:riders   # another rider tries every page, address and action; fails if a new one has no check yet
+    npm run test:switch   # the change of the database and the way back, without losing a row
+
+`vercel.json` runs the app in Dublin, next to the database.

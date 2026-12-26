@@ -5,12 +5,12 @@ import { ScreenHead } from "./Screen";
 
 const TITLES: Record<string, string> = {
   "/settings/clothing": "Clothing amounts", "/settings/packing": "Packing list", "/settings/packing/default": "Packing list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
-  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/vehicle/new": "Add a vehicle",
+  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/account": "Your account", "/settings/vehicle/new": "Add a vehicle",
 };
 
 export default function SettingsHead() {
   const path = usePathname();
-  if (path === "/settings") return <ScreenHead title="Settings" />;
+  if (path === "/settings") return <ScreenHead title="Settings" right={<span className="tag">Beta</span>} />;
   // Screens for one item or clothing amount go back to their list.
   const sub = path.match(/^\/settings\/(packing\/default|packing\/item|clothing)\/([^/]+)$/);
   if (sub) {

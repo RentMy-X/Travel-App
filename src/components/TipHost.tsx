@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lastMoved, lastPlace, motion, notePosition, startMotion, STOPPED, stopMotion, useMotion } from "@/lib/motion";
+import { isDoor } from "@/lib/paths";
 import { haversineKm } from "@/lib/geo";
 import { keepTip, loadOpenTips, loadWaiting, newId, sendTips, tappedBefore, useOpenSpots, useWaitingTips, waitingTip, type TipInput } from "@/lib/tipStore";
 import { tipTime } from "@/lib/tips";
@@ -72,7 +73,7 @@ export default function TipHost() {
   }, []);
 
   // GPS runs only while the app is on the screen and there is something to ask about.
-  const any = spots.length > 0 && path !== "/unlock";
+  const any = spots.length > 0 && !isDoor(path);
   useEffect(() => {
     if (!any) return;
     const run = () => { if (document.visibilityState === "visible") void startMotion(); else { stopMotion(); setAsk(false); } };
@@ -102,7 +103,7 @@ export default function TipHost() {
     if (await sendTips()) { router.refresh(); nudge(); }
   }, [router]);
   useEffect(() => {
-    if (path === "/unlock") return;
+    if (isDoor(path)) return;
     void loadWaiting().then(send).then(loadOpenTips);
     const again = () => { if (document.visibilityState === "visible") void send(); };
     const back = () => { if (document.visibilityState === "visible") void send().then(loadOpenTips); };
@@ -112,12 +113,12 @@ export default function TipHost() {
     const t = setInterval(again, 60_000);
     return () => { window.removeEventListener("online", back); document.removeEventListener("visibilitychange", back); clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path === "/unlock", send]);
+  }, [isDoor(path), send]);
   // The "no signal" screen (public/sw.js), so the button also works when the app is opened without signal.
   useEffect(() => {
-    if (path === "/unlock" || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    if (isDoor(path) || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage("refresh")).catch(() => {});
-  }, [path === "/unlock"]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isDoor(path)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!sheet || sheet.step === "finding" || sheet.step === "nowhere") return;

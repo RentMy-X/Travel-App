@@ -16,6 +16,7 @@ import { paceKm } from "@/lib/limits";
 import { dayLimits, options, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
+import { me } from "@/lib/riders";
 
 const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;
 
@@ -34,7 +35,7 @@ export default async function Details({ params, searchParams }: { params: Promis
   // Versions (Reset): every version of this trip, oldest first.
   const versions = await sql<{ id: number; version: number; start_date: string; end_date: string }[]>`
     select id, version, start_date::text as start_date, end_date::text as end_date from travel.trips
-    where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version`;
+    where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version`;
   const vNo = versions.findIndex((v) => String(v.id) === String(trip.id)) + 1;
   // What Reset would keep: start, end and the furthest point from the start.
   const resetPlan = (() => {

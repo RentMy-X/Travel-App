@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { dbAnswers } from "@/lib/riders";
 
 export const dynamic = "force-dynamic";
 
-// Database check. Also handy as a keep-alive ping.
+// Database check, open to everybody, so it says nothing about what is in it. Also handy as a keep-alive ping.
 export async function GET() {
   try {
-    const [r] = await sql<{ trips: number }[]>`select count(*)::int as trips from travel.trips`;
-    return NextResponse.json({ ok: true, trips: r.trips });
+    await dbAnswers();
+    return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
+    console.error("Health check failed", e);
+    return NextResponse.json({ ok: false, error: "The database does not answer." }, { status: 500 });
   }
 }

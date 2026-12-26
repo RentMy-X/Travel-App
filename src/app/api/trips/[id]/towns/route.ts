@@ -8,6 +8,7 @@ import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { loadTrip } from "@/lib/trips";
+import { owns } from "@/lib/own";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -16,6 +17,7 @@ export const maxDuration = 300;
  * With { back: true } it is the answer to "Ride through ... again?": only the way back is planned again, by the normal route. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   return withProgress(req, (run) => towns(req, id, run));
 }
 

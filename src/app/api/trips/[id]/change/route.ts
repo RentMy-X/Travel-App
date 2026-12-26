@@ -8,6 +8,8 @@ import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { loadTrip } from "@/lib/trips";
+import { owns } from "@/lib/own";
+import { me } from "@/lib/riders";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -22,6 +24,7 @@ const no = (error: string, status: number) => Response.json({ error }, { status 
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   return withProgress(req, (run) => changeTrip(req, id, run));
 }
 
@@ -29,7 +32,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
   const b = (await req.json().catch(() => ({}))) as Body;
   const c: Change = b.bike != null ? { bike: Number(b.bike) } : { pace: b.pace };
   if (c.bike != null) {
-    const [v] = Number.isInteger(c.bike) ? await sql`select id from travel.vehicles where id = ${c.bike} and kind = 'motorcycle'` : [];
+    const [v] = Number.isInteger(c.bike) ? await sql`select id from travel.vehicles where rider_id = ${await me()} and id = ${c.bike} and kind = 'motorcycle'` : [];
     if (!v) return no("That motorcycle no longer exists. Reload the page.", 400);
   } else if (c.pace !== "leisurely" && c.pace !== "longer") return no("Choose a pace.", 400);
 
