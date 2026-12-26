@@ -39,12 +39,19 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
   }
   // Only the request that holds the work saves to it; one that lost it stops.
   const mine = (rows: { length: number }) => { if (!rows.length) throw new Pause(); };
+  // One query at a time: overlapping ones can hang Supabase's pooler (lib/db.ts).
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(query: () => PromiseLike<T>): Promise<T> => {
+    const p = last.then(query);
+    last = p.catch(() => {});
+    return p;
+  };
   const night = nightLookups();
   let since = began, progress: Progress | null = null;
   const alive = () => { if (Date.now() - since > NIGHT_MS) throw new Error("the map services are very slow right now"); };
   // The work stays this request's for as long as it runs. If the server stops, another request can go on soon.
   const beat = setInterval(() => {
-    sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`.catch((e) => console.error("Keeping the town work failed", e));
+    inTurn(() => sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`).catch((e) => console.error("Keeping the town work failed", e));
   }, 10_000);
   try {
     return await withTowns(legs, stays, trip, limit, routeLine,
@@ -53,18 +60,18 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
         until: began + (run.parts ? PART_MS : WHOLE_MS),
         work: {
           roads: row.roads, nights: row.nights,
-          saveRoad: async (k, r) => mine(await sql`update travel.town_work set roads = roads || ${sql.json({ [k]: r })}, updated_at = now()
-            where trip_id = ${tripId} and owner = ${owner} returning trip_id`),
+          saveRoad: async (k, r) => mine(await inTurn(() => sql`update travel.town_work set roads = roads || ${sql.json({ [k]: r })}, updated_at = now()
+            where trip_id = ${tripId} and owner = ${owner} returning trip_id`)),
           saveNights: async (k, n) => {
-            mine(await sql`update travel.town_work set nights = nights || ${sql.json({ [k]: n } as never)}, progress = ${sql.json(progress as never)}, updated_at = now()
-              where trip_id = ${tripId} and owner = ${owner} returning trip_id`);
+            mine(await inTurn(() => sql`update travel.town_work set nights = nights || ${sql.json({ [k]: n } as never)}, progress = ${sql.json(progress as never)}, updated_at = now()
+              where trip_id = ${tripId} and owner = ${owner} returning trip_id`));
             since = Date.now();
           },
         },
       });
   } finally {
     clearInterval(beat);
-    await sql`update travel.town_work set lease = null where trip_id = ${tripId} and owner = ${owner}`;
+    await inTurn(() => sql`update travel.town_work set lease = null where trip_id = ${tripId} and owner = ${owner}`);
   }
 }
 
