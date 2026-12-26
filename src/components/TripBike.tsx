@@ -29,7 +29,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm, shorter }: { trip
       </select>
       {changing ? (
         <ChangeTrip key={choice} tripId={tripId} change={{ bike: picked!.id }} undo={bike ? `Keep the ${bike.name}` : "Cancel"} onUndo={() => setChoice(current)}
-          busyText={shorter[choice] ? `Planning your route again for the ${picked!.name}. This can take a minute…` : `Changing to the ${picked!.name}…`}
+          busyText={shorter[choice] ? `Planning your route again for the ${picked!.name}. This can take a couple of minutes…` : `Changing to the ${picked!.name}…`}
           onDone={(few) => { setSaved({ name: picked!.name, few }); setReplan(SHOW_REPLAN); }}>
           {(save) => (
             <div className="space-y-3">

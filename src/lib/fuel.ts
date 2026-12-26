@@ -43,7 +43,7 @@ function seaKm(line: [number, number][], parts: FerryPart[]): [number, number][]
   return parts.map((p) => [cum[Math.min(p.from, cum.length - 1)], cum[Math.min(p.to, cum.length - 1)]]);
 }
 
-async function route(points: Place[], choice: RouteChoice = null, ferryChoice: FerryChoice = null): Promise<Routed> {
+async function route(points: Place[], choice: RouteChoice = null, ferryChoice: FerryChoice = null, lineOnly = false): Promise<Routed> {
   if (!geoapifyKey()) return osrm(points);
   let g: Awaited<ReturnType<typeof gRoute>>;
   try { g = await gRoute(points); } catch (e) { console.error("Geoapify route failed, using OSRM", e); return osrm(points); }
@@ -62,6 +62,8 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
     if (info.chosen === "road") return { line: road!.line, km: road!.km, ferry: { ...info, ...(info.decided ? {} : { other: thinLine(g.line) }) } };
     return { line: g.line, km: g.km, ferry: info, sea: seaKm(g.line, g.ferries) };
   }
+  // Only the usual road is asked for: the lookups below are for offering the rider another one.
+  if (lineOnly) return g;
   let crow = 0;
   for (let i = 1; i < points.length; i++) crow += haversineKm([points[i - 1].lat, points[i - 1].lon], [points[i].lat, points[i].lon]);
   if (g.km < crow * 1.5 + 40) return shorterRoad(points, g, choice);
@@ -496,7 +498,7 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
 export async function routeLine(points: Place[]): Promise<{ line: [number, number][]; route_km: number }> {
-  const r = await route(points);
+  const r = await route(points, null, null, true);
   return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km) };
 }
 

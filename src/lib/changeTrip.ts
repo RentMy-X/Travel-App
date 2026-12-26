@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import { addDays, daysBetween, isUndated, today } from "./dates";
 import { sql } from "./db";
-import { nightLookups, routeLine } from "./fuel";
 import { paceKm, stretchKm } from "./limits";
 import { newEnd, withoutTowns } from "./newTowns";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
-import { withTowns } from "./suggestStops";
-import { BORDER_KM, dayLimits, type loadTrip } from "./trips";
-import type { Leg, Place } from "./types";
+import { chooseTowns, type Run } from "./townWork";
+import { dayLimits, type loadTrip } from "./trips";
+import type { Leg, Place, Trip } from "./types";
 
 type T = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
 /** Another bike or pace for the whole trip. */
@@ -25,10 +24,9 @@ export async function limitAfter({ trip }: T, first: Leg, c: Change = {}): Promi
 }
 
 /** New overnight towns for this limit. `gaps`: there were too few towns along the road for it. */
-export async function planTowns(t: T, limit: number, auto = false, pace = t.trip.pace): Promise<TownPlan & { gaps: number }> {
+export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run): Promise<TownPlan & { gaps: number }> {
   const bare = withoutTowns(t, limit, today(), auto);
-  const night = nightLookups();
-  const plan = await withTowns(bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, routeLine, night.towns, night.has, BORDER_KM, stretchKm(limit, pace));
+  const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, stretchKm(limit, pace), run);
   return { ...plan, end: newEnd(t, plan.end) };
 }
 

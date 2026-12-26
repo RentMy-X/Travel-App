@@ -3,6 +3,9 @@ import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
 import { familiar, isMunicipality, newNameFor, region } from "./names";
 
+/** Straight-line km past all these places. */
+export const crowKm = (ps: { lat: number; lon: number }[]) => ps.slice(1).reduce((a, p, i) => a + haversineKm([ps[i].lat, ps[i].lon], [p.lat, p.lon]), 0);
+
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const R = 6371;
   const toRad = (x: number) => (x * Math.PI) / 180;

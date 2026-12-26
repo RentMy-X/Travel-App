@@ -8,9 +8,9 @@ import { tripTitles } from "@/lib/title";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
-import { geocode, haversineKm } from "@/lib/geo";
+import { crowKm, geocode, haversineKm } from "@/lib/geo";
 import { nameStops, planFuel, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
-import { ACCEPT_OVER_KM } from "@/lib/limits";
+import { ACCEPT_OVER_KM, FAR_KM } from "@/lib/limits";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
@@ -571,6 +571,12 @@ export async function allowStation(id: number) {
 /** Plan one day's fuel, trying a second time if the map servers fail. A failure is kept on the day so it can say so. */
 async function planOne(legId: number, points: Place[], v: Vehicle, opts: FuelOpts = {}): Promise<{ error?: string }> {
   let msg = "";
+  const crow = crowKm(points);
+  if (crow > FAR_KM) {
+    const error = `This day is too long to plan, more than ${(Math.floor(crow / 100) * 100).toLocaleString("en-US")} km. Add overnight stops on the way first.`;
+    await sql`update travel.legs set fuel_error = ${error} where id = ${legId}`;
+    return { error };
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 3000));
     try {
