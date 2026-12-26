@@ -25,7 +25,7 @@ export function balanceFor({ trip, legs, stays }: T, legId: number | string, lim
   const a = road[i], b = road[i + 1], start = iso(trip.start_date);
   if (!a?.fuel || !b?.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return undefined;
   const stay = stays.find((s) => s.added && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
-  if (!stay || limitOf(a).visits || a.fuel.route_km >= limitOf(a).km / 2 || b.fuel.route_km < limitOf(b).km * 0.75) return undefined;
+  if (!stay || limitOf(b).longer || limitOf(a).visits || a.fuel.route_km >= limitOf(a).km / 2 || b.fuel.route_km < limitOf(b).km * 0.75) return undefined;
   return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm: a.fuel.route_km, bKm: b.fuel.route_km, stop: short(a.to_place.name) };
 }
 
@@ -70,6 +70,7 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean, places = true): s
   const parts = [`${f.route_km} km`];
   if (l.mode !== "car" && !lim.visits && f.route_km < lim.km / 2) parts.push("short day");
   if (limitState(l, lim.km) === "accepted") parts.push("long day accepted");
+  if (lim.longer) parts.push("longer day");
   if (!long) parts.push(f.stops.length ? days(f.stops.length, "fuel stop") : "no fuel stop");
   if (places && l.from_place.visit) parts.push(`first visiting ${short(l.from_place.name)}`);
   if (places) for (const v of l.via) if (v.visit) parts.push(`visiting ${short(v.name)}`);

@@ -619,7 +619,6 @@ export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
   return {};
 }
 
-/** Accept (or stop accepting) a day that is a little over the daily limit. */
 /** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
 /** The rider's pick between the shorter, rougher route and the usual longer one (Jesse, Dec 23); the day is planned again. */
 export async function setRouteChoice(legId: number, choice: "short" | "long") {
@@ -656,14 +655,18 @@ export async function setTwisty(legId: number, choice: "accept" | "keep" | null)
   if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
 }
 
-export async function acceptOverLimit(legId: number, accept: boolean) {
-  const [lg] = await sql<{ vehicle_id: number | null }[]>`select vehicle_id from travel.legs where id = ${legId}`;
-  const dayKm = (await dayLimits())(lg ?? { vehicle_id: null }).km;
-  const [row] = accept
-    ? await sql<{ trip_id: number }[]>`update travel.legs set over_ok_km = (fuel->>'route_km')::int
-        where id = ${legId} and (fuel->>'route_km')::int <= ${dayKm + ACCEPT_OVER_KM} returning trip_id`
-    : await sql<{ trip_id: number }[]>`update travel.legs set over_ok_km = null where id = ${legId} returning trip_id`;
-  if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+/** Accept (or stop accepting) a long day: a little over the limit, or on a leisurely trip up to the bike's normal limit for the day. */
+export async function acceptOverLimit(legId: number, accept: boolean): Promise<{ error?: string }> {
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  const leg = row && (await loadTrip(row.trip_id))?.legs.find((l) => String(l.id) === String(legId));
+  if (!leg) return { error: "That day no longer exists. Reload the page." };
+  if (accept) {
+    const lim = (await dayLimits())(leg), km = leg.fuel?.route_km;
+    if (!km || km > Math.max(lim.km + ACCEPT_OVER_KM, lim.longKm ?? 0)) return { error: "This day changed. Reload the page." };
+    await sql`update travel.legs set over_ok_km = ${km} where id = ${legId} and (fuel->>'route_km')::int = ${km}`;
+  } else await sql`update travel.legs set over_ok_km = null where id = ${legId}`;
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  return {};
 }
 
 /** Towns near `targetKm` along a planned day's route, for moving the night before it. */
