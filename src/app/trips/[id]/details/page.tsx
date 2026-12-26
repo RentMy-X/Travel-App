@@ -5,9 +5,9 @@ import ActionButton from "@/components/ActionButton";
 import Icon from "@/components/Icon";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import TripDetails from "@/components/TripDetails";
+import TripTotals, { TripSub } from "@/components/TripTotals";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
-import { distanceParts } from "@/lib/distance";
 import { haversineKm } from "@/lib/geo";
 import { mustReplan } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
@@ -15,7 +15,6 @@ import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
 import { dayLimits, options, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
-import { DIRECTION_LABEL } from "@/lib/types";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
 
 const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;
@@ -53,14 +52,7 @@ export default async function Details({ params, searchParams }: { params: Promis
   const cars = vs.filter((v) => v.kind === "car");
   const titles = tripTitles(trip.name, trip.direction, legs);
 
-  const parts = distanceParts(legs.map((l) => ({ day: l.day, mode: l.mode, km: l.fuel?.route_km })), stays, start, end);
-  const total = parts.length === 3 ? [
-    [parts[0].split(" over ")[0], `over ${parts[0].split(" over ")[1]}`],
-    [parts[1].replace("average ", "").replace(" per riding day", ""), "average riding day"],
-    [parts[2].replace("longest day ", ""), "longest day"],
-  ] : null;
   const undated = isUndated(start);
-  const until = undated ? 0 : daysBetween(today(), start);
   const fullKm = limitOf({ vehicle_id: bike?.id ?? null }).km;
   // Bikes whose shorter reach makes the app choose new towns by itself, with their km a day on this trip.
   const shorter = Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id, trip_id: trip.id, mode: "motorcycle" }).km] as const).filter(([, km]) => mustReplan(trip, km, today())));
@@ -70,14 +62,9 @@ export default async function Details({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <ScreenHead back="/" title={titles.title} sub={titles.route} />
+      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} />} />
       <Screen className="space-y-5">
-        {total ? (
-          <div className="flex gap-3">
-            {total.map(([a, b]) => <div key={b} className="flex-1"><p className="text-[22px] leading-tight font-bold">{a}</p><p className="text-sm leading-tight text-muted">{b}</p></div>)}
-          </div>
-        ) : <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
-        <p className="!mt-3 text-[15px] text-muted">{DIRECTION_LABEL[trip.direction]}{until > 0 ? `. Leaving in ${days(until)}` : ""}.</p>
+        <TripTotals t={t} limitOf={limitOf} />
 
         <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
           bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}

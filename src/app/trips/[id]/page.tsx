@@ -6,8 +6,9 @@ import Icon from "@/components/Icon";
 import NewTowns from "@/components/NewTowns";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
+import TripTotals, { TripSub } from "@/components/TripTotals";
 import { sql } from "@/lib/db";
-import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
+import { daysBetween, fmtDay, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
@@ -27,6 +28,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const { trip, legs, stays, weather, weatherError } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date), now = today();
   const limitOf = await dayLimits();
+  const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
@@ -47,8 +49,9 @@ export default async function Route({ params, searchParams }: { params: Promise<
 
   return (
     <>
-      <ScreenHead back="/" title={tripTitles(trip.name, trip.direction, legs).title} sub={isUndated(start) ? fmtRangeDays(start, end) : fmtRange(start, end)} />
+      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} />} />
       <Screen>
+        <TripTotals t={t} limitOf={limitOf} />
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}
