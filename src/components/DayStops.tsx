@@ -30,10 +30,13 @@ export function StopRow({ icon, title, children, right, last = false }: { icon: 
 /** A border crossing in the day's list. Country outlines are not exact, so neither is the distance. */
 export const BorderRow = ({ x }: { x: Crossing }) => <StopRow icon="border" title={`Border: ${x.from} to ${x.to}`}>About {x.km} km from the start</StopRow>;
 
-/** The longer twisty parts for the day's list, by where they begin. At most the longest four, so that the list stays short (Jesse, Dec 26). */
+/** The longer twisty parts for the day's list: a line where each begins and one where it ends, as a fuel stop or border can lie in between. At most the longest four, so that the list stays short (Jesse, Dec 26). */
 export function bendRows(f: FuelPlan): { km: number; row: React.ReactNode }[] {
   const all = f.twisty_at ?? [], longest = [...all].sort((a, b) => b[1] - b[0] - (a[1] - a[0])).slice(0, 4);
-  return all.filter((x) => longest.includes(x)).map(([a, b]) => ({ km: a, row: <StopRow key={`t${a}`} icon="bend" title={`Twisty road for ${b - a} km`}>About {a} to {b} km from the start</StopRow> }));
+  return all.filter((x) => longest.includes(x)).flatMap(([a, b]) => [
+    { km: a, row: <StopRow key={`t${a}`} icon="bend" title="Twisty road begins">About {a} km from the start, for {b - a} km</StopRow> },
+    { km: b, row: <StopRow key={`e${b}`} icon="bend" title="Twisty road ends">About {b} km from the start</StopRow> },
+  ]);
 }
 
 /** The day as a line of stops: start, fuel stops, visits, border crossings, twisty parts, and where you sleep. */
