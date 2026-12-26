@@ -66,6 +66,7 @@ async function stops(req: Request, id: string, run: Run): Promise<Response> {
   } catch (e) {
     if (e instanceof Pause) return Response.json({ more: true });
     if (e instanceof TooLong) return Response.json({ error: e.message, final: true }, { status: 422 });
-    return Response.json({ error: `The towns along your route could not be looked up (${(e as Error).message}).${await nightsKept(id)}`, again: true }, { status: 502 });
+    console.error("Choosing towns failed", e);
+    return Response.json({ error: `The towns along your route could not be looked up, because the map service didn't answer.${await nightsKept(id)}`, again: true }, { status: 502 });
   }
 }

@@ -74,5 +74,5 @@ export const clearTownWork = (tripId: number | string) => sql`delete from travel
 /** Nights found so far for a trip that isn't finished, for the message after a failure. */
 export async function nightsKept(tripId: number | string): Promise<string> {
   const [r] = await sql<{ n: number }[]>`select coalesce((select sum(jsonb_array_length(value)) from jsonb_each(nights)), 0)::int as n from travel.town_work where trip_id = ${tripId}`;
-  return r?.n ? ` The ${r.n === 1 ? "night" : `${r.n} nights`} found so far ${r.n === 1 ? "is" : "are"} kept, so the app carries on from there.` : "";
+  return r?.n ? ` The ${r.n === 1 ? "night" : `${r.n} nights`} found so far ${r.n === 1 ? "is" : "are"} kept: try again in a few minutes and the app carries on from there.` : "";
 }
