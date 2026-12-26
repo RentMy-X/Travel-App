@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { fmtRange } from "@/lib/dates";
 import { nudge } from "./Nudge";
+import { TownsProgress } from "./ProgressBar";
 import { Busy } from "./Spinner";
+import type { Progress } from "@/lib/progress";
+import { postProgress, whyFailed } from "@/lib/progressClient";
 
 type Range = { start: string; end: string };
 type Ask = { ask: { days: number; later: Range; earlier: Range | null }; plan: unknown; sig: string };
@@ -22,20 +25,17 @@ export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onU
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const running = useRef(false);
 
   const send = async (grow?: "later" | "earlier") => {
     if (running.current || !change) return;
     running.current = true;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setProgress(null);
     try {
-      const r = await fetch(`/api/trips/${tripId}/change`, {
-        method: "POST", signal: AbortSignal.timeout(280_000),
-        body: JSON.stringify({ ...change, ...(grow && ask ? { grow, plan: ask.plan, sig: ask.sig } : {}) }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error ?? "");
-      if (j.ask) setAsk(j);
+      const { ok, j } = await postProgress(`/api/trips/${tripId}/change`, { ...change, ...(grow && ask ? { grow, plan: ask.plan, sig: ask.sig } : {}) }, setProgress, !!grow);
+      if (!ok) throw new Error(j.error ?? "");
+      if (j.ask) setAsk(j as unknown as Ask);
       else {
         setAsk(null);
         // New days are best seen in the list of days.
@@ -45,15 +45,16 @@ export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onU
         nudge();
       }
     } catch (e) {
-      const ours = e instanceof Error && e.name !== "TimeoutError" && !(e instanceof TypeError) && e.message;
-      setError(ours || "No answer came back. Check your connection and reload the page to see whether the change was saved.");
+      const lost = !(e instanceof Error) || e.name === "TimeoutError" || e.name === "AbortError" || e instanceof TypeError || !e.message;
+      setError(lost ? `${whyFailed(e, "No answer came back.")} Reload the page to see whether the change was saved.` : e.message);
       setAsk(null);
     }
     setBusy(false);
     running.current = false;
   };
 
-  if (busy) return <p className="muted"><Busy>{ask ? "Saving…" : busyText}</Busy></p>;
+  if (busy) return ask || !progress ? <p className="muted"><Busy>{ask ? "Saving…" : busyText}</Busy></p>
+    : <div className="space-y-2.5"><p>{busyText.replace("…", ".")}</p><TownsProgress p={progress} /></div>;
   if (ask) {
     const { days, later, earlier } = ask.ask;
     return (

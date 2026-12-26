@@ -4,6 +4,9 @@ import { type Change, growth, isPlan, limitAfter, planTowns, saveTowns, startEar
 import { daysBetween, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { mustReplan } from "@/lib/newTowns";
+import { withProgress } from "@/lib/progress";
+import { Pause, TooLong } from "@/lib/suggestStops";
+import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { loadTrip } from "@/lib/trips";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +22,10 @@ const no = (error: string, status: number) => Response.json({ error }, { status 
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  return withProgress(req, (run) => changeTrip(req, id, run));
+}
+
+async function changeTrip(req: Request, id: string, run: Run): Promise<Response> {
   const b = (await req.json().catch(() => ({}))) as Body;
   const c: Change = b.bike != null ? { bike: Number(b.bike) } : { pace: b.pace };
   if (c.bike != null) {
@@ -45,11 +52,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (b.sig !== sig || !isPlan(b.plan)) return no(moved, 409);
       plan = b.plan;
     } else {
-      const p = await planTowns(t, limit, true, c.pace ?? trip.pace);
+      const p = await planTowns(t, limit, true, c.pace ?? trip.pace, run);
       const nights = (s: { added: boolean; keep?: boolean }[]) => s.filter((x) => x.added).length;
       // Hardly any towns found along the road: the towns there were are better. Days that are too long say so.
       if (p.gaps && nights(p.stays) <= nights(t.stays)) {
         await change();
+        await clearTownWork(id);
         await sql`update travel.trips set towns_km = ${limit} where id = ${id}`;
         revalidatePath("/", "layout");
         return Response.json({ ok: true, few: true });
@@ -62,10 +70,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (early && !g?.earlier) return no("The trip can't start in the past. Let it end later instead.", 400);
     const saved = await saveTowns(t, first, early ? startEarlier(plan, g!.days) : plan, limit, early ? g!.earlier!.start : trip.start_date, c);
     if (!saved) return no(moved, 409);
+    await clearTownWork(id);
     revalidatePath("/", "layout");
     return Response.json({ ok: true, was: daysBetween(trip.start_date, trip.end_date) + 1, early });
   } catch (e) {
+    if (e instanceof Pause) return Response.json({ more: true });
+    if (e instanceof TooLong) return Response.json({ final: true, error: `${e.message} Nothing was changed.` }, { status: 422 });
     console.error("Planning again after a change failed", e);
-    return no("Your route could not be planned again, because the map service didn't answer. Nothing was changed. Please try again in a few minutes.", 502);
+    return no(`Your route could not be planned again, because the map service didn't answer. Nothing was changed. Please try again in a few minutes.${await nightsKept(id)}`, 502);
   }
 }

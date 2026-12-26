@@ -49,7 +49,9 @@ export function iso(d: string | Date): string {
   return local.toISOString().slice(0, 10);
 }
 /** "30 Mar – 08 Apr 2027 (10 days)": first and last day both counted (Jesse, Dec 22). */
-export function fmtRangeDays(a: string, b: string): string {
+/** `choosing`: the app still chooses the towns, so the number of days is not known yet (Jesse, Dec 26). */
+export function fmtRangeDays(a: string, b: string, choosing = false): string {
+  if (choosing) return isUndated(a) ? "No dates yet" : fmtRange(a, b);
   const n = daysBetween(a, b) + 1;
   if (isUndated(a)) return `${n} day${n === 1 ? "" : "s"}, no dates yet`;
   return `${fmtRange(a, b)} (${n} day${n === 1 ? "" : "s"})`;

@@ -62,11 +62,11 @@ export default async function Details({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} />} />
+      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen className="space-y-5">
         <TripTotals t={t} limitOf={limitOf} />
 
-        <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
+        <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end, trip.suggest_stops)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
           bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}
           support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? { id: supportId, name: cars.find((v) => String(v.id) === String(supportId))?.name ?? (trip.mode === "moto_support" ? "Comes along, not chosen yet" : "None"), cars: cars.filter((v) => v.active || String(v.id) === String(supportId)) } : null}
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}

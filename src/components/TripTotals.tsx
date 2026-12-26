@@ -8,8 +8,8 @@ import { DIRECTION_LABEL } from "@/lib/types";
 type Trip = Pick<NonNullable<Awaited<ReturnType<typeof loadTrip>>>, "trip" | "legs" | "stays">;
 
 /** The lines under the trip's name, the same on Route and Trip details: the route, then the dates. */
-export function TripSub({ route, start, end }: { route: string; start: string; end: string }) {
-  return <>{route && <span className="block">{route}</span>}<span className="block">{isUndated(start) ? fmtRangeDays(start, end) : fmtRange(start, end)}</span></>;
+export function TripSub({ route, start, end, choosing }: { route: string; start: string; end: string; choosing?: boolean }) {
+  return <>{route && <span className="block">{route}</span>}<span className="block">{isUndated(start) ? fmtRangeDays(start, end, choosing) : fmtRange(start, end)}</span></>;
 }
 
 /** The trip in numbers, the same on Route and Trip details (Jesse, Dec 26): distances, kind of trip, days until it starts, and the pace. */
@@ -30,7 +30,7 @@ export default function TripTotals({ t: { trip, legs, stays }, limitOf }: { t: T
         <div className="flex gap-3">
           {total.map(([a, b]) => <div key={b} className="flex-1"><p className="text-[22px] leading-tight font-bold">{a}</p><p className="text-sm leading-tight text-muted">{b}</p></div>)}
         </div>
-      ) : <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
+      ) : !trip.suggest_stops && <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
       <div className="text-[15px] leading-snug text-muted">
         <p>{DIRECTION_LABEL[trip.direction]}{until > 0 ? `. Leaving in ${days(until)}` : ""}.</p>
         {ride && <p>Pace: <b className="font-semibold text-ink">{trip.pace === "leisurely" ? "Leisurely" : "Longer days"}</b>, up to {paceKm(full, trip.pace)} km a day</p>}

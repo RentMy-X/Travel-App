@@ -1,5 +1,5 @@
-import { limitState, stretchKm } from "./limits";
-import { haversineKm } from "./geo";
+import { FAR_KM, limitState, stretchKm } from "./limits";
+import { crowKm, haversineKm } from "./geo";
 import { lateVisit, samePlace } from "./visits";
 import { appNight, askNewTowns } from "./newTowns";
 import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
@@ -131,7 +131,7 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
   const road = legs.filter((l) => l.mode !== "air");
   const nameOf = (l: Leg) => dayNo(start, l.day).toLowerCase();
 
-  if (trip.suggest_stops) return { title: "Choosing your towns", sub: "The app looks for a town for each night. This can take a minute.", line: "Choosing your towns", todo: false };
+  if (trip.suggest_stops) return { title: "Choosing your towns", sub: "The app looks for a town for each night. This can take a couple of minutes.", line: "Choosing your towns", todo: false };
 
   if (today > end) {
     return trip.status === "reviewed"
@@ -166,7 +166,9 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
     switch (p) {
       case "bike": if (l.mode === "car") return step(`Choose the vehicle for ${nameOf(l)}`, "The app needs its range to plan fuel stops.", `Open ${nameOf(l)}`, "choose the vehicle");
         return step("Choose the bike", "The app needs it to plan fuel stops and your daily distance.", "Choose the bike", "choose the bike", `${base}/details?edit=bike`);
-      case "unplanned": return step(each ? `Plan ${same.length} days` : `Plan ${nameOf(l)}`, `${daysText} couldn't be planned yet: the map service didn't answer.`, `Open ${nameOf(l)}`, each ? `plan ${same.length} days` : `plan ${nameOf(l)}`);
+      case "unplanned":
+        if (crowKm([l.from_place, ...l.via, l.to_place]) > FAR_KM) return step("Add overnight stops", `${dayNo(start, l.day)} is far too long for one day. Add stops on the way, then the app plans the days.`, "Add a stop", "add overnight stops", `${base}/add`);
+        return step(each ? `Plan ${same.length} days` : `Plan ${nameOf(l)}`, `${daysText} couldn't be planned yet: the map service didn't answer.`, `Open ${nameOf(l)}`, each ? `plan ${same.length} days` : `plan ${nameOf(l)}`);
       case "ferry": return step(each ? "Choose ferry or road" : `Ferry or road on ${nameOf(l)}?`, `${daysText} can go by ferry or by road.`, `Choose for ${nameOf(l)}`, "choose ferry or road");
       case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one that may include gravel or dirt road riding.`, `Choose for ${nameOf(l)}`, "choose a route");
       case "ferryTime": return step("Check the ferry times", `How much of ${nameOf(l)} the ferry takes decides how far you can still ride.`, `Open ${nameOf(l)}`, "check the ferry times");

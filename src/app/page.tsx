@@ -81,7 +81,7 @@ export default async function Home() {
             <span className="min-w-0 flex-1">
               <b className="block pr-9 text-xl leading-tight break-words">{title}</b>
               {route && <span className="mt-0.5 block leading-snug">{route}</span>}
-              <span className="block text-[15px] leading-snug text-muted">{fmtRangeDays(x.start_date, x.end_date)}</span>
+              <span className="block text-[15px] leading-snug text-muted">{fmtRangeDays(x.start_date, x.end_date, x.suggest_stops)}</span>
               {extra(x) && <span className="block text-[15px] leading-snug text-muted">{extra(x).replace(/^w/, "W")}</span>}
             </span>
           </Link>

@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import NewTowns from "@/components/NewTowns";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
+import TripStops from "@/components/TripStops";
 import TripTotals, { TripSub } from "@/components/TripTotals";
 import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, isUndated, iso, today } from "@/lib/dates";
@@ -34,7 +35,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
     select id, version from travel.trips where coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
-  const replan = <AutoPlan days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
+  const replan = <AutoPlan total={legs.filter((l) => l.mode !== "air").length} days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
   const long = daysBetween(start, end) + 1;
   // For the message after the app planned the trip again by itself: the limit it used.
@@ -49,7 +50,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
 
   return (
     <>
-      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} />} />
+      <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen>
         <TripTotals t={t} limitOf={limitOf} />
         {String(newest.id) !== String(trip.id) && (
@@ -74,7 +75,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
         </section>}
         {!step && replan}
 
-        <section>
+        {trip.suggest_stops ? <TripStops legs={legs} stays={stays} /> : <section>
           <h2 className="sr-only">Days</h2>
           {legs.map((l) => {
             const p = dayProblem(t, l, limitOf);
@@ -117,10 +118,10 @@ export default async function Route({ params, searchParams }: { params: Promise<
               </div>
             );
           })}
-          {isUndated(start) && !trip.suggest_stops && <RowLink href={`/trips/${id}/details?edit=dates`} icon="cal" title="Set your dates" sub="For the weather and your clothing plan" />}
+          {isUndated(start) && <RowLink href={`/trips/${id}/details?edit=dates`} icon="cal" title="Set your dates" sub="For the weather and your clothing plan" />}
           <div className="border-t border-line"><Link href={`/trips/${id}/add`} className="lnk">Add days or a stop</Link></div>
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
-        </section>
+        </section>}
       </Screen>
     </>
   );

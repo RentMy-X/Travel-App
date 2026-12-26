@@ -3,6 +3,9 @@ import type { Leg } from "./types";
 /** A day may be accepted when it is at most this many km over the daily limit. */
 export const ACCEPT_OVER_KM = 100;
 
+/** A day this long in a straight line needs nights on the way first: planning it would use up a day's map lookups for nothing. */
+export const FAR_KM = 2000;
+
 /** Leisurely pace (Jesse, Dec 25): 60% of the bike's daily limit. */
 export const LEISURELY = 0.6;
 export const paceKm = (km: number, pace?: string | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : km);

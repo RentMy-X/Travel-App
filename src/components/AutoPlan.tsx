@@ -4,13 +4,13 @@ import { nudge } from "./Nudge";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { planLeg } from "@/lib/planClient";
-import { Busy } from "@/components/Spinner";
+import ProgressBar from "@/components/ProgressBar";
 
 /**
  * Plans unplanned days by itself, one at a time, whenever the page shows some (on opening, and after
- * any change to the days). Each day appears as soon as it is done. A day that failed is tried again on the next visit, 15 s apart.
+ * any change to the days). `total`: the riding days of the trip, for the share that is done. Each day appears as soon as it is done. A day that failed is tried again on the next visit, 15 s apart.
  */
-export default function AutoPlan({ days }: { days: { id: number; label: string; sig: string; failed?: boolean }[] }) {
+export default function AutoPlan({ days, total = 0 }: { days: { id: number; label: string; sig: string; failed?: boolean }[]; total?: number }) {
   const router = useRouter();
   // Each version of a day is tried once: a day that changes again (new end, new via points) is planned again.
   const tried = useRef(new Set<string>());
@@ -20,7 +20,7 @@ export default function AutoPlan({ days }: { days: { id: number; label: string; 
   // Days present when the page opened; any other day was just changed by the rider and goes first (Jesse, Dec 23).
   const first = useRef(new Set(days.map((d) => d.sig)));
   const running = useRef(false);
-  const [now, setNow] = useState<string | null>(null);
+  const [now, setNow] = useState<{ label: string; left: number } | null>(null);
   const [round, setRound] = useState(0);
   const key = days.map((d) => d.sig).join("|");
 
@@ -37,7 +37,7 @@ export default function AutoPlan({ days }: { days: { id: number; label: string; 
         if (!d) break;
         tried.current.add(d.sig);
         if (rank(d) === 2) await new Promise((r) => setTimeout(r, 15000));
-        setNow(d.label);
+        setNow({ label: d.label, left: todo.length });
         await planLeg(d.id, true);
         did = true;
         router.refresh(); nudge();
@@ -50,5 +50,5 @@ export default function AutoPlan({ days }: { days: { id: number; label: string; 
   }, [key, round]);
 
   if (!now) return null;
-  return <p className="muted text-sm"><Busy>Planning {now}…</Busy></p>;
+  return <ProgressBar pct={total > 1 ? (100 * Math.max(0, total - now.left)) / total : null}>Planning {now.label}…</ProgressBar>;
 }

@@ -129,7 +129,7 @@ function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone
   if (few) return <p>Saved. There were too few towns on the way for shorter days, so your towns stayed. Days that are too long are marked.</p>;
   return (
     <ChangeTrip tripId={tripId} change={{ pace: pick }} undo="Keep my pace as it was" onUndo={() => setPick(pace.value)}
-      busyText={slower ? "Planning your route again for shorter days. This can take a minute…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
+      busyText={slower ? "Planning your route again for shorter days. This can take a couple of minutes…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
       {(save) => (
         <div className="space-y-3">
           <Option on={pick === "leisurely"} pick={() => setPick("leisurely")} title="Leisurely" sub={`Up to ${pace.leisurely} km a day`} />
