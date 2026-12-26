@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import RestDay from "@/components/RestDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { iso, tripDay } from "@/lib/dates";
-import { dayNo, days, laterEnds, restRuns, short } from "@/lib/tripSteps";
+import { dayNo, days, laterEnds, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** The rest days before a ride: stay, or ride on one of them after all. */
@@ -18,7 +18,7 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
   const place = short(run.after.to_place.name);
   return (
     <>
-      <ScreenHead back={`/trips/${id}`} title={`Rest in ${place}`} sub={days(run.days.length, "rest day")} />
+      <ScreenHead back={`/trips/${id}`} title={restTitle(place)} sub={days(run.days.length)} />
       <Screen>
         {run.days.map((d) => (
           <section key={d} className="border-t border-line pt-3">

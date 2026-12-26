@@ -28,7 +28,7 @@ const st = StyleSheet.create({
   credit: { position: "absolute", right: 2, bottom: 1, fontSize: 5, color: MUTED, backgroundColor: "#ffffffcc", paddingHorizontal: 1 },
 });
 
-import { stopName } from "@/lib/tripSteps";
+import { restTitle, stopName } from "@/lib/tripSteps";
 
 const short = (n: string) => n.split(",")[0];
 const thin = (line: [number, number][], max = 400) => line.filter((_, i) => i % Math.ceil(line.length / max) === 0 || i === line.length - 1);
@@ -169,7 +169,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
             return (
               <View key={d} style={st.day} wrap={false}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={st.bold}>{tripDay(start, d)}: {here ? `Rest day in ${short(here.place.name)}` : "Rest day"}</Text>
+                  <Text style={st.bold}>{tripDay(start, d)}: {restTitle(here?.place.name)}</Text>
                   {isUndated(d) ? null : <Text style={st.muted}>{weatherText(w)}</Text>}
                 </View>
               </View>
