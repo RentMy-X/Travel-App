@@ -58,28 +58,45 @@ export function countryAt(lat: number, lon: number): string | null {
  * or the day starts or ends at least 1 km inside it (a town just over the border, like Maseru).
  */
 export function borderCountries(line: [number, number][] | undefined | null): string[] | null {
-  if (!line || line.length < 2) return null;
-  const runs: { c: string | null; km: number; edge: boolean; depth: number; endDepth: number }[] = [];
-  let carry = 1; // sample about every 1 km
+  const seq = countryRuns(line).map((r) => r.c);
+  // Counted once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
+  return seq.length >= 2 ? [...new Set(seq)] : null;
+}
+
+/** The border crossings of a day in riding order, for the day's list (Jesse, Dec 26): from, to, and about how far from the start. */
+export type Crossing = { from: string; to: string; km: number };
+export function crossings(fuel: { line?: [number, number][]; route_km: number } | null | undefined): Crossing[] {
+  const line = fuel?.line, runs = countryRuns(line);
+  if (!fuel || !line || runs.length < 2) return [];
+  let total = 0;
+  for (let i = 1; i < line.length; i++) total += haversineKm(line[i - 1], line[i]);
+  return runs.slice(1).map((r, i) => ({ from: runs[i].c, to: r.c, km: Math.round((r.at * fuel.route_km) / (total || 1)) }));
+}
+
+/** The countries a route really goes through, in order, with how far along the line (km) each begins. */
+function countryRuns(line: [number, number][] | undefined | null): { c: string; at: number }[] {
+  if (!line || line.length < 2) return [];
+  const runs: { c: string | null; at: number; edge: boolean; depth: number; endDepth: number }[] = [];
+  let carry = 1, at = 0; // sample about every 1 km
   const home = countryAt(line[0][0], line[0][1]);
-  const add = (c: string | null, km: number, pt: [number, number], edge = false) => {
+  const add = (c: string | null, pt: [number, number], edge = false) => {
     // Depth only matters away from the home country (and is costly), so it is measured only there.
     const d = c && c !== home ? depthKm(c, pt[0], pt[1]) : 99;
     const last = runs[runs.length - 1];
-    if (last && last.c === c) { last.km += km; last.depth = Math.max(last.depth, d); if (edge) { last.edge = true; last.endDepth = d; } }
-    else runs.push({ c, km, edge, depth: d, endDepth: edge ? d : 0 });
+    if (last && last.c === c) { last.depth = Math.max(last.depth, d); if (edge) { last.edge = true; last.endDepth = d; } }
+    else runs.push({ c, at, edge, depth: d, endDepth: edge ? d : 0 });
   };
-  add(home, 0, line[0], true);
+  add(home, line[0], true);
   for (let i = 1; i < line.length; i++) {
     const d = haversineKm(line[i - 1], line[i]);
     carry += d;
-    if (carry >= 1 || i === line.length - 1) { add(countryAt(line[i][0], line[i][1]), carry, line[i], i === line.length - 1); carry = 0; }
+    at += d;
+    if (carry >= 1 || i === line.length - 1) { add(countryAt(line[i][0], line[i][1]), line[i], i === line.length - 1); carry = 0; }
   }
   const kept = runs.filter((r) => !!r.c && (r.c === home || r.depth >= 3 || (r.edge && r.endDepth >= 1)));
-  const seq: string[] = [];
-  for (const r of kept) if (seq[seq.length - 1] !== r.c) seq.push(r.c!);
-  // Counted once however many crossings (Jesse, Dec 22); list each country once for the note, home country first.
-  return seq.length >= 2 ? [...new Set(seq)] : null;
+  const out: { c: string; at: number }[] = [];
+  for (const r of kept) if (out[out.length - 1]?.c !== r.c) out.push({ c: r.c!, at: r.at });
+  return out;
 }
 
 /** Where a route goes from one country into another (sampled about every 1 km; raw, use with borderCountries). */

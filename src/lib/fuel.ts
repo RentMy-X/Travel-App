@@ -128,24 +128,35 @@ async function viaTowns(a: [number, number][], b: [number, number][], ends: Plac
 }
 
 /**
- * Kilometres of twisty road on a route (Jesse, Dec 23), from the full-detail route line: along each 5 km stretch,
- * the road is twisty when it is at least 25% longer than the straight line between the stretch's ends. Checked on
+ * Kilometres of twisty road on a route (Jesse, Dec 23), and where the longer parts are, in km from the start (Jesse, Dec 26).
+ * From the full-detail route line: along each 5 km stretch, the road is twisty when it is at least 25% longer than the straight line between the stretch's ends. Checked on
  * real roads: N1 Joburg-Bloemfontein 1%, N2 George-Port Elizabeth 6%, Clarence Drive 13%, Meiringspoort 28%,
  * Maseru-Mokhotlong 36%, Swartberg Pass 49%, Long Tom Pass 58%. Must run on the full line, not the stored 1 km one.
  */
-function twistyKm(line: [number, number][]): number {
+function twisty(line: [number, number][], routeKm: number): { twisty_km: number; twisty_at: [number, number][] } {
   const cum = [0];
   for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + haversineKm(line[i - 1], line[i]));
-  const total = cum[cum.length - 1];
+  const total = cum[cum.length - 1], scale = routeKm / (total || 1);
+  const at: [number, number][] = [];
   let tw = 0, j = 0, k = 0;
   for (let a = 0; a + 5 <= total; a += 1) {
     while (j < cum.length - 1 && cum[j] < a) j++;
     if (k < j) k = j;
     while (k < cum.length - 1 && cum[k] < a + 5) k++;
     const chord = haversineKm(line[j], line[k]);
-    if (chord > 0.05 && (cum[k] - cum[j]) / chord >= 1.25) tw++;
+    if (!(chord > 0.05 && (cum[k] - cum[j]) / chord >= 1.25)) continue;
+    tw++;
+    const last = at[at.length - 1];
+    if (last && a - last[1] <= 5) last[1] = a + 5; else at.push([a, a + 5]);
   }
-  return tw;
+  // Only the longer parts (10 km or more; shorter ones are often just town streets), to keep the day screen simple (Jesse, Dec 26).
+  return { twisty_km: tw, twisty_at: at.filter(([a, b]) => b - a >= 10).map(([a, b]) => [Math.round(a * scale), Math.round(b * scale)]) };
+}
+
+/** Where the road of a planned day is twisty, for a plan made before that was stored. Empty when the map service now gives another road. */
+export async function twistyAt(points: Place[], f: FuelPlan): Promise<[number, number][]> {
+  const r = f.ferry || f.route_alt ? await route(points, f.route_alt?.chosen ?? null, f.ferry?.chosen ?? null) : await route(points, null, null, true);
+  return Math.abs(r.km - f.route_km) <= 5 ? twisty(r.line, f.route_km).twisty_at : [];
 }
 
 /** Points roughly every `stepKm` along the line, each with its distance from the start. */
@@ -454,7 +465,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     ...(r.note ? { route_note: r.note } : {}),
     ...(r.alt ? { route_alt: r.alt } : {}),
     ...(r.ferry ? { ferry: r.ferry } : {}),
-    twisty_km: twistyKm(r.line),
+    ...twisty(r.line, r.km),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,
     max_km: vehicle.max_km,

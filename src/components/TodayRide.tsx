@@ -7,12 +7,14 @@ import { short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
 import { inSpot, type Spot } from "@/lib/tips";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
-import { StopRow } from "./DayStops";
+import type { Crossing } from "@/lib/borders";
+import { bendRows, BorderRow, StopRow } from "./DayStops";
+import FindBends from "./FindBends";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
 
 /** Today's ride: the next fuel stop big, with Navigate. "I have filled up" moves on to the next one (kept on this phone). */
-export default function TodayRide({ leg, stay, trip, blocked = [] }: { leg: Leg; stay?: Stay; trip: string; blocked?: Spot[] }) {
+export default function TodayRide({ leg, stay, trip, blocked = [], borders = [] }: { borders?: Crossing[]; leg: Leg; stay?: Stay; trip: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   // How far the rider got with fuel, in km: it still fits when the stops further on change (a tip about a closed one).
   const key = `filledkm:${leg.id}:${leg.day}`;
@@ -43,12 +45,15 @@ export default function TodayRide({ leg, stay, trip, blocked = [] }: { leg: Leg;
           : done > 0 && <button type="button" className="min-h-11 w-full text-[17px] font-semibold" onClick={() => move(done - 1)}>Back to the last fuel stop</button>}
         {next && done > 0 && <button type="button" className="min-h-11 w-full text-base text-white/80" onClick={() => move(done - 1)}>Not yet, go back one stop</button>}
       </section>
+      {!f.twisty_at && f.twisty_km !== 0 && <FindBends legId={leg.id} />}
       <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />
       <ol>
         {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${short(leg.from_place.name)}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
         {[
           ...f.stops.map((s, i) => ({ km: s.km, row: <StopRow key={i} icon={i < done ? "check" : "fuel"} title={<span className={i < done ? "text-muted" : ""}>Refuel: {stopName(s.name)}</span>}>{s.km} km from the start</StopRow> })),
           ...viaKm(leg).filter((v) => v.place.visit).map((v) => ({ km: v.km, row: <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow> })),
+          ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })),
+          ...bendRows(f),
         ].sort((a, b) => a.km - b.km).map((x) => x.row)}
         <StopRow last icon={stay ? "bed" : "flag"} title={to}>{f.route_km} km from the start{stay?.accommodation ? `, ${stay.accommodation}` : ""}</StopRow>
       </ol>

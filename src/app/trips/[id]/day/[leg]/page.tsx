@@ -8,6 +8,7 @@ import DayStops from "@/components/DayStops";
 import HeadWind from "@/components/HeadWind";
 import { NavigateDay } from "@/components/Navigate";
 import { Screen, ScreenHead } from "@/components/Screen";
+import { crossings } from "@/lib/borders";
 import { fmtDay, today } from "@/lib/dates";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
@@ -46,7 +47,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
-        {f && <DayStops leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
+        {f && <DayStops borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} />}
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />

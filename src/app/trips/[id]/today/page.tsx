@@ -4,6 +4,7 @@ import DayProblem from "@/components/DayProblem";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import MorningCheck from "@/components/MorningCheck";
 import TodayRide from "@/components/TodayRide";
+import { crossings } from "@/lib/borders";
 import { fmtDay, iso, today } from "@/lib/dates";
 import { balanceFor, dayFacts, dayNo, dayProblem, restTitle, short } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
@@ -39,7 +40,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
           const p = dayProblem(t, l, limitOf);
           return l.fuel ? (
             <div key={l.id} className="space-y-4">
-              <TodayRide leg={l} stay={stayOf(l)} trip={trip} blocked={blockedOn(tips, l.day)} />
+              <TodayRide borders={crossings(l.fuel)} leg={l} stay={stayOf(l)} trip={trip} blocked={blockedOn(tips, l.day)} />
               {l.vehicle_id && needsPlan(l, tips) && <AutoPlan days={[{ id: l.id, failed: !!l.fuel_error, label: "today again, around the closed fuel stop", sig: `${l.id}:${l.vehicle_id}:${fuelSig(tips)}` }]} />}
               <DayTips tips={tipsOnDay(tips, l)} />
               <RowLink href={`${trip}/day/${l.id}`} icon="route" title="Map and changes for today" sub={p ? "There is something to decide on this day" : undefined} />

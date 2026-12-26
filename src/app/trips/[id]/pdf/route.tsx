@@ -2,7 +2,7 @@ import { Document, Image, Page, Polyline, Circle, StyleSheet, Svg, Text, View, r
 import { sql } from "@/lib/db";
 import { owns } from "@/lib/own";
 import { countPdf } from "@/lib/riders";
-import { borderCountries } from "@/lib/borders";
+import { borderCountries, crossings } from "@/lib/borders";
 import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
@@ -208,7 +208,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{l.fuel.dest_note}</Text>}
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
                   {l.mode !== "air" && l.twisty_choice === "accept" && Number(l.twisty_for) === l.fuel?.route_km && <Text>Twisty, mountainous day: you lowered the day limit for it.</Text>}
-                  {borderOf(l) && <Text>Border crossing: {borderOf(l)!.join(" → ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : "Day limit 100 km lower for time at the border."}</Text>}
+                  {borderOf(l) && <Text>Border crossing: {crossings(l.fuel).map((x) => `${x.from} to ${x.to}, about ${x.km} km from the start`).join("; ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : "Day limit 100 km lower for time at the border."}</Text>}
                   {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>}
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>
