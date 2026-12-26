@@ -63,14 +63,15 @@ export default async function Route({ params, searchParams }: { params: Promise<
           </p>
         )}
         <TipsWaiting />
-        {step && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
+        {step?.newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} head={step.head} title={step.title} sub={step.sub} after={step.after} back={step.newTowns === "back"} /></section>}
+        {step && !step.newTowns && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">
           <div>
             {step.head && <p className="text-sm font-semibold text-sea-dark">{step.head}</p>}
             <h2 className="mt-0.5 mb-1 text-2xl leading-tight font-bold">{step.title}</h2>
             {step.sub && <p className="leading-snug">{step.sub}</p>}
           </div>
           {step.button && <Link href={step.href!} className="btn w-full">{step.button}</Link>}
-          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : step.newTowns ? <NewTowns tripId={trip.id} back={step.newTowns === "back"} /> : replan}
+          {trip.suggest_stops ? <SuggestStops tripId={trip.id} /> : replan}
           {step.after && <p className="text-[15px] leading-snug text-muted">{step.after}</p>}
         </section>}
         {!step && replan}
@@ -93,7 +94,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
                   {places && <span className="block text-[15px] leading-snug text-muted">{places}</span>}
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug text-muted">
                     {facts}
-                    {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Waits for your answer" : problemTag(p, l, limitOf(l))}</span>}
+                    {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Planned after your answer" : problemTag(p, l, limitOf(l))}</span>}
                     {l.fuel && l.mode !== "air" && windDue(l.day, now) && <HeadWind tag legId={l.id} sig={`${l.day}:${l.fuel.route_km}`} />}
                   </span>
                 </span>
