@@ -269,6 +269,8 @@ if (!appOnly) {
   // An invitation: works once, makes a rider who isn't an admin and who starts with nothing of anybody else.
   const inv = await does(token(4), "invite", ["Nina"], "/admin/invite"), link = linkOf(inv);
   ok(!!link, "no invitation link");
+  const count = async () => /(\d+) riders?</.exec((await get(token(4), "/settings")).text.replaceAll("<!-- -->", ""))?.[1];
+  const joined = await count(); ok(joined === "5", `an open invitation counts as a rider, or the count is gone (${joined} instead of 5)`);
   const [nina] = await sql`select id::int as id from travel.riders where name = 'Nina'`;
   ok(!(await sql`select 1 from travel.links where token = ${link}`).length, "the link itself is kept in the database");
   ok((await get(null, `/join/${link}`)).text.includes("Nina"), "the invitation doesn't open");
@@ -282,6 +284,7 @@ if (!appOnly) {
   ok((await does(null, "join", [link, "other@example.com", pass])).says?.includes("doesn't work"), "a used link works again");
   ok((await get(null, `/join/${link}`)).text.includes("work any more"), "a used link opens");
   const [n] = await sql`select is_admin, welcome from travel.riders where id = ${nina.id}`;
+  ok((await count()) === "6", "a rider who joined isn't counted");
   ok(!n.is_admin && n.welcome === "beta", "a new rider doesn't start with the Beta notice, or is an admin");
   const start = await snapshot(sql, nina.id);
   ok(!start.trips.length && !start.vehicles.length && !start.tips.length && start.packing_items.length > 5 && !/OLIVE|OTTO|ADA|By admin own/.test(JSON.stringify([start.trips, start.settings, start.options])), "a new rider starts with something of somebody else");
