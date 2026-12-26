@@ -17,6 +17,9 @@ export const visitShare = (r: Ride) => [r.from, ...r.via].reduce((a, p) => a + o
 /** "Graaff-Reinet (about 2 hours)" */
 export const viaText = (p: Place) => `${p.name.split(",")[0]}${p.visit ? ` (${VISIT_TEXT[p.visit]})` : ""}`;
 export const samePlace = (a: Place, b: Place) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) < 1;
+/** The same town, also when it was found twice under slightly different names ("Onrusrivier, Overstrand" and "Onrusrivier, Western Cape"). */
+export const sameTown = (a: Place, b: Place) =>
+  samePlace(a, b) || (a.name.split(",")[0].trim().toLowerCase() === b.name.split(",")[0].trim().toLowerCase() && haversineKm([a.lat, a.lon], [b.lat, b.lon]) < 25);
 
 /** How far along a line each of its points is (straight-line km). */
 export function cumulative(line: Pt[]): number[] {

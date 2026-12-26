@@ -6,7 +6,7 @@ import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
-import { visitShare } from "./visits";
+import { sameTown, visitShare } from "./visits";
 import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
 import { me } from "./riders";
 
@@ -77,16 +77,19 @@ async function repairMunicipalNames(tripId: number, legs: Leg[], stays: Stay[]):
   return true;
 }
 
+/** A ride from a town to that same town, with a night there before and after it, is no ride: it becomes one longer stay. */
 async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Promise<boolean> {
   let changed = false;
   for (const l of [...legs]) {
-    if (l.from_place.name !== l.to_place.name || l.via.length) continue;
+    if (!(l.from_place.name === l.to_place.name || sameTown(l.from_place, l.to_place)) || l.via.length) continue;
     const before = stays.find((x) => x.check_out === l.day && x.place.name === l.from_place.name);
     const after = stays.find((x) => x.check_in === l.day && x.place.name === l.to_place.name);
     if (!before || !after) continue;
+    const arrive = legs.filter((x) => x.day <= before.check_in && x.to_place.name === before.place.name).pop();
     await sql.begin(async (tx) => {
       await tx`delete from travel.legs where id = ${l.id}`;
-      await tx`update travel.stays set check_out = ${after.check_out}, fixed = ${before.fixed || after.fixed} where id = ${before.id}`;
+      await tx`update travel.stays set place = ${tx.json(after.place)}, check_out = ${after.check_out}, fixed = ${before.fixed || after.fixed} where id = ${before.id}`;
+      if (arrive) await tx`update travel.legs set to_place = ${tx.json(after.place)} where id = ${arrive.id}`;
       await tx`delete from travel.stays where id = ${after.id}`;
       await tx`update travel.legs x set seq = o.n from (
         select id, row_number() over (order by seq) - 1 as n from travel.legs where trip_id = ${tripId}) o where x.id = o.id`;
@@ -94,6 +97,8 @@ async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Pr
         select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${tripId}) o where x.id = o.id`;
     });
     legs.splice(legs.indexOf(l), 1);
+    if (arrive) arrive.to_place = after.place; // the next ride starts from the town under that name
+    before.place = after.place;
     before.check_out = after.check_out;
     before.fixed ||= after.fixed;
     stays.splice(stays.indexOf(after), 1);
