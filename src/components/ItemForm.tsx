@@ -1,0 +1,112 @@
+"use client";
+
+import { useState } from "react";
+import { addTripItem, saveListItem, type ItemInput } from "@/app/actions";
+import AdminBox from "./AdminBox";
+import { Busy } from "./Spinner";
+import { useWork } from "@/lib/useWork";
+
+/**
+ * Add or change an item. target:
+ * - trip / forgot: added on a trip, and to the rider's own list unless it is only for that trip
+ * - own / default: a list in Settings (id 0: a new item)
+ */
+export type Target = { on: "trip" | "forgot"; tripId: number } | { on: "own" | "default"; id: number };
+
+export default function ItemForm({ target, categories, activities = [], admin = false, support = true, start, done }: {
+  target: Target; categories: string[]; activities?: string[]; admin?: boolean;
+  /** Ask where it goes with a support vehicle. */
+  support?: boolean; start?: ItemInput; done?: string;
+}) {
+  const onTrip = target.on === "trip" || target.on === "forgot";
+  const blank: ItemInput = { name: "", category: "", important: false, when: "all", border: false, camping: false, support: false, activities: [], onBike: false, qty: 1, toDefault: false };
+  const [d, setD] = useState<ItemInput>(start ?? blank);
+  const [own, setOwn] = useState(false); // typing a new category
+  const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
+  const [pending, work] = useWork();
+  const set = (p: Partial<ItemInput>) => { setD((x) => ({ ...x, ...p })); setMsg({}); };
+  const save = () => work(async () => {
+    const r = "tripId" in target ? await addTripItem(target.tripId, d, target.on === "forgot" ? "forgot" : "added") : await saveListItem(target.on, target.id, d);
+    if (r.error) return setMsg({ error: r.error });
+    if (done) { location.assign(done); return; }
+    setD(blank); setOwn(false); setMsg({ ok: `${d.name.trim()} is added.` });
+  });
+  const cats = own || !d.category || categories.includes(d.category) ? categories : [...categories, d.category];
+  const chip = (on: boolean, label: string, click: () => void) => (
+    <button key={label} type="button" aria-pressed={on} className={`chip ${on ? "chip-on" : ""}`} onClick={click}>{label}</button>
+  );
+  const radio = (name: string, on: boolean, label: string, click: () => void, sub?: string) => (
+    <label key={label} className="flex min-h-12 cursor-pointer items-center gap-3.5 py-1.5 text-[17px] leading-snug">
+      <input type="radio" name={name} className="size-6 shrink-0 accent-sea" checked={on} onChange={click} />
+      <span>{label}{sub && <span className="block text-[15px] text-muted">{sub}</span>}</span>
+    </label>
+  );
+  const picked = [d.border, d.camping, d.support, d.activities.length > 0].filter(Boolean).length;
+  const list = target.on === "default" ? "the Default list" : "your own list";
+
+  return (
+    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label className="block"><span className="h2 mb-1.5 block">{target.on === "forgot" ? "What did you forget?" : "What is it?"}</span>
+        <input className="input min-h-[54px] !text-[17px]" value={d.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></label>
+
+      <label className="flex cursor-pointer items-start gap-3.5 rounded-2xl bg-sand px-4 py-4">
+        <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={d.important} onChange={(e) => set({ important: e.target.checked })} />
+        <span className="text-[17px] leading-snug font-bold">Important Item<span className="block text-[15px] font-normal text-muted">Remind me on the morning of departure</span></span>
+      </label>
+
+      <fieldset>
+        <legend className="h2 mb-2">Category</legend>
+        <div className="flex flex-wrap gap-2">
+          {cats.map((c) => chip(!own && d.category === c, c, () => { setOwn(false); set({ category: d.category === c ? "" : c }); }))}
+          {chip(own, "New category", () => { setOwn(!own); set({ category: "" }); })}
+        </div>
+        {own && <input className="input mt-2" aria-label="New category" placeholder="Name of the new category" maxLength={40} value={d.category} onChange={(e) => set({ category: e.target.value })} />}
+      </fieldset>
+
+      <fieldset>
+        <legend className="h2 mb-1">Pack it for</legend>
+        {radio("when", d.when === "all", "Every trip", () => set({ when: "all" }), onTrip ? "It stays on your own list from now on" : undefined)}
+        {radio("when", d.when === "some", "Only some trips", () => set({ when: "some" }))}
+        {d.when === "some" && (
+          <div className="pb-2">
+            <div className="flex flex-wrap gap-2">
+              {chip(d.border, "Border crossings", () => set({ border: !d.border }))}
+              {chip(d.camping, "Camping", () => set({ camping: !d.camping }))}
+              {chip(d.support, "With a support vehicle", () => set({ support: !d.support }))}
+              {activities.map((a) => chip(d.activities.includes(a), a, () => set({ activities: d.activities.includes(a) ? d.activities.filter((x) => x !== a) : [...d.activities, a] })))}
+            </div>
+            {picked > 1 && <p className="muted mt-2">Only on trips that have all of these.</p>}
+          </div>
+        )}
+        {onTrip && radio("when", d.when === "once", "Only this trip", () => set({ when: "once", toDefault: false }))}
+      </fieldset>
+
+      {support && !(d.when === "some" && d.support) && (
+        <fieldset>
+          <legend className="h2 mb-1">When there is a support vehicle</legend>
+          {radio("side", d.onBike, "Keep it on the bike", () => set({ onBike: true }))}
+          {radio("side", !d.onBike, "Put it in the vehicle", () => set({ onBike: false }))}
+        </fieldset>
+      )}
+
+      {!onTrip && (
+        <div className="flex items-center gap-2.5">
+          <span className="h2 flex-1">How many</span>
+          <button type="button" aria-label="One less" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: Math.max(1, (d.qty ?? 1) - 1) })}>−</button>
+          <b className="w-8 text-center text-lg">{d.qty ?? 1}</b>
+          <button type="button" aria-label="One more" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: (d.qty ?? 1) + 1 })}>＋</button>
+        </div>
+      )}
+
+      {admin && target.on !== "default" && d.when !== "once" && (
+        <AdminBox checked={!!d.toDefault} onChange={(v) => set({ toDefault: v })} title="Add it to the Default list" sub="Every new rider starts with it. Riders who already have a list keep theirs as it is." />
+      )}
+
+      {msg.error && <p role="alert" className="font-semibold text-alert">{msg.error}</p>}
+      {msg.ok && <p role="status" className="font-semibold">{msg.ok}</p>}
+      <button className={target.on === "forgot" ? "btn-ghost w-full" : "btn w-full"} disabled={!d.name.trim() || pending || (d.when === "some" && !picked)}>
+        {pending ? <Busy>Saving…</Busy> : "id" in target && target.id ? "Save" : onTrip ? "Add it" : `Add it to ${list}`}
+      </button>
+    </form>
+  );
+}

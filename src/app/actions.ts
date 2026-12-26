@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { isAdmin } from "@/lib/admin";
 import { tripTitles } from "@/lib/title";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
@@ -15,7 +16,7 @@ import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
-import { clothingFor, hasSupport, isCampingCategory, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, viaKm } from "@/lib/visits";
 import { stopsAhead } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
@@ -130,10 +131,11 @@ async function fillNewTrip(tripId: number) {
   const loaded = (await loadTrip(tripId))!;
   const { trip, legs, stays } = loaded;
   const support = hasSupport(trip, legs);
-  const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
+  await sql`update travel.trips set new_list = true where id = ${tripId}`;
+  const master = await sql<PackingItem[]>`select * from travel.packing_items where active order by sort, id`;
   for (const i of matchItems(master, trip, legs, stays)) {
-    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source)
-      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list')`;
+    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
+      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list', ${i.important}, ${i.sort})`;
   }
   const modes = tripModes(trip, legs);
   await sql`insert into travel.trip_checks (trip_id, text, sort)
@@ -302,13 +304,13 @@ async function refreshPacking(tripId: number, before: Set<string>) {
   const support = hasSupport(t.trip, t.legs);
   const master = await sql<PackingItem[]>`select * from travel.packing_items where active`;
   // Items hidden because they didn't fit on the bike alone come back with a support vehicle.
-  if (support) await sql`update travel.trip_items set removed = false, location = 'vehicle' where trip_id = ${tripId} and source = 'list' and removed`;
+  if (support) await sql`update travel.trip_items set removed = false, location = 'vehicle' where trip_id = ${tripId} and source = 'list' and removed and not taken_off`;
   const have = new Set((await sql<{ item_id: number | null }[]>`select item_id from travel.trip_items where trip_id = ${tripId}`).map((r) => String(r.item_id)));
   for (const i of matchItems(master, t.trip, t.legs, t.stays)) {
     // Items that already fitted before and aren't on the list were taken off by the rider: leave them off.
     if (have.has(String(i.id)) || before.has(String(i.id))) continue;
-    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source)
-      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list')`;
+    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
+      values (${tripId}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list', ${i.important}, ${i.sort})`;
   }
   try {
     const wx = await getWeather(t.trip, t.legs, t.stays);
@@ -393,39 +395,70 @@ export async function setCamping(tripId: number, camping: boolean): Promise<{ er
 }
 
 // ---------- Packing ----------
-type Remember = "all" | "like" | "kind" | "none";
+/** What the add and edit screens send. when: every trip, only some (the conditions below), or only the trip it is added on. */
+export type ItemInput = {
+  name: string; category: string; important: boolean; when: "all" | "some" | "once";
+  border: boolean; camping: boolean; support: boolean; activities: string[]; onBike: boolean; qty?: number; toDefault?: boolean;
+};
 
-/** Add an item to a trip, optionally remembering it in the master list. */
-export async function addTripItem(
-  tripId: number, name: string, category: string, remember: Remember, source: "added" | "forgot" = "added", bikeOk = true,
-) {
-  name = name.trim();
-  if (!name) return;
-  category = await normaliseCategory(category);
-  const t = await loadTrip(tripId);
-  if (!t) return;
-  const support = hasSupport(t.trip, t.legs);
-  let itemId: number | null = null;
-  if (remember !== "none") {
-    // Camping gear is remembered for camping trips of any travel mode; "fits on the bike" decides moto camping.
-    const camping = isCampingCategory(category);
-    const modes = remember === "like" && !camping ? tripModes(t.trip, t.legs) : [];
-    const kinds = remember === "like" || remember === "kind" ? [t.trip.kind] : [];
-    const accommodations = camping ? ["Camping"] : [];
-    const [row] = await sql<{ id: number }[]>`
-      insert into travel.packing_items (name, category, modes, kinds, accommodations, bike_ok)
-      values (${name}, ${category}, ${modes}, ${kinds}, ${accommodations}, ${bikeOk}) returning id`;
-    itemId = row.id;
-  }
-  await sql`insert into travel.trip_items (trip_id, item_id, name, category, location, source)
-    values (${tripId}, ${itemId}, ${name}, ${category}, ${support ? "vehicle" : "bag"}, ${source})`;
-  revalidatePath(`/trips/${tripId}`, "layout");
+/** The conditions of an item as columns. Without "some trips" it comes along on every trip. */
+function conditions(d: ItemInput) {
+  const some = d.when === "some";
+  return {
+    accommodations: some && d.camping ? ["Camping"] : [],
+    activities: some ? d.activities : [],
+    border: some && d.border,
+    bike_ok: !(some && d.support),
+    default_location: d.onBike && !(some && d.support) ? "bike" : "bag",
+    important: d.important,
+  };
+}
+const noCondition = (d: ItemInput) => d.when === "some" && !d.border && !d.camping && !d.support && !d.activities.length;
+
+/** Put an item on the Default list, or change it there; returns its id. Only for admins. */
+async function saveOnDefault(d: ItemInput, category: string): Promise<number> {
+  if (!(await isAdmin())) throw new Error("Only an admin can change the Default list.");
+  const vals = { name: d.name, category, qty: d.qty ?? 1, ...conditions(d) };
+  const [row] = await sql<{ id: number }[]>`insert into travel.default_items ${sql(vals)}
+    on conflict (lower(name)) do update set ${sql(vals)} returning id`;
+  return row.id;
 }
 
-export async function setItem(id: number, patch: { packed?: boolean; unused?: boolean; qty?: number; location?: string; shared?: boolean; other_carries?: boolean }) {
+/** Put an item on the rider's own list for future trips. An item of that name that is there already, or was taken off, is used again. */
+async function saveOnOwn(d: ItemInput, category: string, defaultId: number | null): Promise<number> {
+  const vals = { name: d.name, category, qty: d.qty ?? 1, ...conditions(d), modes: [] as string[], kinds: [] as string[], active: true, ...(defaultId ? { default_id: defaultId } : {}) };
+  const [old] = await sql<{ id: number }[]>`select id from travel.packing_items where lower(name) = ${d.name.toLowerCase()} order by active desc, id limit 1`;
+  if (old) { await sql`update travel.packing_items set ${sql(vals)} where id = ${old.id}`; return old.id; }
+  const [row] = await sql<{ id: number }[]>`insert into travel.packing_items ${sql(vals)} returning id`;
+  return row.id;
+}
+
+/** Add an item to a trip, and to the rider's list for future trips unless it is only for this one. */
+export async function addTripItem(tripId: number, input: ItemInput, source: "added" | "forgot" = "added"): Promise<{ error?: string }> {
+  const d = { ...input, name: input.name.trim() };
+  if (!d.name) return { error: "Type what the item is." };
+  if (noCondition(d)) return { error: "Choose which trips it is for." };
+  const t = await loadTrip(tripId);
+  if (!t) return { error: "That trip no longer exists." };
+  const [there] = await sql<{ id: number; removed: boolean }[]>`select id, removed from travel.trip_items
+    where trip_id = ${tripId} and lower(name) = ${d.name.toLowerCase()} order by removed limit 1`;
+  if (there && !there.removed && source === "added") return { error: `${d.name} is already on this trip's list.` };
+  const category = await normaliseCategory(d.category);
+  const itemId = d.when === "once" ? null : await saveOnOwn(d, category, d.toDefault ? await saveOnDefault(d, category) : null);
+  const c = conditions(d);
+  if (there?.removed) await sql`delete from travel.trip_items where id = ${there.id}`;
+  await sql`insert into travel.trip_items (trip_id, item_id, name, category, location, source, important)
+    values (${tripId}, ${itemId}, ${d.name}, ${category}, ${locationFor(c.default_location, hasSupport(t.trip, t.legs), c.bike_ok)}, ${source}, ${d.important})`;
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/settings", "layout");
+  return {};
+}
+
+export async function setItem(id: number, patch: { packed?: boolean; important?: boolean; unused?: boolean; qty?: number; location?: string; shared?: boolean; other_carries?: boolean }) {
   const [row] = await sql<{ trip_id: number }[]>`
     update travel.trip_items set
       packed = coalesce(${patch.packed ?? null}::boolean, packed),
+      important = coalesce(${patch.important ?? null}::boolean, important),
       unused = coalesce(${patch.unused ?? null}::boolean, unused),
       shared = coalesce(${patch.shared ?? null}::boolean, shared),
       other_carries = coalesce(${patch.other_carries ?? null}::boolean, other_carries),
@@ -436,13 +469,35 @@ export async function setItem(id: number, patch: { packed?: boolean; unused?: bo
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
-export async function removeTripItem(id: number) {
-  // Clothing rows are hidden, not deleted, so the clothing rules don't add them back on the next refresh.
-  const [row] = await sql<{ trip_id: number }[]>`
-    with hidden as (update travel.trip_items set removed = true, packed = false where id = ${id} and source = 'clothing' returning trip_id),
-    gone as (delete from travel.trip_items where id = ${id} and source <> 'clothing' returning trip_id)
-    select trip_id from hidden union all select trip_id from gone`;
+/** Take an item off this trip, and with `future` off the rider's list for later trips too. Other trips keep it. */
+export async function takeOffItem(id: number, future: boolean, fromDefault: boolean) {
+  // Rows from the list and from the clothing amounts are hidden, not deleted, so that they aren't added back by themselves.
+  const [row] = await sql<{ trip_id: number; item_id: number | null; rule_id: number | null; name: string }[]>`
+    update travel.trip_items set removed = true, taken_off = true, packed = false where id = ${id} returning trip_id, item_id, rule_id, name`;
+  if (!row) return;
+  if (!row.item_id && !row.rule_id) await sql`delete from travel.trip_items where id = ${id}`;
+  if (future && row.rule_id) await sql`update travel.clothing_rules set active = false where id = ${row.rule_id}`;
+  if (future && row.item_id) {
+    const [own] = await sql<{ default_id: number | null }[]>`update travel.packing_items set active = false where id = ${row.item_id} returning default_id`;
+    if (fromDefault && own?.default_id && (await isAdmin())) await sql`delete from travel.default_items where id = ${own.default_id}`;
+  }
+  revalidatePath(`/trips/${row.trip_id}`, "layout");
+  revalidatePath("/settings", "layout");
+}
+
+/** The reminder on the morning of departure: a tick there also means the item is packed. */
+export async function checkItem(id: number, checked: boolean) {
+  const [row] = await sql<{ trip_id: number }[]>`update travel.trip_items set checked = ${checked}, packed = packed or ${checked} where id = ${id} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+/** "I have everything": all important items are with the rider. */
+export async function haveEverything(tripId: number) {
+  await sql.begin(async (tx) => {
+    await tx`update travel.trip_items set checked = true, packed = true where trip_id = ${tripId} and important and not removed and not other_carries`;
+    await tx`update travel.trips set morning_done = start_date where id = ${tripId}`;
+  });
+  revalidatePath(`/trips/${tripId}`, "layout");
 }
 
 // ---------- Checklist ----------
@@ -1093,24 +1148,32 @@ export async function saveVehicle(form: FormData) {
   redirect("/settings");
 }
 
-export async function saveRule(form: FormData) {
-  const id = num(form.get("id"));
-  const name = String(form.get("name") ?? "").trim();
-  if (!name) return;
-  const cond = String(form.get("cond") ?? "always");
+export type RuleInput = { name: string; days_per_item: number | null; fixed: number; min_qty: number; max_qty: number | null; cond: ClothingRule["cond"]; cond_value: string | null };
+
+/** Save a clothing amount (id 0: a new one). */
+export async function saveRule(id: number, d: RuleInput): Promise<{ error?: string }> {
+  const name = d.name.trim();
+  const whole = (n: number) => Math.max(0, Math.round(Number(n) || 0));
+  const days = d.days_per_item == null ? null : Number(d.days_per_item);
+  if (!name) return { error: "Type what the clothing item is." };
+  if (days != null && !(days > 0 && days <= 365)) return { error: "Type how many days one lasts, for example 2 or 0.5." };
+  if (days == null && whole(d.fixed) < 1) return { error: "Type how many you pack." };
+  if (["cold", "hot", "rain"].includes(d.cond) && !Number.isFinite(parseFloat(d.cond_value ?? ""))) return { error: "Type a number for the weather." };
+  if (d.cond === "activity" && !d.cond_value) return { error: "Choose the activity." };
   const vals = {
-    name,
-    per_day: num(form.get("per_day")),
-    fixed: num(form.get("fixed")),
-    min_qty: num(form.get("min_qty")),
-    max_qty: String(form.get("max_qty") ?? "").trim() === "" ? null : num(form.get("max_qty")),
-    cond,
-    cond_value: cond === "always" ? null : String(form.get("cond_value") ?? "").trim() || null,
-    active: form.get("active") !== "off",
+    name, days_per_item: days, per_day: days ? Math.round(10000 / days) / 10000 : 0, fixed: whole(d.fixed), min_qty: whole(d.min_qty),
+    max_qty: d.max_qty == null ? null : Math.max(1, whole(d.max_qty)), cond: d.cond, cond_value: d.cond === "always" ? null : d.cond_value, active: true,
   };
   if (id) await sql`update travel.clothing_rules set ${sql(vals)} where id = ${id}`;
   else await sql`insert into travel.clothing_rules ${sql({ ...vals, sort: 100 })}`;
-  revalidatePath("/settings/clothing");
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** Switch a clothing amount off or on again; it stays in Settings. */
+export async function setRuleActive(id: number, active: boolean) {
+  await sql`update travel.clothing_rules set active = ${active} where id = ${id}`;
+  revalidatePath("/", "layout");
 }
 
 export async function saveLaundryDays(form: FormData) {
@@ -1138,30 +1201,37 @@ export async function saveMaxDayKm(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
-export async function deleteRule(id: number) {
-  await sql`delete from travel.clothing_rules where id = ${id}`;
-  revalidatePath("/settings/clothing");
+/** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */
+export async function saveListItem(list: "own" | "default", id: number, input: ItemInput): Promise<{ error?: string }> {
+  const d = { ...input, name: input.name.trim(), qty: Math.max(1, Math.round(Number(input.qty) || 1)) };
+  if (!d.name) return { error: "Type what the item is." };
+  if (noCondition(d)) return { error: "Choose which trips it is for." };
+  if (list === "default" && !(await isAdmin())) return { error: "Only an admin can change the Default list." };
+  const table = sql(list === "own" ? "travel.packing_items" : "travel.default_items");
+  const [twin] = await sql`select 1 from ${table} where lower(name) = ${d.name.toLowerCase()} and id <> ${id} ${list === "own" ? sql`and active` : sql``}`;
+  if (twin) return { error: `${d.name} is already on this list.` };
+  const category = await normaliseCategory(d.category);
+  if (id) await sql`update ${table} set ${sql({ name: d.name, category, qty: d.qty, ...conditions(d) })} where id = ${id}`;
+  else if (list === "default") await saveOnDefault(d, category);
+  if (list === "own" && (!id || d.toDefault)) {
+    const def = d.toDefault ? await saveOnDefault(d, category) : null;
+    if (!id) await saveOnOwn(d, category, def);
+    else await sql`update travel.packing_items set default_id = ${def} where id = ${id}`;
+  }
+  revalidatePath("/settings", "layout");
+  return {};
 }
 
-export async function saveMasterItem(form: FormData) {
-  const id = num(form.get("id"));
-  const name = String(form.get("name") ?? "").trim();
-  if (!name) return;
-  const vals = {
-    name,
-    category: await normaliseCategory(String(form.get("category") ?? "")),
-    modes: csv(form.get("modes")),
-    kinds: csv(form.get("kinds")),
-    activities: csv(form.get("activities")),
-    accommodations: csv(form.get("accommodations")),
-    qty: Math.max(1, num(form.get("qty"), 1)),
-    bike_ok: form.get("bike_ok") !== "no",
-    default_location: ["bike", "vehicle"].includes(String(form.get("default_location"))) ? String(form.get("default_location")) : "bag",
-    active: form.get("active") !== "off",
-  };
-  if (id) await sql`update travel.packing_items set ${sql(vals)} where id = ${id}`;
-  else await sql`insert into travel.packing_items ${sql(vals)}`;
-  revalidatePath("/settings/packing");
+/** Take an item off the rider's own list, or put it back. Trips that have it keep it. */
+export async function setOwnActive(id: number, active: boolean) {
+  await sql`update travel.packing_items set active = ${active} where id = ${id}`;
+  revalidatePath("/settings", "layout");
+}
+
+export async function deleteDefaultItem(id: number) {
+  if (!(await isAdmin())) return;
+  await sql`delete from travel.default_items where id = ${id}`;
+  revalidatePath("/settings", "layout");
 }
 
 export async function saveCheckTemplate(form: FormData) {

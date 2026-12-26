@@ -4,12 +4,19 @@ import { usePathname } from "next/navigation";
 import { ScreenHead } from "./Screen";
 
 const TITLES: Record<string, string> = {
-  "/settings/clothing": "Clothing amounts", "/settings/packing": "Packing list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
+  "/settings/clothing": "Clothing amounts", "/settings/packing": "Packing list", "/settings/packing/default": "Packing list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
   "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/vehicle/new": "Add a vehicle",
 };
 
 export default function SettingsHead() {
   const path = usePathname();
   if (path === "/settings") return <ScreenHead title="Settings" />;
+  // Screens for one item or clothing amount go back to their list.
+  const sub = path.match(/^\/settings\/(packing\/default|packing\/item|clothing)\/([^/]+)$/);
+  if (sub) {
+    const isNew = sub[2] === "new", c = sub[1] === "clothing", def = sub[1] === "packing/default";
+    return <ScreenHead back={c ? "/settings/clothing" : def ? "/settings/packing/default" : "/settings/packing"}
+      title={c ? (isNew ? "Add a clothing item" : "Change a clothing item") : isNew ? "Add an item" : "Change an item"} sub={c ? "Clothing amounts" : def ? "Default list" : "Your own list"} />;
+  }
   return <ScreenHead back={path === "/settings/checklist" ? "/settings/more" : "/settings"} title={TITLES[path] ?? "Vehicle"} />;
 }

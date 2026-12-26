@@ -38,6 +38,10 @@ export type Trip = {
   suggest_stops?: boolean;
   /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */
   towns_km?: number | null;
+  /** Uses the packing list of Dec 26; false on trips that were being packed for before it. */
+  new_list?: boolean;
+  /** The departure day the morning reminder was answered for. */
+  morning_done?: string | null;
 };
 
 export type Leg = {
@@ -88,15 +92,23 @@ export type TripItem = {
   qty: number; location: Location; source: "list" | "clothing" | "added" | "forgot"; packed: boolean; unused: boolean;
   /** Group trips: shared gear, and whether someone else carries it (then it isn't part of the rider's own packing). */
   shared?: boolean; other_carries?: boolean;
+  /** Reminder on the morning of departure, and whether it was ticked there. */
+  important: boolean; checked: boolean;
+  /** Hidden on this trip; taken_off: by the rider, so it doesn't come back by itself. */
+  removed: boolean; taken_off: boolean;
   times_packed?: number | null; times_unused?: number | null;
 };
 
 export type ClothingRule = {
-  id: number; name: string; per_day: number; fixed: number; min_qty: number; max_qty: number | null;
+  id: number; name: string; days_per_item: number | null; fixed: number; min_qty: number; max_qty: number | null;
   cond: "always" | "cold" | "hot" | "rain" | "activity" | "kind" | "mode"; cond_value: string | null; sort: number; active: boolean;
 };
 
-export type PackingItem = {
-  id: number; name: string; category: string; modes: string[]; kinds: string[]; activities: string[]; accommodations: string[];
-  qty: number; default_location: Location; bike_ok: boolean; times_packed: number; times_unused: number; active: boolean;
+/** On which trips an item comes along; all of them have to fit. bike_ok false: only with a support vehicle. */
+export type ItemConditions = { activities: string[]; accommodations: string[]; bike_ok: boolean; border: boolean };
+/** An item on the Default list, which every new rider starts with. */
+export type DefaultItem = ItemConditions & {
+  id: number; name: string; category: string; modes: string[]; qty: number; default_location: Location; important: boolean; sort: number;
 };
+/** An item on the rider's own list. default_id: it came from the Default list. */
+export type PackingItem = DefaultItem & { kinds: string[]; times_packed: number; times_unused: number; active: boolean; default_id: number | null };

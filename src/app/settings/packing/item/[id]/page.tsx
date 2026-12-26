@@ -1,0 +1,23 @@
+import { notFound } from "next/navigation";
+import { setOwnActive } from "@/app/actions";
+import ItemForm from "@/components/ItemForm";
+import RemoveButton from "@/components/RemoveButton";
+import { isAdmin } from "@/lib/admin";
+import { sql } from "@/lib/db";
+import { toInput } from "@/lib/itemInput";
+import { categories, options } from "@/lib/trips";
+import type { PackingItem } from "@/lib/types";
+
+export default async function OwnItemPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [i] = /^\d+$/.test(id) ? await sql<PackingItem[]>`select * from travel.packing_items where id = ${id}` : [];
+  if (!i && id !== "new") notFound();
+  const back = "/settings/packing";
+  return (
+    <>
+      <ItemForm target={{ on: "own", id: i ? Number(i.id) : 0 }} categories={await categories()} activities={await options("activity")}
+        admin={!i?.default_id && (await isAdmin())} start={i && toInput(i)} done={back} />
+      {i?.active && <RemoveButton action={setOwnActive.bind(null, i.id, false)} back={back} title={i.name} question="Take it off your list?" note="It no longer comes along on new trips. Trips that have it keep it, and you can put it back.">Take it off my list</RemoveButton>}
+    </>
+  );
+}
