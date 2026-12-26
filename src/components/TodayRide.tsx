@@ -36,7 +36,7 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [] 
           <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight break-words">{town}</h2>
           {next && inSpot(next, blocked) && <p className="text-lg font-bold text-[#facc15]">Reported closed or without fuel</p>}
           <p className="text-lg leading-snug">
-            {next ? `${next.gap_km} km ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${f.start_used} km from yesterday` : ""}. Never ride more than ${f.max_km} km on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : ""}`
+            {next ? `${next.gap_km} km ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${f.start_used} km from yesterday` : ""}. Never ride more than ${f.max_km} km on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : next.long_km ? ` Fill up: your next fuel is ${next.long_km} km further.` : ""}`
               : `${f.stops.length ? `${f.route_km - f.stops[f.stops.length - 1].km} km to go` : `${f.route_km} km, no fuel stop needed`}. ${arrive}`}
           </p>
         </div>

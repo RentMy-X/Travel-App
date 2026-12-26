@@ -33,10 +33,13 @@ export const BorderRow = ({ x }: { x: Crossing }) => <StopRow icon="border" titl
 /** The longer twisty parts for the day's list: a line where each begins and one where it ends, as a fuel stop or border can lie in between. All of them (Jesse, Dec 26). */
 export function bendRows(f: FuelPlan): { km: number; row: React.ReactNode }[] {
   return (f.twisty_at ?? []).flatMap(([a, b]) => [
-    { km: a, row: <StopRow key={`t${a}`} icon="bend" title="Twisty road begins">About {a} km from the start, for {b - a} km</StopRow> },
+    { km: a, row: <StopRow key={`t${a}`} icon="bend" title="Twisty road begins">{a ? `About ${a} km from the start` : "Right from the start"}, for {b - a} km</StopRow> },
     { km: b, row: <StopRow key={`e${b}`} icon="bend" title="Twisty road ends">About {b} km from the start</StopRow> },
   ]);
 }
+
+/** Said at the fill-up before a stretch with fewer stations than the app plans for. */
+const LongStretch = ({ km, start }: { km: number; start?: boolean }) => <p className="font-semibold text-[#854d0e]">{start ? "Leave with a full tank" : "Fill up here"}: your next fuel is {km} km further</p>;
 
 /** The day as a line of stops: start, fuel stops, visits, border crossings, twisty parts, and where you sleep. */
 export default function DayStops({ leg, stay, base, start, blocked = [], borders = [] }: { borders?: Crossing[]; leg: Leg; stay?: Stay; base: string; start?: string; blocked?: Spot[] }) {
@@ -56,7 +59,8 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <ol>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
       <StopRow icon="flag" title={<a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a>}>
-        {f.start_used ? `No fuel in ${from}: you leave with about ${f.start_used} km already on this tank` : "Full tank"}
+        {f.start_used ? `No fuel in ${from}: you leave with about ${f.start_used} km already on this tank` : f.start_long_km ? null : "Full tank"}
+        {f.start_long_km && <LongStretch km={f.start_long_km} start />}
       </StopRow>
       {f.stops.map((s, i) => (
         <Fragment key={i}>
@@ -65,6 +69,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
           <p>{i ? further(i, s.gap_km) : f.start_used ? `${s.km} km from the start, ${s.gap_km} km on this tank` : `${s.km} km from the start`}{s.pinned ? ", your choice" : ""}</p>
           {inSpot(s, blocked) && <p className="font-semibold text-alert">Reported closed or without fuel</p>}
           {s.warn && <p className="font-semibold text-alert">Beyond your bike&apos;s range</p>}
+          {s.long_km && !s.for_next_day && <LongStretch km={s.long_km} />}
           {s.for_next_day && <p className="font-semibold text-[#854d0e]">Fill up here: no fuel found in {to}</p>}
           <Link href={`${base}/stop/${i}`} className="lnk !text-[15px]">Skip or swap</Link>
         </StopRow>

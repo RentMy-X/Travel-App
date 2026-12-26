@@ -11,13 +11,20 @@ export const FAR_KM = 2000;
  * Between these countries the posts are quicker, and only 100 km comes off. Names as in src/data/africa-countries.json.
  */
 const EASY_BORDERS = ["South Africa", "Botswana", "Namibia", "Lesotho", "eSwatini"];
-export const slowBorder = (countries: string[]) => countries.some((c) => !EASY_BORDERS.includes(c));
+export const slowCountry = (c: string) => !EASY_BORDERS.includes(c);
+export const slowBorder = (countries: string[]) => countries.some(slowCountry);
 /** What is left of `km` on a day through these countries (null: no border). Once, however many crossings. */
 export function borderDayKm(km: number, countries: string[] | null | undefined): number {
   if (!countries) return km;
   const half = Math.round(km / 2);
   return Math.max(50, slowBorder(countries) ? half : Math.max(half, km - 100));
 }
+
+/**
+ * Fuel stops closer together in the African countries beyond those borders (Jesse, Dec 26): refuel after about two thirds of the
+ * bike's normal distance, so that a station that is dry or closed still leaves fuel to reach another one.
+ */
+export const closerKm = (refuelKm: number) => Math.round((refuelKm * 2) / 30) * 10;
 
 /** Leisurely pace (Jesse, Dec 25): 60% of the bike's daily limit. */
 export const LEISURELY = 0.6;

@@ -69,11 +69,15 @@ export type WeatherDay = {
   rain_chance: number | null; wind_ms: number | null; symbol: string | null; source: "forecast" | "seasonal"; fetched_at: string;
 };
 
-export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean };
+export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean;
+  /** Fill up here: the next fuel is this many km further, more than the app normally plans in this country. */
+  long_km?: number };
 export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   /** Fuel found within ~5 km of the day's end (null = the lookup failed; missing = old plan); the note when there is none. */
   dest_fuel?: boolean | null; dest_note?: string;
+  /** Refuel distance in countries where stops are planned closer together (lib/limits.ts closerKm), 0 when the day goes through none, missing on older plans; `start_long_km` is long_km for the start. */
+  closer_km?: number; start_long_km?: number;
   /** Km already on the tank when the day started, because the night's stop had no fuel. */
   start_used?: number;
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];

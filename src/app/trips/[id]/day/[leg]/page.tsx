@@ -53,7 +53,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />
         {f && (
           <p className="muted">
-            Refuel about every {f.refuel_km} km and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. Route and map: OSRM, © OpenStreetMap contributors.
+            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. Route and map: OSRM, © OpenStreetMap contributors.
           </p>
         )}
       </Screen>

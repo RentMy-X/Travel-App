@@ -1,5 +1,6 @@
 import raw from "@/data/africa-countries.json";
 import { haversineKm } from "./geo";
+import { slowCountry } from "./limits";
 
 /**
  * Border crossings on a day's route (Jesse, Dec 22): in Africa a border day has a lower daily limit (borderDayKm in limits.ts), for time
@@ -71,6 +72,12 @@ export function crossings(fuel: { line?: [number, number][]; route_km: number } 
   let total = 0;
   for (let i = 1; i < line.length; i++) total += haversineKm(line[i - 1], line[i]);
   return runs.slice(1).map((r, i) => ({ from: runs[i].c, to: r.c, km: Math.round((r.at * fuel.route_km) / (total || 1)) }));
+}
+
+/** The parts of a route (km along the line, [from, to]) in countries where fuel stops are planned closer together (closerKm in limits.ts). */
+export function closerParts(line: [number, number][] | undefined | null): [number, number][] {
+  const runs = countryRuns(line);
+  return runs.flatMap((r, i) => (slowCountry(r.c) ? [[r.at, runs[i + 1]?.at ?? Infinity] as [number, number]] : []));
 }
 
 /** The countries a route really goes through, in order, with how far along the line (km) each begins. */
