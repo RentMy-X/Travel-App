@@ -1,63 +1,50 @@
-import CategoryPicker from "@/components/CategoryPicker";
-import SaveButton from "@/components/SaveButton";
-import { saveMasterItem } from "@/app/actions";
+import Link from "next/link";
+import { setOwnActive } from "@/app/actions";
+import ActionButton from "@/components/ActionButton";
+import Icon from "@/components/Icon";
+import { byCategory, ItemRows, ListTabs } from "@/components/ListRows";
+import { RowBody } from "@/components/Screen";
+import { isAdmin } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { categories } from "@/lib/trips";
 import type { PackingItem } from "@/lib/types";
 
-export default async function MasterList() {
-  const items = await sql<PackingItem[]>`select * from travel.packing_items order by active desc, category, name`;
-  const cats = await categories();
+/** The rider's own list, used for every new trip: their own items, and what came from the Default list. */
+export default async function MyList() {
+  const items = await sql<PackingItem[]>`select * from travel.packing_items order by sort, name`;
+  const order = await categories();
+  const on = items.filter((i) => i.active), off = items.filter((i) => !i.active);
+  const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;
   return (
     <>
-      <p className="muted">
-        Your master packing list, grouped by category. Tap a category or type a new one. Leave a condition empty to mean &quot;any&quot;. Separate several values with commas. Modes: air, car,
-        motorcycle, moto_support. Items you add on a trip land here too.
-      </p>
-      {[null, ...items].map((i) => (
-        <details key={i?.id ?? "new"} className={`card ${i && !i.active ? "opacity-60" : ""}`} open={!i}>
-          <summary className="cursor-pointer">
-            {i ? (
-              <>
-                <span className="font-medium">{i.name}</span> <span className="muted">· {i.category}</span>
-                {i.times_packed > 0 && <span className="muted"> · unused {i.times_unused}/{i.times_packed}</span>}
-                {!i.bike_ok && <span className="muted"> · vehicle only</span>}
-                {!i.active && <span className="muted"> · off</span>}
-              </>
-            ) : <span className="font-medium text-sea">＋ Add an item</span>}
-          </summary>
-          <form action={saveMasterItem} className="mt-3 space-y-2">
-            <input type="hidden" name="id" value={i?.id ?? ""} />
-            <input name="name" className="input" defaultValue={i?.name} placeholder="Item" />
-            <CategoryPicker name="category" categories={cats} defaultValue={i?.category ?? ""} />
-            <label className="block"><span className="label">Modes</span><input name="modes" className="input" defaultValue={i?.modes.join(", ")} /></label>
-            <label className="block"><span className="label">Trip kinds</span><input name="kinds" className="input" defaultValue={i?.kinds.join(", ")} /></label>
-            <label className="block"><span className="label">Activities</span><input name="activities" className="input" defaultValue={i?.activities.join(", ")} /></label>
-            <label className="block"><span className="label">Accommodation</span><input name="accommodations" className="input" defaultValue={i?.accommodations.join(", ")} /></label>
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="w-20"><span className="label">Qty</span><input name="qty" type="number" className="input" defaultValue={i?.qty ?? 1} /></label>
-              <label className="flex-1"><span className="label">Fits on the bike?</span>
-                <select name="bike_ok" className="input" defaultValue={i && !i.bike_ok ? "no" : "yes"}>
-                  <option value="yes">Yes</option>
-                  <option value="no">No, too big</option>
-                </select>
-              </label>
-              <label className="flex-1"><span className="label">With a support vehicle</span>
-                <select name="default_location" className="input" defaultValue={i?.default_location ?? "bag"}>
-                  <option value="bag">In the support vehicle</option>
-                  <option value="bike">On the bike</option>
-                </select>
-              </label>
-              {i && (
-                <label className="w-24"><span className="label">Status</span>
-                  <select name="active" className="input" defaultValue={i.active ? "on" : "off"}><option value="on">On</option><option value="off">Off</option></select>
-                </label>
-              )}
-            </div>
-            <div className="text-right"><SaveButton label={i ? "Save" : "Add"} /></div>
-          </form>
-        </details>
+      {(await isAdmin()) && <ListTabs on="own" />}
+      <p className="text-[15px] leading-snug text-muted">This list is used for all your future trips. Only you see it.</p>
+      <h2 className="text-[22px] leading-tight font-bold">Your own items</h2>
+      {byCategory(on.filter((i) => !i.default_id), order).map(([c, l]) => (
+        <section key={c}><h3 className="h2 mb-1.5">{c}</h3><ItemRows items={l} base="/settings/packing/item" /></section>
       ))}
+      {!on.some((i) => !i.default_id) && <p>None yet. Items you add yourself appear here.</p>}
+      <section>
+        <h2 className="mb-2 text-[22px] leading-tight font-bold">From the Default list</h2>
+        {byCategory(on.filter((i) => i.default_id), order).map(([c, l]) => (
+          <details key={c} className="group">
+            <summary className="row cursor-pointer list-none"><RowBody title={c} sub={`${l.length} item${l.length === 1 ? "" : "s"}`} right={chevron} /></summary>
+            <div className="pb-4 pl-3"><ItemRows items={l} base="/settings/packing/item" /></div>
+          </details>
+        ))}
+        {off.length > 0 && (
+          <details className="group">
+            <summary className="row cursor-pointer list-none"><RowBody title="Taken off your list" sub={`${off.length} item${off.length === 1 ? "" : "s"}`} right={chevron} /></summary>
+            <ul className="pb-4 pl-3">
+              {off.map((i) => (
+                <li key={i.id} className="row !min-h-[50px] !py-1"><span className="flex-1 font-semibold">{i.name}</span>
+                  <ActionButton action={setOwnActive.bind(null, i.id, true)} className="lnk" pendingText="Saving…">Put back</ActionButton></li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+      <Link href="/settings/packing/item/new" className="btn w-full">Add an item</Link>
     </>
   );
 }

@@ -1,30 +1,26 @@
 "use client";
 
-import { nudge } from "./Nudge";
 import { useOptimistic, useState, useTransition } from "react";
-import { addTripItem, removeTripItem, setItem } from "@/app/actions";
-import CategoryPicker from "./CategoryPicker";
+import Link from "next/link";
+import { setItem } from "@/app/actions";
 import Icon from "./Icon";
-import { Busy } from "./Spinner";
 import type { Location, TripItem } from "@/lib/types";
 
 type Item = TripItem & { hint: string | null };
-type Patch = { packed?: boolean; qty?: number; location?: Location; shared?: boolean; other_carries?: boolean };
+type Patch = { packed?: boolean; important?: boolean; qty?: number; location?: Location; shared?: boolean; other_carries?: boolean };
 
-export default function PackList({ tripId, kind, support, bike, group, undated, items, categories, clothing }: {
-  tripId: number; kind: string; support: boolean; bike: boolean; group: boolean; undated: boolean; items: Item[]; categories: string[]; clothing?: string;
+export default function PackList({ tripId, support, group, undated, items, clothing }: {
+  tripId: number; support: boolean; group: boolean; undated: boolean; items: Item[]; clothing?: string;
 }) {
-  const [list, patch] = useOptimistic(items, (state: Item[], p: { id: number; remove?: boolean } & Patch) =>
-    p.remove ? state.filter((i) => i.id !== p.id) : state.map((i) => (i.id === p.id ? { ...i, ...p } : i)),
+  const [list, patch] = useOptimistic(items, (state: Item[], p: { id: number } & Patch) =>
+    state.map((i) => (i.id === p.id ? { ...i, ...p } : i)),
   );
   const [, start] = useTransition();
   const [hidePacked, setHidePacked] = useState(false);
   const [side, setSide] = useState<"bike" | "vehicle">("bike");
   const [menu, setMenu] = useState<number | null>(null);
-  const [adding, setAdding] = useState(false);
   const update = (id: number, p: Patch) =>
     start(async () => { patch({ id, ...p }); await setItem(id, p); });
-  const remove = (id: number) => start(async () => { patch({ id, remove: true }); await removeTripItem(id); });
 
   // Group gear that someone else carries stays in sight but isn't part of the rider's own packing (Jesse, Dec 25).
   const own = list.filter((i) => !i.other_carries);
@@ -92,17 +88,23 @@ export default function PackList({ tripId, kind, support, bike, group, undated, 
                             {i.hint && !i.other_carries && <span className="block text-sm text-[#854d0e]">{i.hint[0].toUpperCase() + i.hint.slice(1)}, maybe leave it?</span>}
                           </span>
                         </label>
+                        {i.important && !i.other_carries && <span role="img" aria-label="Important Item, reminder on the morning of departure" className="flex shrink-0 text-sea-dark"><Icon name="bell" size={20} /></span>}
                         <button type="button" aria-label={`Change ${i.name}`} aria-expanded={menu === i.id} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted active:bg-sand" onClick={() => setMenu(menu === i.id ? null : i.id)}><Icon name="more" /></button>
                       </div>
                       {menu === i.id && (
-                        <div className="mb-2 flex flex-wrap items-center gap-x-5 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1.5">
-                          <span className="flex items-center gap-1 py-1">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-5 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1.5">
+                          <label className="flex min-h-14 w-full cursor-pointer items-start gap-3.5 py-2 text-[17px] leading-snug font-semibold">
+                            <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={!!i.important} onChange={(e) => update(i.id, { important: e.target.checked })} />
+                            <span>Important Item<span className="block text-[15px] font-normal text-muted">Remind me on the morning of departure</span></span>
+                          </label>
+                          <span className="flex w-full items-center gap-1 py-1">
+                            <span className="flex-1 text-[17px] font-semibold">How many</span>
                             <button type="button" aria-label="One less" className="size-11 rounded-xl border border-line bg-white text-xl" onClick={() => update(i.id, { qty: Math.max(1, Number(i.qty) - 1) })}>−</button>
                             <b className="w-9 text-center">{Number(i.qty)}</b>
                             <button type="button" aria-label="One more" className="size-11 rounded-xl border border-line bg-white text-xl" onClick={() => update(i.id, { qty: Number(i.qty) + 1 })}>＋</button>
                           </span>
                           {support && <button type="button" className="lnk" onClick={() => { setMenu(null); update(i.id, { location: sideOf(i) === "bike" ? "vehicle" : "bike" }); }}>{sideOf(i) === "bike" ? "Move to the vehicle" : "Move to the bike"}</button>}
-                          <button type="button" className="lnk !text-alert" onClick={() => { setMenu(null); remove(i.id); }}>Take off the list</button>
+                          <Link href={`/trips/${tripId}/pack/off/${i.id}`} className="lnk">Take off the list</Link>
                           {group && i.source !== "clothing" && (
                             <div className="w-full border-t border-line">
                               <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
@@ -131,55 +133,12 @@ export default function PackList({ tripId, kind, support, bike, group, undated, 
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-6 border-t border-line">
-        <button type="button" className="lnk" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add an item"}</button>
+      <div className="border-t border-line pt-3.5 text-center">
+        <Link href={`/trips/${tripId}/pack/add`} className="btn w-full">Add an item</Link>
         {packed > 0 && <button type="button" className="lnk !text-muted" onClick={() => setHidePacked(!hidePacked)}>{hidePacked ? "Show packed items" : "Hide packed items"}</button>}
       </div>
-      {adding && <AddItem tripId={tripId} kind={kind} bike={bike} categories={categories} />}
       {group && <p className="muted">Riding in a group: tap the three dots next to an item to share it, and say who carries it.</p>}
       <p className="muted">{undated ? "Your clothing appears here once you set dates, because it follows the weather." : "Clothing amounts follow the weather and your rules. An amount you change by hand stays as you set it."}</p>
     </>
-  );
-}
-
-export function AddItem({ tripId, kind, bike, categories, source = "added" }: {
-  tripId: number; kind: string; bike: boolean; categories: string[]; source?: "added" | "forgot";
-}) {
-  const [bikeOk, setBikeOk] = useState(true);
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [remember, setRemember] = useState<"like" | "kind" | "all" | "none">("like");
-  const [added, setAdded] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const add = () => start(async () => { await addTripItem(tripId, name, category, remember, source, bikeOk); nudge(); setAdded(name.trim()); setName(""); setCategory(""); setBikeOk(true); });
-  return (
-    <section className="space-y-4">
-      <label className="block"><span className="label">{source === "forgot" ? "What did you forget?" : "Item"}</span>
-        <input className="input" value={name} onChange={(e) => { setName(e.target.value); setAdded(null); }}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (name.trim()) add(); } }} /></label>
-      <CategoryPicker categories={categories} value={category} onChange={setCategory} />
-      {(bike || /camp/i.test(category)) && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex-1 font-semibold">Fits on the motorcycle?</span>
-          <button type="button" aria-pressed={bikeOk} className={`chip ${bikeOk ? "chip-on" : ""}`} onClick={() => setBikeOk(true)}>Yes</button>
-          <button type="button" aria-pressed={!bikeOk} className={`chip ${!bikeOk ? "chip-on" : ""}`} onClick={() => setBikeOk(false)}>No, too big</button>
-        </div>
-      )}
-      <fieldset>
-        <legend className="font-semibold">Remember it for</legend>
-        {([
-          ["like", "Trips like this one"],
-          ["kind", `All ${kind.toLowerCase()} trips`],
-          ["all", "Every trip"],
-          ["none", "Just this trip"],
-        ] as const).map(([v, l]) => (
-          <label key={v} className="flex min-h-11 items-center gap-3">
-            <input type="radio" name={`remember-${source}`} className="size-[22px] accent-sea" checked={remember === v} onChange={() => setRemember(v)} /> {l}
-          </label>
-        ))}
-      </fieldset>
-      <button type="button" className={source === "forgot" ? "btn-ghost w-full" : "btn w-full"} disabled={!name.trim() || pending} onClick={add}>{pending ? <Busy>Adding…</Busy> : "Add it"}</button>
-      {added && <p role="status" className="font-semibold">{added} is added.</p>}
-    </section>
   );
 }
