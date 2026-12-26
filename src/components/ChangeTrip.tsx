@@ -1,0 +1,72 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { fmtRange } from "@/lib/dates";
+import { nudge } from "./Nudge";
+import { Busy } from "./Spinner";
+
+type Range = { start: string; end: string };
+type Ask = { ask: { days: number; later: Range; earlier: Range | null }; plan: unknown; sig: string };
+export type TripChange = { bike: number } | { pace: "leisurely" | "longer" };
+
+/**
+ * Saves another bike or pace. When that needs new towns, the app plans them by itself; the rider is only asked where extra days go.
+ * `form` shows until it is saving. `onDone`: saved, and the towns stayed (`few`: too few towns were found for new ones).
+ */
+export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onUndo, children }: {
+  tripId: number; change: TripChange | null; busyText: string; undo: string;
+  onDone: (few: boolean) => void; onUndo: () => void; children: (save: () => void) => React.ReactNode;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = useRef(false);
+
+  const send = async (grow?: "later" | "earlier") => {
+    if (running.current || !change) return;
+    running.current = true;
+    setBusy(true); setError(null);
+    try {
+      const r = await fetch(`/api/trips/${tripId}/change`, {
+        method: "POST", signal: AbortSignal.timeout(280_000),
+        body: JSON.stringify({ ...change, ...(grow && ask ? { grow, plan: ask.plan, sig: ask.sig } : {}) }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? "");
+      if (j.ask) setAsk(j);
+      else {
+        setAsk(null);
+        // New days are best seen in the list of days.
+        if (j.was) router.push(`/trips/${tripId}?was=${j.was}&by=${"bike" in change ? "bike" : "pace"}${j.early ? "&early=1" : ""}`);
+        else onDone(!!j.few);
+        router.refresh();
+        nudge();
+      }
+    } catch (e) {
+      const ours = e instanceof Error && e.name !== "TimeoutError" && !(e instanceof TypeError) && e.message;
+      setError(ours || "No answer came back. Check your connection and reload the page to see whether the change was saved.");
+      setAsk(null);
+    }
+    setBusy(false);
+    running.current = false;
+  };
+
+  if (busy) return <p className="muted"><Busy>{ask ? "Saving…" : busyText}</Busy></p>;
+  if (ask) {
+    const { days, later, earlier } = ask.ask;
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-xl leading-tight font-bold">The trip needs {days} more day{days === 1 ? "" : "s"}</h3>
+          <p className="mt-1 leading-snug">Shorter days mean more nights on the way. {earlier ? "Do you want to end later or leave earlier?" : "The trip will end later."}</p>
+        </div>
+        <button type="button" className="btn w-full" onClick={() => send("later")}>End later: {fmtRange(later.start, later.end)}</button>
+        {earlier && <button type="button" className="btn-ghost w-full" onClick={() => send("earlier")}>Leave earlier: {fmtRange(earlier.start, earlier.end)}</button>}
+        <button type="button" className="lnk" onClick={() => { setAsk(null); onUndo(); }}>{undo}</button>
+      </div>
+    );
+  }
+  return <>{children(() => send())}{error && <p className="font-semibold text-alert">{error}</p>}</>;
+}

@@ -1,7 +1,7 @@
 import { limitState } from "./limits";
 import { lateVisit } from "./visits";
 import { appNight, askNewTowns } from "./newTowns";
-import { daysBetween, fmtDay, iso, isUndated, restDays, tripDay } from "./dates";
+import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
 import type { DayLimit, dayLimits } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
 import type { Balance } from "@/components/BalanceDays";
@@ -31,7 +31,7 @@ export function balanceFor({ trip, legs, stays }: T, legId: number | string, lim
 
 /** The first thing to decide on a day, or null. Choices that change the route or the limit come before the length. */
 export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
-  if (l.mode === "air") return null;
+  if (l.mode === "air" || l.day < today()) return null; // a day already ridden has nothing left to decide
   if (!l.vehicle_id) return "bike";
   if (!l.fuel) return "unplanned";
   const lim = limitOf(l), f = l.fuel;

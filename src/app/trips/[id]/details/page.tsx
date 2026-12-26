@@ -9,6 +9,7 @@ import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, to
 import { sql } from "@/lib/db";
 import { distanceParts } from "@/lib/distance";
 import { haversineKm } from "@/lib/geo";
+import { mustReplan } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
@@ -61,6 +62,8 @@ export default async function Details({ params, searchParams }: { params: Promis
   const undated = isUndated(start);
   const until = undated ? 0 : daysBetween(today(), start);
   const fullKm = limitOf({ vehicle_id: bike?.id ?? null }).km;
+  // Bikes whose shorter reach makes the app choose new towns by itself, with their km a day on this trip.
+  const shorter = Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id, trip_id: trip.id, mode: "motorcycle" }).km] as const).filter(([, km]) => mustReplan(trip, km, today())));
   const seasonal = weather.some((w) => w.source === "seasonal");
   const lows = weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
   const range = lows.length && highs.length ? `${Math.min(...lows)}–${Math.max(...highs)}°` : "";
@@ -83,7 +86,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
           newTowns={newTownsStep(t, limitOf, today())}
-          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm } : null} />
+          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: trip.towns_km != null && trip.towns_km < fullKm && end >= today() } : null} shorter={shorter} />
 
         <section className="border-b border-line">
           <details className="group">
