@@ -1,6 +1,7 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
+import { cityOf, townsOnly } from "./cities";
 import { familiar, isMunicipality, newNameFor, region } from "./names";
 
 /** Straight-line km past all these places. */
@@ -130,9 +131,9 @@ type NearPlace = { name: string; lat: number; lon: number; big: boolean };
 async function photonReverse(lat: number, lon: number): Promise<NearPlace[]> {
   const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&osm_tag=place&radius=40&limit=10&lang=en`;
   const j = await fetchJson<{ features: (PhotonFeature & { properties: { osm_value?: string } })[] }>(url, { timeoutMs: 8000 });
-  return j.features
+  return townsOnly(j.features
     .filter((f) => ["city", "town", "village"].includes(f.properties.osm_value ?? "") && f.properties.name)
-    .map((f) => ({ name: clean(f.properties.name!), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], big: f.properties.osm_value !== "village" }));
+    .map((f) => ({ name: clean(f.properties.name!), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], big: f.properties.osm_value !== "village" })));
 }
 
 /** The settlement Nominatim puts this point in (town zoom). */
@@ -141,7 +142,7 @@ async function nominatimReverse(lat: number, lon: number): Promise<NearPlace[]> 
   const h = await fetchJson<NominatimHit>(url, { headers: { "Accept-Language": "en" }, timeoutMs: 8000 });
   const a = h.address ?? {};
   const name = a.city || a.town || a.village || a.hamlet || a.suburb;
-  return name ? [{ name: clean(name), lat: +h.lat, lon: +h.lon, big: !a.village && !a.hamlet }] : [];
+  return name ? [{ name: cityOf({ lat, lon })?.name ?? clean(name), lat: +h.lat, lon: +h.lon, big: !a.village && !a.hamlet }] : [];
 }
 
 /** "Keimoes", or "12 km from Kenhardt" when the point is outside a town. Prefers real towns over nearby hamlets. */

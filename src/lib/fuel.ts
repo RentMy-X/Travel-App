@@ -3,6 +3,7 @@ import { preferredStation } from "./stations";
 import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
+import { type City, cityOf, nearestTown, stopTown, townsOnly } from "./cities";
 import { familiar, isMunicipality } from "./names";
 import { closerParts, crossesElsewhere } from "./borders";
 import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
@@ -234,9 +235,9 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
   if (todo.length && !places.length) {
     const q = `[out:json][timeout:25];(${todo.map((s) => `node[place~"^(city|town|village)$"](around:30000,${s.lat.toFixed(4)},${s.lon.toFixed(4)});`).join("")});out tags;`;
     try {
-      places = (await overpassAny(q, "map", 25000))
+      places = townsOnly((await overpassAny(q, "map", 25000))
         .filter((el) => el.tags?.name && el.lat != null)
-        .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" }));
+        .map((el) => ({ name: el.tags!["name:en"] || el.tags!.name, lat: el.lat!, lon: el.lon!, big: el.tags!.place !== "village" })));
     } catch {
       /* fall back to the per-stop lookups below */
     }
@@ -244,7 +245,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
   const out: string[] = [];
   for (const s of stops) {
     // One at a time: Nominatim allows one request a second.
-    out.push((s.city && !isMunicipality(s.city) ? s.city : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Refueling Point (town lookup failed, tap Re-plan)");
+    out.push((s.city && !isMunicipality(s.city) ? stopTown({ ...s, name: s.city }) : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Refueling Point (town lookup failed, tap Re-plan)");
   }
   return out.map(familiar);
 }
@@ -567,7 +568,8 @@ export async function routeLine(points: Place[]): Promise<{ line: [number, numbe
   return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km) };
 }
 
-export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean; big?: boolean };
+/** `off`: extra km from the road to the middle of a city further than 8 km from it. */
+export type TownOption = { name: string; lat: number; lon: number; km: number; fuel: boolean; big?: boolean; off?: number };
 /** Places to stay and to eat in a town, as far as the map knows. */
 export type TownHas = { beds: number; meals: number };
 
@@ -590,6 +592,9 @@ export function nightLookups() {
     },
   };
 }
+
+/** The middle of a city can be this far from a road that only passes its suburbs. */
+const CITY_KM = 15;
 
 /**
  * Towns close to the point `targetKm` along a planned route line ([lat, lon] about every km).
@@ -618,19 +623,30 @@ export async function townsNear(line: [number, number][], targetKm: number, all 
     }
     if (!els) els = await overpassAny(q, "map");
     const fuel = els.filter((e) => e.tags?.amenity === "fuel").map((e) => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon] as [number, number]).filter(([a, b]) => a != null && b != null);
+    const fuelNear = (p: [number, number]) => fuel.some((f) => haversineKm(p, f) <= 3);
+    const toRoad = (p: [number, number]) => window.reduce((b, s) => { const d = haversineKm(p, s.pt); return d < b.d ? { km: s.km, d } : b; }, { km: 0, d: Infinity });
+    const places = els.flatMap((el) => (el.tags?.place && el.tags.name && el.lat != null && el.lon != null
+      ? [{ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, big: el.tags.place !== "village" }] : []));
     const out: (TownOption & { score: number })[] = [];
-    for (const el of els) {
-      if (!el.tags?.place || !el.tags.name || el.lat == null || el.lon == null) continue;
-      const pt: [number, number] = [el.lat, el.lon];
-      let best = { km: 0, d: Infinity };
-      for (const s of window) {
-        const d = haversineKm(pt, s.pt);
-        if (d < best.d) best = { km: s.km, d };
-      }
+    const cities = new Map<string, City & { fuel: boolean }>();
+    const add = (t: City & { big: boolean }, best: { km: number; d: number }, hasFuel: boolean, off = 0) => out.push({
+      name: t.name, lat: t.lat, lon: t.lon, km: Math.round(best.km), fuel: hasFuel, big: t.big, ...(off ? { off } : {}),
+      score: Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (t.big ? 0 : 15) + best.d,
+    });
+    for (const p of places) {
+      const best = toRoad([p.lat, p.lon]);
       if (best.d > 8) continue;
-      const hasFuel = fuel.some((f) => haversineKm(pt, f) <= 3);
-      const score = Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (el.tags.place === "village" ? 15 : 0) + best.d;
-      out.push({ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, km: Math.round(best.km), fuel: hasFuel, big: el.tags.place !== "village", score });
+      const hasFuel = fuelNear([p.lat, p.lon]), city = cityOf(p);
+      // A suburb stands for its city: the city itself is offered, once (Jesse, Dec 26).
+      if (city) cities.set(city.name, { ...city, fuel: hasFuel || !!cities.get(city.name)?.fuel });
+      else if (p.big || !nearestTown(p, places)) add(p, best, hasFuel);
+    }
+    const first = samples[0].km, last = samples[samples.length - 1].km;
+    for (const c of cities.values()) {
+      const best = toRoad([c.lat, c.lon]);
+      // The road passes the city nearest somewhere outside this stretch: another stretch offers it.
+      const cut = (best.km === window[0].km && best.km > first) || (best.km === window[window.length - 1].km && best.km < last);
+      if (best.d <= CITY_KM && !cut) add({ ...c, big: true }, best, c.fuel || fuelNear([c.lat, c.lon]), best.d > 8 ? Math.round(best.d) : 0);
     }
     const seen = new Set<string>();
     return out.sort((a, b) => a.score - b.score).filter((t) => !seen.has(t.name) && !!seen.add(t.name)).slice(0, all ? 30 : 3)

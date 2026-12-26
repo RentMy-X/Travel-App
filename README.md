@@ -7,6 +7,7 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 - **Clothing:** amounts from editable rules (days one item lasts, or a fixed number; smallest and largest; conditions on cold, heat, rain or activity).
 - **Packing list:** every rider has their own list (`packing_items`), which starts from the Default list (`default_items`, changed only by an admin, see `src/lib/admin.ts`). Items can be limited to border, camping or support-vehicle trips; border items follow the planned route (`syncList` in `src/lib/trips.ts`). Important items come back as a reminder on the morning of departure.
 - **Fuel stops:** route from OSRM (OpenStreetMap), fuel stations from Overpass, stops chosen from each vehicle's refuel distance and maximum range.
+- **Towns, not suburbs:** where the app itself names a place, a suburb goes by its city (`src/lib/cities.ts`). City list: [GeoNames](https://www.geonames.org), CC BY 4.0. Places the rider picks keep their own name.
 - **Tips:** "Add a tip" saves the spot with one tap; details, a photo or another place can be added later. Tips wait on the phone without signal (`src/lib/tipStore.ts`, `public/sw.js`). Fuel tips change the fuel stops (`src/lib/tips.ts`); all others are shown on days that pass the spot. The app asks for missing details only at a standstill of 10 minutes, by GPS speed while it is open (`src/lib/motion.ts`).
 - **Before you go:** pre-departure checklist by mode.
 - **Review:** mark unused items, add forgotten ones, write notes. Feeds later trips.

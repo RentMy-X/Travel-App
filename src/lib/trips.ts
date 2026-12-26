@@ -4,6 +4,7 @@ import { borderDayKm, paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
+import { stopTown } from "./cities";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
 import { sameTown, visitShare } from "./visits";
@@ -118,6 +119,7 @@ export async function loadTrip(id: number) {
     check_in: iso(s.check_in),
     check_out: iso(s.check_out),
   }));
+  for (const l of legs) for (const s of l.fuel?.stops ?? []) s.name = stopTown(s); // plans saved before suburbs went by their city
   await repairMunicipalNames(id, legs, stays);
   if (trip.start_date !== trip.end_date) {
     await mergeNoNightStops(id, legs, stays);

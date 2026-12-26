@@ -55,10 +55,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const seen = new Map<string, TownOption>();
     for (const f of [0.55, 0.7, 0.85, 0.97]) {
       for (const town of await townsNear(line, reach * f)) {
-        if (seen.has(town.name) || town.km * scale > limit + 5) continue;
-        if (limit > borderLimit && town.km * scale > borderLimit + 5 && town.km * scale > over(bordersBefore(line, town.km)) + 5) continue;
-        if (costs && town.km * scale > limit - spent(town.km * scale) + 5) continue;
-        seen.set(town.name, { ...town, km: Math.round(town.km * scale) });
+        const off = town.off ?? 0;
+        if (seen.has(town.name) || town.km * scale + off > limit + 5) continue;
+        if (limit > borderLimit && town.km * scale + off > borderLimit + 5 && town.km * scale + off > over(bordersBefore(line, town.km)) + 5) continue;
+        if (costs && town.km * scale + off > limit - spent(town.km * scale) + 5) continue;
+        seen.set(town.name, { ...town, km: Math.round(town.km * scale + off) });
       }
     }
     return Response.json({ limit, borderLimit: limit > borderLimit ? borderLimit : undefined, visits: visitOff > 0 || undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });

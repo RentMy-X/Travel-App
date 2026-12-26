@@ -1,5 +1,6 @@
 import { stationsAround } from "./fuel";
 import { haversineKm, reverseTown } from "./geo";
+import { cityOf } from "./cities";
 import { geoapifyKey, gThingsAround, gTownsAround } from "./geoapify";
 
 export type Around = { town: string; things: { name: string; kind: string; m: number }[] };
@@ -18,7 +19,11 @@ export async function spotAround(lat: number, lon: number): Promise<Around> {
   if (geoapifyKey()) {
     try {
       const t = (await gTownsAround(lat, lon, 60000)).sort((a, b) => far(a) * (a.big ? 0.6 : 1) - far(b) * (b.big ? 0.6 : 1))[0];
-      if (t) town = far(t) <= 2 ? `In ${t.name}` : `${Math.round(far(t))} km ${side(t, lat, lon)} of ${t.name}`;
+      if (t) {
+        // In a suburb is in its city; beside one, the distance is from the middle of the city.
+        const c = far(t) <= 2 ? t : cityOf(t) ?? t;
+        town = far(c) <= 2 ? `In ${c.name}` : `${Math.round(far(c))} km ${side(c, lat, lon)} of ${c.name}`;
+      }
     } catch (e) { console.error("Town lookup for a spot failed", e); }
   }
   if (!town) town = await reverseTown(lat, lon);
