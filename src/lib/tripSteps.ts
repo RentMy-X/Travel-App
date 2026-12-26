@@ -34,13 +34,20 @@ export function keptShort(legs: Leg[], legId: number | string): boolean {
   return !!a?.short_ok && !!b && a.short_ok === shortKey(a, b);
 }
 
-/** A short day (under half the limit) ending at a stop the app added, followed by a long day: suggest moving that stop. */
+/** With less riding than this, and the next day short enough to ride on, a night is hardly ever meant. */
+const TINY_KM = 50;
+/**
+ * A short day (under half the limit) ending at a stop the app added, followed by a long day: suggest moving that stop.
+ * `skip`: a day of a few km that fits in one ride with the next: suggest riding on instead.
+ */
 export function balanceFor({ trip, legs, stays }: T, legId: number | string, limitOf: LimitOf): Balance | undefined {
   const [a, b] = withNext(legs, legId), start = iso(trip.start_date);
   if (!a?.fuel || !b?.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return undefined;
   const stay = stays.find((s) => s.added && !s.fixed && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
-  if (!stay || limitOf(b).longer || limitOf(a).visits || a.fuel.route_km >= limitOf(a).km / 2 || b.fuel.route_km < limitOf(b).km * 0.75) return undefined;
-  return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm: a.fuel.route_km, bKm: b.fuel.route_km, stop: short(a.to_place.name) };
+  if (!stay || limitOf(b).longer || limitOf(a).visits) return undefined;
+  const aKm = a.fuel.route_km, bKm = b.fuel.route_km, skip = aKm < TINY_KM && aKm + bKm <= limitOf(b).km && !samePlace(a.from_place, b.to_place);
+  if (!skip && (aKm >= limitOf(a).km / 2 || bKm < limitOf(b).km * 0.75)) return undefined;
+  return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm, bKm, stop: short(a.to_place.name), from: short(a.from_place.name), end: b.to_place, skip };
 }
 
 /** The first thing to decide on a day, or null. Choices that change the route or the limit come before the length. */
@@ -81,7 +88,7 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
     case "twisty": return "Twisty: go slower?";
     case "visit": return `Sleep in ${short(lateVisit(l, lim)?.place.name ?? "")}?`;
     case "long": return `${l.fuel!.route_km - lim.km} km too long`;
-    case "balance": return "Short, then long";
+    case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${l.fuel!.route_km} km` : "Short, then long";
   }
 }
 
@@ -221,7 +228,8 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
         const why = limits.size === 1 && !lim.visits ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
         return step(`Fix ${days(same.length, "long day")}`, `${daysText} ${each ? "are" : "is"} longer than ${why}.`, `Fix ${nameOf(l)}`, `fix ${days(same.length, "long day")}`);
       }
-      case "balance": return step(`Even out ${nameOf(l)}`, "A short day is followed by a long one. Sleeping further on makes both easier.", `Open ${nameOf(l)}`, "even out two days");
+      case "balance": if (balanceFor(t, l.id, limitOf)?.skip) return step(`Only ${l.fuel!.route_km} km on ${nameOf(l)}`, "You can ride on to the next stop the same day.", `Open ${nameOf(l)}`, `look at ${nameOf(l)}`);
+        return step(`Even out ${nameOf(l)}`, "A short day is followed by a long one. Sleeping further on makes both easier.", `Open ${nameOf(l)}`, "even out two days");
     }
   };
   if (open.length) return decide(open);

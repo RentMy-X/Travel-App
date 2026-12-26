@@ -4,6 +4,18 @@ import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
 import { familiar, isMunicipality, newNameFor, region } from "./names";
 
 /** Straight-line km past all these places. */
+/** How far a point is from a road ([lat, lon] points), in km as the crow flies. */
+export function kmToLine(p: { lat: number; lon: number }, line: [number, number][]): number {
+  const cos = Math.cos((p.lat * Math.PI) / 180);
+  let best = Infinity;
+  for (let i = 0; i < line.length; i++) {
+    const a = line[Math.max(0, i - 1)], b = line[i];
+    const ax = (a[1] - p.lon) * cos, ay = a[0] - p.lat, dx = (b[1] - a[1]) * cos, dy = b[0] - a[0], len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy) * 111.2);
+  }
+  return best;
+}
 export const crowKm = (ps: { lat: number; lon: number }[]) => ps.slice(1).reduce((a, p, i) => a + haversineKm([ps[i].lat, ps[i].lon], [p.lat, p.lon]), 0);
 
 export function haversineKm(a: [number, number], b: [number, number]): number {

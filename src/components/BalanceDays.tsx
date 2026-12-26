@@ -3,38 +3,42 @@
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import Spinner, { Busy } from "./Spinner";
-import { balanceTowns, keepShortDay, moveOvernight } from "@/app/actions";
-import type { TownOption } from "@/lib/fuel";
+import { useChange } from "./Refused";
+import { balanceTowns, changeDayEnd, type EvenTown, keepShortDay, moveOvernight } from "@/app/actions";
 import type { Place } from "@/lib/types";
 
-export type Balance = { legA: number; legB: number; labelA: string; labelB: string; aKm: number; bKm: number; stop: string };
+/** `end`: where the second day ends. `skip`: the first day is only a few km, and both fit in one. */
+export type Balance = { legA: number; legB: number; labelA: string; labelB: string; aKm: number; bKm: number; stop: string; from: string; end: Place; skip: boolean };
 
 /** Suggest moving an added overnight stop further along, so a short day and the long day after it even out. */
 export default function BalanceDays({ b }: { b: Balance }) {
-  const [towns, setTowns] = useState<TownOption[] | null>(null);
+  const [towns, setTowns] = useState<EvenTown[] | null>(null);
+  const [straight, setStraight] = useState<number | null>(b.skip ? b.aKm + b.bKm : null);
+  const ride = useChange();
   const [error, setError] = useState<string | null>(null);
   // Which action is running; the transition's pending flag says whether it still is.
   const [mode, setMode] = useState<"finding" | "moving" | "keeping">("finding");
   const [pending, start] = useWork();
   const step = pending ? mode : "idle";
   const half = Math.round((b.aKm + b.bKm) / 2);
-  const target = half - b.aKm; // km into the second day
+  const end = b.end.name.split(",")[0], day = b.labelA.split(" · ")[0];
 
   const find = () => {
     setMode("finding");
     start(async () => {
       setError(null);
       try {
-        const r = await balanceTowns(b.legB, target);
+        const r = await balanceTowns(b.legA, b.legB);
         setTowns(r.towns.length ? r.towns : null);
-        if (r.error) setError(r.towns.length ? r.error : `${r.error} Try again in a minute by tapping the button again.`);
+        setStraight(r.straight ?? null);
+        if (r.error) setError(r.error);
       } catch {
         setError("That didn't go through. Reload the page and try again.");
       }
     });
   };
 
-  const use = (t: TownOption) => {
+  const use = (t: EvenTown) => {
     setMode("moving");
     start(async () => {
       setError(null);
@@ -64,10 +68,18 @@ export default function BalanceDays({ b }: { b: Balance }) {
   return (
     <section className="problem">
       <div>
-        <h2 className="text-[21px] leading-tight font-bold">A short day, then a long one</h2>
-        <p className="mt-1 leading-snug">{b.labelA.split(" · ")[0]} is {b.aKm} km and {b.labelB.split(" · ")[0].toLowerCase()} is {b.bKm} km. Sleep further on than {b.stop} and each day is about {half} km.</p>
+        <h2 className="text-[21px] leading-tight font-bold">{b.skip ? `Only ${b.aKm} km on ${day.toLowerCase()}` : "A short day, then a long one"}</h2>
+        {b.skip ? <p className="mt-1 leading-snug">{b.from} to {b.stop} is a very short ride. You can ride on to {end} the same day, about {b.aKm + b.bKm} km.</p> : <p className="mt-1 leading-snug">{b.labelA.split(" · ")[0]} is {b.aKm} km and {b.labelB.split(" · ")[0].toLowerCase()} is {b.bKm} km. {straight == null && `Sleep somewhere else than ${b.stop} and each day may be about ${half} km.`}</p>}
       </div>
-      {!towns && (
+      {straight != null && (
+        <div className="space-y-1.5">
+          {!b.skip && <p className="leading-snug">The road turns back at {b.stop}. Without that night, {b.from} to {end} is {straight} km, within a day&apos;s ride.</p>}
+          <button type="button" className="btn w-full" disabled={step !== "idle" || ride.pending} onClick={() => ride.run((anyway) => changeDayEnd(b.legA, b.end, "earlier", "endHere", anyway))}>{ride.pending ? <Busy>Saving…</Busy> : `Ride on to ${end}`}</button>
+          <p className="muted">The night in {b.stop} is dropped, and the days after it move a day earlier.</p>
+          {ride.note}
+        </div>
+      )}
+      {!towns && straight == null && (
         <button type="button" className="btn w-full" disabled={step !== "idle"} onClick={find}>
           {step === "finding" ? <Busy>Looking for towns…</Busy> : "Suggest a town near halfway"}
         </button>
@@ -78,7 +90,7 @@ export default function BalanceDays({ b }: { b: Balance }) {
             <li key={t.name}>
               <button type="button" className="w-full rounded-[14px] border border-line bg-white px-3.5 py-2.5 text-left active:bg-sand" disabled={step !== "idle"} onClick={() => use(t)}>
                 <span className="font-semibold">Sleep in {t.name}</span>{t.fuel ? <span className="muted"> (fuel there)</span> : <span className="muted"> (no Refueling Point found)</span>}
-                <span className="muted block">{b.labelA.split(" · ")[0]} about {b.aKm + t.km} km, {b.labelB.split(" · ")[0]} about {b.bKm - t.km} km</span>
+                <span className="muted block">{b.labelA.split(" · ")[0]} {t.aKm} km, {b.labelB.split(" · ")[0].toLowerCase()} {t.bKm} km</span>
               </button>
             </li>
           ))}

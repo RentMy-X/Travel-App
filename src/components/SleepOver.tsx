@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
-import { addOvernightStop } from "@/app/actions";
+import { addOvernightStop, changeDayEnd, townFit, type TownFit } from "@/app/actions";
+import Link from "next/link";
 import { addDays, fmtDay, isUndated } from "@/lib/dates";
 import { stopTown } from "@/lib/stopTown";
 import type { FuelStop, Place } from "@/lib/types";
@@ -27,6 +28,16 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const [acc, setAcc] = useState<string | null>(null);
   const [how, setHow] = useState<How>(!fixed ? "push" : earlierStays.length ? `take-${earlierStays[0].id}` : free && addDays(tripStart, -1) >= today ? "start" : "push");
   const { pending, run, note } = useChange(() => router.push(trip));
+  // A town the rider searched for can lie past this day's end: a night there would make the road turn back (Jesse, Dec 26).
+  const [fit, setFit] = useState<{ town: Town; fit: TownFit | null } | null>(null);
+  useEffect(() => {
+    if (!town || town.km) return;
+    let live = true;
+    townFit(legId, { name: town.name, lat: town.lat, lon: town.lon }).catch(() => null).then((f) => { if (live) setFit({ town, fit: f }); });
+    return () => { live = false; };
+  }, [legId, town]);
+  const checking = !!town && !town.km && fit?.town !== town;
+  const off = town && fit?.town === town ? fit.fit : null;
 
   // Every town on the route within the limit, furthest first (Jesse, Dec 23); fuel stop towns if they can't be looked up.
   const [towns, setTowns] = useState<Town[] | null>(null);
@@ -80,6 +91,23 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const take = how.startsWith("take-") ? +how.slice(5) : null;
   const save = () => run((anyway) => addOvernightStop(legId, place, take ? "take" : (how as "push" | "keep" | "start"), acc, 1, true, take, anyway), how === "push");
   const name = town.name.split(",")[0];
+  if (off) return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="h2">{off.at === "past" ? `${name} is past ${to}` : `${name} is where this day ${off.at === "start" ? "starts" : "ends"}`}</h2>
+        <p className="mt-1 leading-snug">{off.at === "past" ? `This day ends in ${to}. A night in ${name} first would make the road turn back.` : "A night there would leave a ride of only a few km."}</p>
+      </div>
+      {off.canEnd && (
+        <div className="space-y-1.5">
+          <button type="button" className="btn w-full" disabled={pending} onClick={() => run((anyway) => changeDayEnd(legId, place, null, "endHere", anyway))}>{pending ? <Busy>Saving…</Busy> : `End day ${dayNumber} in ${name}`}</button>
+          <p className="muted">Instead of {to}. The trip stays as long as it is.</p>
+        </div>
+      )}
+      {off.later && <Link href={`${trip}/day/${off.later.legId}/sleep?${new URLSearchParams({ name: town.name, lat: String(town.lat), lon: String(town.lon) })}`} className="btn-ghost w-full">Add the night to {off.later.day.toLowerCase()}</Link>}
+      <button type="button" className="lnk" onClick={() => setTown(null)}>Choose another town</button>
+      {note}
+    </div>
+  );
   const line = "absolute top-10 bottom-0 left-[17px] w-0.5 bg-line";
   const dot = "flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f3]";
 
@@ -116,7 +144,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
       </fieldset>
 
       <div className="space-y-2">
-        <button type="button" className="btn w-full" disabled={pending} onClick={save}>{pending ? <Busy>Saving…</Busy> : "Add this night"}</button>
+        <button type="button" className="btn w-full" disabled={pending || checking} onClick={save}>{pending ? <Busy>Saving…</Busy> : checking ? <Busy>Checking the town…</Busy> : "Add this night"}</button>
         {note}
         <p className="text-center text-[15px] text-muted">Fuel stops and weather update by themselves.</p>
       </div>

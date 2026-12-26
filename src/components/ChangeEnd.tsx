@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";
-import { acceptOverLimit, changeDayEnd } from "@/app/actions";
+import { acceptOverLimit, changeDayEnd, townFit, type TownFit } from "@/app/actions";
 import type { Place } from "@/lib/types";
 import { samePlace, sameTown } from "@/lib/visits";
 
@@ -39,6 +39,15 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legId]);
 
+  // A town past a later stop: the next day would turn back to that stop (Jesse, Dec 26).
+  const [past, setPast] = useState<{ place: Place; fit: TownFit | null } | null>(null);
+  useEffect(() => {
+    if (!place) return;
+    let live = true;
+    townFit(legId, place).catch(() => null).then((fit) => { if (live) setPast({ place, fit }); });
+    return () => { live = false; };
+  }, [legId, place]);
+  const later1 = place && past?.place === place ? past.fit?.later : undefined, back = later1 && !later1.next ? later1.from : null;
   // `sure`: the button itself says that fixed days move.
   const save = (how: "extra" | "earlier" | "leaveLater" | "rest" | null, last: "rideOn" | "endHere" = "endHere", sure = false) =>
     run((anyway) => changeDayEnd(legId, place!, how, last, anyway), sure);
@@ -94,8 +103,9 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }
             </>
           ) : (
             <>
-              <p className="muted">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>
-              <button type="button" className="btn w-full" disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : "Save"}</button>
+              {back ? <p className="font-semibold text-alert">{short(place.name)} is past {back}, so the next day would turn back. To skip the stops in between, first let this day end in {back}, then change the end to {short(place.name)}.</p>
+                : <p className="muted">You&apos;ll sleep in {short(place.name)} instead, and the next day starts from there.</p>}
+              <button type="button" className={back ? "btn-ghost w-full" : "btn w-full"} disabled={pending} onClick={() => save(null)}>{pending ? <Busy>Saving…</Busy> : back ? "Save it anyway" : "Save"}</button>
             </>
           )}
         </div>
