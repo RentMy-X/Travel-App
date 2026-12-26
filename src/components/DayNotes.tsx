@@ -30,6 +30,7 @@ export default function DayNotes({ leg, limit, base }: { leg: Leg; limit: DayLim
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
+  if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${Math.max(50, limit.fullKm - 100)} km` : `The limit is ${limit.km} km`}, for time at the border.` });
   if (fe && (fe.only || fe.decided)) {
     if (fe.chosen === "ferry" && time) notes.push({

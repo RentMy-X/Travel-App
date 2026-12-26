@@ -16,11 +16,17 @@ export const sleepHref = (base: string, t: { name: string; lat: number; lon: num
  * A day over the limit: one suggested fix (sleep over in a town that splits the day most evenly, both halves within the
  * limit if there is one), and the other ways behind a link. Towns come from the route; fuel stop towns if that fails.
  */
-export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept }: {
+export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept, leisurely, longKm, bike }: {
   legId: number; base: string; routeKm: number; dayKm: number; stops: FuelStop[]; canAccept: boolean;
+  leisurely: boolean; longKm: number | null; bike: string | null; // longKm: on a leisurely trip, the normal limit for this day, when the day fits it
 }) {
   const [towns, setTowns] = useState<Town[] | null>(null);
   const [pending, start] = useWork();
+  const [error, setError] = useState<string | null>(null);
+  const accept = () => start(async () => {
+    setError(null);
+    try { const r = await acceptOverLimit(legId, true); if (r.error) setError(r.error); } catch { setError("That didn't go through. Reload the page and try again."); }
+  });
   useEffect(() => {
     let live = true;
     const fallback = () => stops.filter((s) => s.km <= dayKm).flatMap((s) => { const p = stopTown(s); return p ? [{ ...p, km: s.km, fuel: true }] : []; });
@@ -37,16 +43,23 @@ export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept 
   return (
     <section className="problem">
       <div>
-        <h2 className="text-[21px] leading-tight font-bold">{routeKm} km is {routeKm - dayKm} km too long</h2>
+        <h2 className="text-[21px] leading-tight font-bold">{routeKm} km is {routeKm - dayKm} km {leisurely ? "over your leisurely pace" : "too long"}</h2>
         {best && <p className="mt-1 leading-snug">Sleep in {best.name} and it becomes two days of {best.km} km and {routeKm - best.km} km.</p>}
         {towns && !best && <p className="mt-1 leading-snug">Sleep over on the way to make it two days.</p>}
       </div>
       {!towns ? <p className="flex min-h-14 items-center"><Busy>Looking for a town to sleep in…</Busy></p>
         : best ? <Link href={sleepHref(base, best)} className="btn w-full">Add a night in {best.name}</Link>
         : <Link href={`${base}/sleep`} className="btn w-full">Add a night on the way</Link>}
+      {longKm && (
+        <div className="space-y-1.5">
+          <button type="button" className="btn-ghost w-full" disabled={pending} onClick={accept}>{pending ? <Busy>Saving…</Busy> : "Ride the longer distance this day"}</button>
+          <p className="text-center text-[15px] leading-snug text-muted">Within the {longKm} km {bike ? `the ${bike} can do` : "you can ride"} that day. Your other days stay leisurely.</p>
+        </div>
+      )}
+      {error && <p className="font-semibold text-alert">{error}</p>}
       <div className="flex flex-col items-center">
-        {canAccept && (
-          <button type="button" className="lnk" disabled={pending} onClick={() => start(() => acceptOverLimit(legId, true))}>
+        {canAccept && !longKm && (
+          <button type="button" className="lnk" disabled={pending} onClick={accept}>
             {pending ? <Busy>Saving…</Busy> : "Keep this long day as it is"}
           </button>
         )}

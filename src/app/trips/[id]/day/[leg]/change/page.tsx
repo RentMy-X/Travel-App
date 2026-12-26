@@ -19,11 +19,15 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const day = dayNo(start, leg.day);
   const lim = (await dayLimits())(leg);
+  const state = limitState(leg, lim.km);
+  // Too long, but the rider may ride it anyway: a little over the limit, or within the bike's normal limit on a leisurely trip.
+  const keep = state === "over" || (state === "far" && !!lim.longKm && leg.fuel!.route_km <= lim.longKm);
 
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
-      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} finalEnd={c.last ? to : undefined} /></Screen>
+      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={lim.longKm ?? lim.km} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
+        finalEnd={c.last ? to : undefined} /></Screen>
     </>
   );
   if (what === "via") return (
@@ -39,7 +43,6 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
     </>
   );
 
-  const state = limitState(leg, lim.km);
   const over = leg.fuel ? leg.fuel.route_km - lim.km : 0;
   const cars = leg.mode === "car" ? (await vehicles()).filter((v) => v.active && v.kind === "car") : [];
   return (
@@ -52,13 +55,14 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Now ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
-          {lim.leisurely && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on this trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
+          {(lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
           <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />
           <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
         </section>
         {over > 0 && state !== "ok" && (
           <p className="text-[15px] leading-snug text-muted">
-            {state === "far" ? `This day is ${over} km over. Only a day that is at most ${ACCEPT_OVER_KM} km over can be kept as it is.` : `This day is ${over} km over. Up to ${ACCEPT_OVER_KM} km over, you can keep it as it is on the day's own screen.`}
+            {lim.longKm && leg.fuel!.route_km <= lim.longKm ? `This day is ${over} km over your leisurely pace. You can still ride it in one day: choose that on the day's own screen.`
+              : state === "far" ? `This day is ${over} km over. Only a day that is at most ${ACCEPT_OVER_KM} km over can be kept as it is.` : `This day is ${over} km over. Up to ${ACCEPT_OVER_KM} km over, you can keep it as it is on the day's own screen.`}
           </p>
         )}
       </Screen>

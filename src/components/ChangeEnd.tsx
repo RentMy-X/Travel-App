@@ -5,18 +5,24 @@ import { Busy } from "./Spinner";
 import { useEffect, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import PlacePicker from "./PlacePicker";
-import { changeDayEnd } from "@/app/actions";
+import { acceptOverLimit, changeDayEnd } from "@/app/actions";
 import type { Place } from "@/lib/types";
+import { samePlace } from "@/lib/visits";
 
 /** A place where a later day ends: picking it skips the days in between. */
-export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean };
+export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number };
+/** Where the day ends now. `keep`: it is too long, but the rider may ride it anyway. */
+export type NowEnd = { place: Place; day: string; km: number | null; keep: boolean; leisurely: boolean };
 
-export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: number; later: LaterEnd[]; finalEnd?: string; onDone: () => void }) {
+export default function ChangeEnd({ legId, later, reach, now, finalEnd, onDone }: { legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; onDone: () => void }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useWork();
   const short = (n: string) => n.split(",")[0];
   const hit = place ? later.find((l) => l.place.name === place.name) : undefined;
+  // The town the day ends in now, picked again.
+  const same = !!place && samePlace(place, now.place);
+  const near = later.filter((l) => l.km <= reach);
   const nights = (n: number) => `${n} night${n > 1 ? "s" : ""}`;
   const [towns, setTowns] = useState<{ name: string; lat: number; lon: number; km: number; fuel: boolean }[] | null>(null);
   const [limit, setLimit] = useState<number | null>(null);
@@ -25,9 +31,10 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
   useEffect(() => {
     let live = true;
     fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
-      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setTownError(j.error); else { setTowns(j.towns); setLimit(j.limit); setBorderLimit(j.borderLimit ?? null); } })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setTownError(j.error); else { setTowns(j.towns.filter((t: Place) => !samePlace(t, now.place))); setLimit(j.limit); setBorderLimit(j.borderLimit ?? null); } })
       .catch(() => live && setTownError("Towns along the route could not be looked up right now."));
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legId]);
 
   const save = (how: "extra" | "earlier" | null, last: "rideOn" | "endHere" = "endHere") =>
@@ -42,14 +49,32 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
       }
     });
 
+  const keep = () =>
+    start(async () => {
+      setError(null);
+      try {
+        const r = await acceptOverLimit(legId, true);
+        if (r.error) setError(r.error);
+        else onDone();
+      } catch {
+        setError("That didn't go through. Reload the page and try again.");
+      }
+    });
+
   return (
     <div className="space-y-5">
-      {later.length > 0 && !place && (
+      {now.keep && (!place || same) && (
+        <div className="space-y-1.5">
+          <button type="button" className="btn w-full" disabled={pending} onClick={keep}>{pending ? <Busy>Saving…</Busy> : `Keep ${short(now.place.name)}, ${now.km} km`}</button>
+          <p className="muted">{now.leisurely ? "You ride the longer distance this day. Your other days stay leisurely." : "You ride this long day as it is."}</p>
+        </div>
+      )}
+      {near.length > 0 && !place && (
         <div className="space-y-1">
           <p className="label">Ride on to a later stop</p>
           <div className="flex flex-wrap gap-2">
-            {later.map((l) => (
-              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.label.toLowerCase()}</button>
+            {near.map((l) => (
+              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.km} km, now {l.label.toLowerCase()}</button>
             ))}
           </div>
         </div>
@@ -72,7 +97,8 @@ export default function ChangeEnd({ legId, later, finalEnd, onDone }: { legId: n
         </div>
       )}
       <PlacePicker label="End this day at" value={place} onChange={setPlace} />
-      {place && !hit && (
+      {same && !now.keep && <p>{now.day} already ends in {short(now.place.name)}.</p>}
+      {place && !same && !hit && (
         <div className="space-y-1">
           {finalEnd ? (
             <>

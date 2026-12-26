@@ -59,7 +59,7 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
       ride_km: Math.round(g.km - sea), road_km: hasRoad ? Math.round(road!.km) : undefined, only: !hasRoad,
       chosen: hasRoad && ferryChoice !== "ferry" ? "road" : "ferry", decided: !hasRoad || !!ferryChoice,
     };
-    if (info.chosen === "road") return { line: road!.line, km: road!.km, ferry: info };
+    if (info.chosen === "road") return { line: road!.line, km: road!.km, ferry: { ...info, ...(info.decided ? {} : { other: thinLine(g.line) }) } };
     return { line: g.line, km: g.km, ferry: info, sea: seaKm(g.line, g.ferries) };
   }
   let crow = 0;
@@ -69,7 +69,7 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
     const o = await osrm(points);
     if (o.km < g.km * 0.85) {
       const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice };
-      if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long" } };
+      if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(o.line) }) } };
       return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). It may include gravel or dirt road riding, or a smaller border post: check it on Google Maps before you go.` };
     }
   } catch (e) { console.error("OSRM check failed", e); }
@@ -90,7 +90,21 @@ export async function shorterRoad(points: Place[], g: { line: [number, number][]
   // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post when it crosses a border somewhere the usual road does not.
   const shortBorder = crossesElsewhere(s.line, g.line);
   const alt = { short_km: Math.round(s.km), long_km: Math.round(g.km), decided: !!choice, kind: "shorter" as const, short_via: shortVia, long_via: longVia, short_border: shortBorder };
-  return choice === "short" ? { line: s.line, km: s.km, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long" } };
+  return choice === "short" ? { line: s.line, km: s.km, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(s.line) }) } };
+}
+
+/** The line as it is stored: a point about every 1 km. */
+const thinLine = (line: [number, number][]) => sample(line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
+
+/**
+ * The road a day's plan does not use, while the rider still has to choose (Jesse, Dec 26: both on the map). For plans
+ * made before that line was stored; null when the map service now gives a different road than the one on the button.
+ */
+export async function otherRoad(points: Place[], f: FuelPlan): Promise<[number, number][] | null> {
+  const a = f.route_alt;
+  const r = f.ferry ? await gRoute(points) : a?.kind === "shorter" ? await gRoute(points, false, "short") : await osrm(points);
+  const km = f.ferry ? f.ferry.ride_km + f.ferry.sea_km : a?.short_km;
+  return km && Math.abs(r.km - km) <= 5 ? thinLine(r.line) : null;
 }
 
 /** Up to two towns on `a` where it runs more than 8 km away from `b` (to tell the two roads apart). */
@@ -432,8 +446,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   const dest_note = destFuel !== false ? undefined
     : extra ? `No fuel found at ${endName}: fill up ${where(extra.name)} (${Math.round(r.km - extra.km)} km before), so the tank also covers the start of the next day.`
     : `No fuel found at ${endName}, and none on the way after your last fill-up: you arrive with ${Math.round(r.km - pos + back)} km on this tank. Carry extra fuel or check for fuel there.`;
-  // Thin the line for storage (about every 1 km).
-  const line = sample(r.line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
+  const line = thinLine(r.line);
   return {
     route_km: Math.round(r.km),
     ...(r.note ? { route_note: r.note } : {}),
