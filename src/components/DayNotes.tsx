@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { acceptOverLimit, dropMorningVisit, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
 import { limitState } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
@@ -13,7 +13,7 @@ import Icon, { type IconName } from "./Icon";
 import { Busy } from "./Spinner";
 
 /** What is already settled or good to know about this day: one short line each, with a way to change a choice. */
-export default function DayNotes({ leg, limit, base, night }: { leg: Leg; limit: DayLimit; base: string; night?: string | null }) {
+export default function DayNotes({ leg, limit, base, night, short: keptShort }: { leg: Leg; limit: DayLimit; base: string; night?: string | null; short?: boolean }) {
   const [pending, start] = useWork();
   const [doing, setDoing] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +30,7 @@ export default function DayNotes({ leg, limit, base, night }: { leg: Leg; limit:
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
+  if (keptShort) notes.push({ key: "short", icon: "check", text: "You keep this a short day, with a long one after it.", action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });

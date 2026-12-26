@@ -54,6 +54,8 @@ export type Leg = {
   wind?: unknown;
   /** The rider's answer to the twisty-day suggestion, for the route length it was given for. */
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
+  /** The rider keeps this a short day although a long one follows: the two days it was said for (lib/tripSteps.ts shortKey). */
+  short_ok?: string | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean };

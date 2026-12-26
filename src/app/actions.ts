@@ -19,7 +19,7 @@ import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, viaKm } from "@/lib/visits";
-import { stopsAhead } from "@/lib/tripSteps";
+import { shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
@@ -758,6 +758,17 @@ export async function acceptOverLimit(legId: number, accept: boolean): Promise<{
     await sql`update travel.legs set over_ok_km = ${km} where id = ${legId} and (fuel->>'route_km')::int = ${km}`;
   } else await sql`update travel.legs set over_ok_km = null where id = ${legId}`;
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  return {};
+}
+
+/** "Keep it a short day" (or ask again): leaves a short day and the long one after it as they are, until one of them changes. */
+export async function keepShortDay(legId: number, keep: boolean): Promise<{ error?: string }> {
+  const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  const road = row && (await loadTrip(row.trip_id))?.legs.filter((l) => l.mode !== "air");
+  const i = road ? road.findIndex((l) => String(l.id) === String(legId)) : -1;
+  if (!road || !road[i] || (keep && !road[i + 1])) return { error: "This day changed. Reload the page." };
+  await sql`update travel.legs set short_ok = ${keep ? shortKey(road[i], road[i + 1]) : null} where id = ${legId}`;
+  revalidatePath(`/trips/${row.trip_id}`, "layout");
   return {};
 }
 

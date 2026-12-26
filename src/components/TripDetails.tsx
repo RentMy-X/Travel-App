@@ -169,13 +169,8 @@ export default function TripDetails(p: {
         </Fold>
       )}
       {p.newTowns && (
-        <div className="my-4 space-y-3.5 rounded-[18px] bg-sand p-[18px]">
-          <div>
-            <h2 className="mb-1 text-xl leading-tight font-bold">{p.newTowns.title}</h2>
-            <p className="leading-snug">{p.newTowns.sub}</p>
-          </div>
-          <NewTowns tripId={p.tripId} reveal={!asked} />
-          <p className="text-[15px] leading-snug text-muted">{p.newTowns.after}</p>
+        <div className="my-4 rounded-[18px] bg-sand p-[18px]">
+          <NewTowns tripId={p.tripId} title={p.newTowns.title} sub={p.newTowns.sub} after={p.newTowns.after} reveal={!asked} />
         </div>
       )}
       {p.pace && (
