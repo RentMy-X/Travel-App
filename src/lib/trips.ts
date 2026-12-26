@@ -1,6 +1,6 @@
 import { borderCountries, countryAt } from "./borders";
 import { amountFor, CATEGORIES } from "./packing";
-import { borderDayKm, paceKm, STRETCH_KM, TWISTY, twistyLevel } from "./limits";
+import { borderDayKm, paceKm, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
@@ -165,12 +165,12 @@ export type DayLimit = {
   km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number; leisurely?: boolean;
   /** Leisurely trips: the limit this day would have at the bike's normal pace. `longer`: the rider chose that for this day, so `km` is that limit; `auto`: it is only a little over (STRETCH_KM), which needs no choice. */
   longKm?: number; longer?: { leisurelyKm: number; auto?: boolean };
-  /** Twisty day: the level, the limit it would give, and whether the rider accepted it (then km is that limit). */
   /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
   ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
   /** Visits to towns along the day: the limit without any time off (baseKm), before and after they are taken off. */
   visits?: { baseKm: number; beforeKm: number; afterKm: number };
-  twisty?: { level: "part" | "full"; share: number; suggestKm: number; beforeKm: number; choice: "accept" | "keep" | null };
+  /** Twisty day: its share of twisty road, what comes off for it, the limit with and without that, and whether the rider took it back (then km is beforeKm). */
+  twisty?: { share: number; off: number; lowKm: number; beforeKm: number; kept: boolean };
 };
 type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
@@ -207,12 +207,11 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
       lim = { ...lim, km: Math.round(lim.km * share), ferry: { time: (["2h", "half", "most", "unknown"] as const).find((x) => x === t) ?? null, beforeKm: lim.km } };
     }
     lim = visited(lim, baseKm);
-    // Twisty day (Jesse, Dec 23): suggested, applied only once the rider accepts, after the border deduction.
-    const tw = leg.mode === "air" || !leg.fuel?.route_km ? null : twistyLevel({ route_km: leg.fuel.route_km, twisty_km: leg.fuel.twisty_km });
+    // Twisty road takes its share off last, unless the rider took that back.
+    const tw = leg.mode === "air" || leg.mode === "car" ? null : twistyCut(leg.fuel);
     if (!tw) return lim;
-    const suggestKm = Math.round(lim.km * (1 - TWISTY[tw.level].off));
-    const choice = leg.twisty_for != null && Number(leg.twisty_for) === leg.fuel!.route_km && (leg.twisty_choice === "accept" || leg.twisty_choice === "keep") ? leg.twisty_choice : null;
-    return { ...lim, km: choice === "accept" ? suggestKm : lim.km, twisty: { ...tw, suggestKm, beforeKm: lim.km, choice } };
+    const kept = twistyKept(leg), lowKm = Math.round(lim.km * (1 - tw.off));
+    return { ...lim, km: kept ? lim.km : lowKm, twisty: { ...tw, lowKm, beforeKm: lim.km, kept } };
   };
   // `newRoad`: the limit for planning the day anew, without what was chosen or allowed for the road it has now.
   return (leg, newRoad = false) => {

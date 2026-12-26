@@ -753,7 +753,6 @@ export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
   return {};
 }
 
-/** The rider's answer to the twisty-day suggestion (Jesse, Dec 23), tied to the day's current route length. */
 /** The rider's pick between the shorter, rougher route and the usual longer one (Jesse, Dec 23); the day is planned again. */
 export async function setRouteChoice(legId: number, choice: "short" | "long") {
   if (!(await owns("legs", legId))) return GONE;
@@ -786,7 +785,8 @@ export async function setFerryTime(legId: number, time: "2h" | "half" | "most" |
   if (l) revalidatePath(`/trips/${l.trip_id}`, "layout");
 }
 
-export async function setTwisty(legId: number, choice: "accept" | "keep" | null) {
+/** "keep" takes back the lower limit for twisty road, for the road the day has now; null lowers it again (Jesse, Dec 26). */
+export async function setTwisty(legId: number, choice: "keep" | null) {
   if (!(await owns("legs", legId))) return;
   const [l] = await sql<{ trip_id: number }[]>`
     update travel.legs set twisty_choice = ${choice}, twisty_for = ${choice ? sql`(fuel->>'route_km')::int` : null} where id = ${legId} returning trip_id`;

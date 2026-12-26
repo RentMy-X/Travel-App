@@ -3,7 +3,7 @@ import { dayLimits, loadTrip } from "@/lib/trips";
 import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
-import { borderDayKm, TWISTY } from "@/lib/limits";
+import { borderDayKm } from "@/lib/limits";
 import { visitCosts } from "@/lib/visits";
 import { owns } from "@/lib/own";
 
@@ -25,8 +25,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
   const dl = (await dayLimits())(legs[i], true); // a longer day chosen for this road doesn't count for a new one
   // Towns before the border are judged without the border reduction, towns past it with it (Jesse, Dec 23).
-  // An accepted twisty-day reduction applies to both.
-  const twistOff = dl.twisty?.choice === "accept" ? 1 - TWISTY[dl.twisty.level].off : 1;
+  // What comes off for twisty road applies to both.
+  const twistOff = dl.twisty && !dl.twisty.kept ? 1 - dl.twisty.off : 1;
   // Towns before a visit are judged without the time it takes, towns past it with it.
   const costs = visitCosts(legs[i], dl);
   const visitOff = costs ? costs.morning + costs.visits.reduce((a, v) => a + v.cost, 0) : 0;

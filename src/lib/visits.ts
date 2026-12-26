@@ -40,7 +40,7 @@ export function viaKm(leg: Pick<Leg, "via" | "fuel">): { place: Place; km: numbe
 /** What the visits on a day cost in km, once every other reduction is known. */
 export function visitCosts(leg: Pick<Leg, "from_place" | "via" | "fuel">, lim: DayLimit) {
   if (!lim.visits) return null;
-  const f = lim.km / lim.visits.afterKm; // an accepted twisty day shrinks everything alike
+  const f = lim.km / lim.visits.afterKm; // a twisty day shrinks everything alike
   const cost = (p: Place) => offOf(p) * lim.visits!.baseKm * f;
   return { day: lim.visits.beforeKm * f, morning: cost(leg.from_place), visits: viaKm(leg).filter((v) => v.place.visit).map((v) => ({ ...v, cost: cost(v.place) })) };
 }
