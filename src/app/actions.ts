@@ -12,7 +12,8 @@ import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
 import { nameStops, planFuel, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
-import { ACCEPT_OVER_KM, FAR_KM } from "@/lib/limits";
+import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, RIDE_HOURS } from "@/lib/limits";
+import { rideClock } from "@/lib/hours";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
@@ -836,7 +837,7 @@ export async function balanceTowns(legAId: number, legBId: number): Promise<{ to
   if (!a.fuel || !b.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
   const short = a.fuel.route_km, long = b.fuel.route_km;
   try {
-    const limit = (await dayLimits())(a, true).km;
+    const lim = (await dayLimits())(a, true), limit = lim.hours?.byKm.km ?? lim.km, { maxHours } = lim;
     const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place])]);
     const towns: EvenTown[] = [];
     for (const t of near) {
@@ -845,7 +846,7 @@ export async function balanceTowns(legAId: number, legBId: number): Promise<{ to
       const [x, y] = await Promise.all([routeLine([a.from_place, ...a.via, ...moved, place]), routeLine([place, ...kept, b.to_place])]);
       if (Math.min(x.route_km, y.route_km) > short && Math.max(x.route_km, y.route_km) < long) towns.push({ ...t, aKm: x.route_km, bKm: y.route_km });
     }
-    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit ? whole.route_km : undefined;
+    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit && rideClock(whole).total <= maxHours + HOURS_SLACK ? whole.route_km : undefined;
     return { towns, straight, error: towns.length || straight ? undefined : "No town on the way makes these two days more even." };
   } catch (e) {
     return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
@@ -1384,6 +1385,16 @@ export async function saveMaxDayKm(form: FormData) {
   const n = Math.round(num(form.get("max_day_km"), 400));
   if (n < 1) return;
   await sql`insert into travel.settings (key, value) values ('max_day_km', ${String(n)})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  revalidatePath("/settings", "layout");
+  revalidatePath("/trips", "layout");
+}
+
+export async function saveRideHours(form: FormData) {
+  await me();
+  const n = Math.round(num(form.get("max_ride_hours"), RIDE_HOURS) * 2) / 2;
+  if (n < 1 || n > 16) return;
+  await sql`insert into travel.settings (key, value) values ('max_ride_hours', ${String(n)})
     on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/settings", "layout");
   revalidatePath("/trips", "layout");

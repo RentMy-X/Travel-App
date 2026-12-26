@@ -7,7 +7,8 @@ import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
-import { paceKm, slowBorder, twistyCut } from "@/lib/limits";
+import { rideClock } from "@/lib/hours";
+import { hoursText, paceKm, slowBorder, twistyCut } from "@/lib/limits";
 import { viaText } from "@/lib/visits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
 import { staticMap, type StaticMap } from "@/lib/pdfmap";
@@ -191,7 +192,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                     ]} />
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km` : ""}</Text>
+                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km${l.mode !== "car" && f.line?.length ? `, about ${hoursText(rideClock(f).total)} of riding` : ""}` : ""}</Text>
                   {l.via.length > 0 && <Text style={st.muted}>via {l.via.map(viaText).join(", ")}</Text>}
                   {l.from_place.visit && <Text>Visiting: {viaText(l.from_place)}, before you leave.</Text>}
                   {f ? (

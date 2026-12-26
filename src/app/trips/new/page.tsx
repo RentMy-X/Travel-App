@@ -33,7 +33,7 @@ export default async function NewTrip() {
     const limitOf = await dayLimits();
     return (
       <PlanTrip bikes={bikes} cars={vs.filter((v) => v.active && v.kind === "car")} recent={recentRows.map((r) => r.p)} home={home?.p ?? null}
-        dayKm={Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id }).km]))} />
+        maxHours={limitOf({ vehicle_id: null }).maxHours} dayKm={Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id }).km]))} />
     );
   }
   return (

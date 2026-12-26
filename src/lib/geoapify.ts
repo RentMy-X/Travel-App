@@ -20,12 +20,12 @@ function url(path: string, params: Record<string, string | number>): string {
 export type FerryPart = { from: number; to: number; km: number; min: number; text?: string };
 
 /**
- * Motorcycle route through the given places. Returns [lat, lon] points, km, and its ferry crossings (Geoapify marks
+ * Motorcycle route through the given places. Returns [lat, lon] points, km, riding minutes (without ferries), and its ferry crossings (Geoapify marks
  * each step that is a ferry). With avoidFerries, Geoapify takes another way where there is one (Jesse, Dec 24).
  */
-export async function gRoute(points: Place[], avoidFerries = false, type?: "short"): Promise<{ line: [number, number][]; km: number; ferries: FerryPart[] }> {
+export async function gRoute(points: Place[], avoidFerries = false, type?: "short"): Promise<{ line: [number, number][]; km: number; min?: number; ferries: FerryPart[] }> {
   type Step = { from_index: number; to_index: number; distance: number; time: number; ferry?: boolean; instruction?: { text?: string; type?: string } };
-  const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number; legs?: { steps?: Step[] }[] } }[] }>(
+  const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number; time?: number; legs?: { steps?: Step[] }[] } }[] }>(
     url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}), ...(type ? { type } : {}) }),
     { timeoutMs: 20000 },
   );
@@ -44,7 +44,8 @@ export async function gRoute(points: Place[], avoidFerries = false, type?: "shor
     }
     offset += f.geometry.coordinates[i]?.length ?? 0;
   });
-  return { line, km: f.properties.distance / 1000, ferries: ferries.filter((x) => x.km > 0.3) };
+  const min = (f.properties.time ?? 0) / 60 - ferries.reduce((a, x) => a + x.min, 0);
+  return { line, km: f.properties.distance / 1000, ...(min > 0 ? { min } : {}), ferries: ferries.filter((x) => x.km > 0.3) };
 }
 
 type PlaceFeature = { properties: { name?: string; city?: string; town?: string; village?: string; lat: number; lon: number; categories?: string[]; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string> } };

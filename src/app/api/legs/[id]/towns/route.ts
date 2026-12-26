@@ -3,8 +3,9 @@ import { dayLimits, loadTrip } from "@/lib/trips";
 import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
-import { borderDayKm } from "@/lib/limits";
-import { visitCosts } from "@/lib/visits";
+import { borderDayKm, HOURS_SLACK } from "@/lib/limits";
+import { minutesOf, rideClock } from "@/lib/hours";
+import { offOf, visitCosts } from "@/lib/visits";
 import { owns } from "@/lib/own";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const legs = t!.legs.filter((l) => l.mode !== "air");
   const i = legs.findIndex((l) => String(l.id) === String(id));
   if (i < 0) return Response.json({ error: "That day no longer exists." }, { status: 404 });
-  const dl = (await dayLimits())(legs[i], true); // a longer day chosen for this road doesn't count for a new one
+  const timed = (await dayLimits())(legs[i], true), dl = timed.hours?.byKm ?? timed; // a longer day chosen for this road doesn't count for a new one
   // Towns before the border are judged without the border reduction, towns past it with it (Jesse, Dec 23).
   // What comes off for twisty road applies to both.
   const twistOff = dl.twisty && !dl.twisty.kept ? 1 - dl.twisty.off : 1;
@@ -38,11 +39,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const over = (countries: string[] | null) => (countries ? Math.round(borderDayKm(full, countries) * ferryShare * twistOff) : limit);
   try {
     // This day's road, then the next days' until the bike's reach is covered.
-    const parts: { line: [number, number][]; route_km: number }[] = [];
+    const parts: { line: [number, number][]; route_km: number; ride_min?: number }[] = [];
     let km = 0;
     for (let j = i; j < legs.length && km < limit; j++) {
       const l = legs[j];
-      const p = l.fuel?.line?.length ? { line: l.fuel.line, route_km: l.fuel.route_km } : await routeLine([l.from_place, ...l.via, l.to_place]);
+      const p = l.fuel?.line?.length ? { line: l.fuel.line, route_km: l.fuel.route_km, ride_min: l.fuel.ride_min } : await routeLine([l.from_place, ...l.via, l.to_place]);
       parts.push(p);
       km += p.route_km;
     }
@@ -50,19 +51,25 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     let lineKm = 0;
     for (let k = 1; k < line.length; k++) lineKm += haversineKm(line[k - 1], line[k]);
     const scale = km / (lineKm || 1); // road km per straight-line km
-    const reach = Math.min(limit, km) / scale;
+    // The hours of the day run out too (Jesse, Dec 26): the first of the two counts. Visits take their share of them as well.
+    const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0) });
+    const dayHours = dl.maxHours * ferryShare;
+    const hoursAt = (k: number) => dayHours - dl.maxHours * (costs ? offOf(legs[i].from_place) + costs.visits.filter((v) => v.km < k).reduce((a, v) => a + offOf(v.place), 0) : 0);
+    const inTime = clock.total <= dayHours ? Infinity : Math.round(clock.reach(0, dayHours));
+    const reach = Math.min(limit, inTime, km) / scale;
     const borderLimit = over(borderCountries(line));
     const seen = new Map<string, TownOption>();
     for (const f of [0.55, 0.7, 0.85, 0.97]) {
       for (const town of await townsNear(line, reach * f)) {
         const off = town.off ?? 0;
         if (seen.has(town.name) || town.km * scale + off > limit + 5) continue;
+        if (clock.at(town.km * scale + off) > hoursAt(town.km * scale) + HOURS_SLACK) continue;
         if (limit > borderLimit && town.km * scale + off > borderLimit + 5 && town.km * scale + off > over(bordersBefore(line, town.km)) + 5) continue;
         if (costs && town.km * scale + off > limit - spent(town.km * scale) + 5) continue;
         seen.set(town.name, { ...town, km: Math.round(town.km * scale + off) });
       }
     }
-    return Response.json({ limit, borderLimit: limit > borderLimit ? borderLimit : undefined, visits: visitOff > 0 || undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
+    return Response.json({ limit: Math.min(limit, inTime), borderLimit: Math.min(limit, inTime) > borderLimit ? borderLimit : undefined, visits: visitOff > 0 || undefined, towns: [...seen.values()].sort((a, b) => a.km - b.km) });
   } catch (e) {
     return Response.json({ error: `Towns along the route could not be looked up (${(e as Error).message}).` }, { status: 502 });
   }

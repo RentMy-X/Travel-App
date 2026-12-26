@@ -2,7 +2,8 @@ import { borderCountries } from "./borders";
 import { addDays, daysBetween } from "./dates";
 import type { TownHas, TownOption } from "./fuel";
 import { haversineKm } from "./geo";
-import { borderDayKm } from "./limits";
+import { minutesOf, rideClock } from "./hours";
+import { borderDayKm, HOURS_SLACK } from "./limits";
 import { roadKey, type PlannedLeg, type PlannedStay } from "./newTrip";
 import type { Progress } from "./progress";
 import type { Place } from "./types";
@@ -18,11 +19,11 @@ export const MAX_NIGHTS = 40;
 export class TooLong extends Error {}
 /** This part is done and there is more to do: ask again. */
 export class Pause extends Error {}
-export type Road = { line: Pt[]; route_km: number };
+export type Road = { line: Pt[]; route_km: number; ride_min?: number };
 /** What earlier parts found, by ride, and how to keep what this one finds. */
 export type Work = { roads: Record<string, Road>; nights: Record<string, NightTown[]>; saveRoad: (k: string, r: Road) => Promise<void>; saveNights: (k: string, n: NightTown[]) => Promise<void> };
-/** `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
-export type PlanOpts = { onProgress?: (p: Progress) => void; until?: number; work?: Work };
+/** `hours`: the most riding hours a day. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
+export type PlanOpts = { onProgress?: (p: Progress) => void; until?: number; work?: Work; hours?: number };
 const short = (n: string) => n.split(",")[0];
 
 /** A good town for the night (Jesse, Dec 26): a town or city, not a village, with fuel, three places to stay and two to eat. */
@@ -42,13 +43,15 @@ export type NightTown = TownOption & { visit?: VisitAt };
  * The days are kept about equally long. The rest is worked out again after each town, because towns are never exactly
  * where a day should end. A day that crosses a border is shorter (borderDayKm), and a visit takes its share of the day.
  * On a leisurely trip a day may run `extra` km over, when that saves a night or reaches a good town (Jesse, Dec 26).
+ * `hours`: the most riding hours a day; the first of the two limits counts. `rideMin`: the map service's time for the road.
  * `start`: nights found before, to carry on from; `onNight` is called after each new one, with the road km it is at.
  * A visit that leaves almost no riding is not slept at by itself: the day goes on a little, and the app asks the rider.
  */
-export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = []): Promise<NightTown[]> {
+export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = [], hours = Infinity, rideMin?: number): Promise<NightTown[]> {
   const cum = cumulative(line);
   const total = cum[cum.length - 1] || 1;
   const scale = routeKm / total; // road km per km along the line
+  const clock = rideClock({ line, route_km: routeKm, ride_min: rideMin });
   const used = new Set([...avoid, ...start.map((t) => t.name)].map(short));
   const part = (a: number, b: number) => line.filter((_, i) => cum[i] >= a && cum[i] <= b);
   const out: NightTown[] = [...start], before = start[start.length - 1];
@@ -61,14 +64,16 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
   let pos = before?.km ?? 0, early = before ? before.visit?.off ?? (before.off ?? 0) / limit : morning; // `early`: the share of the day a visit before leaving takes
   for (let guard = 0; guard < 2 * MAX_NIGHTS; guard++) {
     // With a border ahead: as far as the shorter day goes, or to a night before the border if that is further.
-    const allowed = (km: number) => borderDayKm(limit, borderCountries(part(pos, pos + km / scale)));
+    // Or as far as the hours of a day go from here.
+    const here = pos * scale, hoursKm = clock.total - clock.at(here) <= hours + HOURS_SLACK ? Infinity : Math.max(50, clock.reach(here, hours) - here);
+    const allowed = (km: number) => Math.min(hoursKm, borderDayKm(limit, borderCountries(part(pos, pos + km / scale))));
     const over = allowed(limit);
     let day = over;
     for (let hi = limit; over < limit && hi - day > 5;) {
       const mid = (day + hi) / 2;
       if (allowed(mid) >= mid) day = mid; else hi = mid;
     }
-    const stretch = day > over ? 0 : extra; // running on would take the rider over the border after all
+    const stretch = day > over ? 0 : Math.max(0, Math.min(extra, hoursKm - day)); // running on would take the rider over the border after all
     const left = (total - pos) * scale;
     const ahead = visits.filter((v) => (out.length ? v.at > pos : v.at >= pos));
     // Ride the day in thought, visit by visit.
@@ -153,7 +158,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
 /** Split each ride into days with a night in the towns found, and move the dates along. */
 export async function withTowns(
   legs: PlannedLeg[], stays: PlannedStay[], trip: { direction: string; start: string; end: string; undated: boolean },
-  limit: number, route: (points: Place[]) => Promise<{ line: Pt[]; route_km: number }>, lookup: Lookup, has: Has, stretch = 0, { onProgress, until, work }: PlanOpts = {},
+  limit: number, route: (points: Place[]) => Promise<Road>, lookup: Lookup, has: Has, stretch = 0, { onProgress, until, work, hours = Infinity }: PlanOpts = {},
 ): Promise<{ legs: PlannedLeg[]; stays: PlannedStay[]; end: string; gaps: number }> {
   // The towns for each ride. The same road back uses the same towns the other way round.
   const found = new Map<string, { from: string; towns: Place[]; cut: Place[][] }>();
@@ -162,6 +167,8 @@ export async function withTowns(
   onProgress?.({ nights: 0 });
   const roads = new Map<string, Road>(Object.entries(work?.roads ?? {}));
   const used = new Set<string>();
+  /** What a day comes to on a road: the km limit, or how far the hours go on it. */
+  const dayOn = (r: Road) => Math.min(limit, (r.route_km * hours) / (rideClock(r).total || 1));
   let allKm = 0, allDays = 0;
   for (const [n, l] of legs.entries()) {
     if (l.fixed) continue;
@@ -174,12 +181,12 @@ export async function withTowns(
       await work?.saveRoad(k, r);
     }
     allKm += r.route_km;
-    allDays += Math.max(1, Math.ceil(r.route_km / limit));
+    allDays += Math.max(1, Math.ceil(r.route_km / dayOn(r)));
   }
   const all = [...used].map((k) => roads.get(k)!);
   const total = all.reduce((a, r) => a + r.route_km, 0);
-  const about = all.reduce((a, r) => a + Math.max(0, Math.ceil(r.route_km / limit) - 1), 0);
-  if (about > MAX_NIGHTS) throw new TooLong(`This trip is too long for the app to plan: about ${allKm.toLocaleString("en-US")} km, or ${allDays} riding days of up to ${limit} km. The app can choose the towns for up to about ${MAX_NIGHTS} nights. Plan a shorter part of it.`);
+  const about = all.reduce((a, r) => a + Math.max(0, Math.ceil(r.route_km / dayOn(r)) - 1), 0);
+  if (about > MAX_NIGHTS) throw new TooLong(`This trip is too long for the app to plan: about ${allKm.toLocaleString("en-US")} km, or ${allDays} riding days of up to ${limit} km${hours < Infinity ? ` or ${hours} hours` : ""}. The app can choose the towns for up to about ${MAX_NIGHTS} nights. Plan a shorter part of it.`);
   let doneKm = 0, nights = 0, last: string | undefined;
   const step = (more: number, km: number, name?: string) => {
     onProgress?.({ nights: nights + more, km: Math.min(total, doneKm + km), total, last: name ?? last });
@@ -205,7 +212,7 @@ export async function withTowns(
         step(t.length, km);
         await work?.saveNights(k, t);
         if (until && Date.now() > until) throw new Pause();
-      }, start);
+      }, start, hours, minutesOf(r));
       doneKm += r.route_km;
       nights += towns.length;
       if (towns.length < Math.ceil(r.route_km / (limit + stretch)) - 1) gaps++;

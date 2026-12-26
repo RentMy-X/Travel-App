@@ -1,16 +1,27 @@
 import SaveButton from "@/components/SaveButton";
 import { RowLink } from "@/components/Screen";
-import { saveAllModes, saveMaxDayKm } from "@/app/actions";
-import { allModesOn, maxDayKm } from "@/lib/trips";
+import { saveAllModes, saveMaxDayKm, saveRideHours } from "@/app/actions";
+import { allModesOn, maxDayKm, maxRideHours } from "@/lib/trips";
 import { isAdmin } from "@/lib/admin";
 import { mapServiceStatus } from "@/lib/geoapify";
 
 export default async function More() {
   const dayKm = await maxDayKm();
+  const hours = await maxRideHours();
   const allModes = await allModesOn();
   const mapService = (await isAdmin()) ? await mapServiceStatus() : null;
   return (
     <>
+      <form id="ride-hours" action={saveRideHours} className="card scroll-mt-24 space-y-2">
+        <h2 className="h2">Riding hours a day</h2>
+        <p className="muted">The most time you want to spend on the bike in a day. Rests, fuel stops and borders come on top, so 6 hours of riding can be a day of 9 to 10 hours. A day is too long when it goes over these hours or over the bike&apos;s km, whichever comes first.</p>
+        <div className="flex items-end gap-2">
+          <label className="flex-1"><span className="label">Max hours on the bike per day</span>
+            <input name="max_ride_hours" type="number" min={1} max={16} step={0.5} className="input" defaultValue={hours} /></label>
+          <SaveButton label="Save" />
+        </div>
+      </form>
+
       <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
         <h2 className="h2">General daily limit</h2>
         <p className="muted">Each motorcycle has its own daily limit (in Settings, under the bike), and a trip uses its bike&apos;s limit. Support vehicles follow the bike. This general limit is for days without a bike limit.</p>

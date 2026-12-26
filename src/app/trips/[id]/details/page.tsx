@@ -74,7 +74,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
           newTowns={newTownsStep(t, limitOf, today())} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
-          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: end >= today() && savesDays(t, fullKm, today()) } : null} shorter={shorter} />
+          pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null} shorter={shorter} />
 
         <section className="border-b border-line">
           <details className="group">

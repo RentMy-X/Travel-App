@@ -1,4 +1,4 @@
-import { FAR_KM, limitState, stretchKm } from "./limits";
+import { FAR_KM, HOURS_SLACK, hoursText, limitState, stretchKm } from "./limits";
 import { crowKm, haversineKm } from "./geo";
 import { lateVisit, samePlace } from "./visits";
 import { appNight, askNewTowns, bigger, destination, passedAgain } from "./newTowns";
@@ -45,7 +45,7 @@ export function balanceFor({ trip, legs, stays }: T, legId: number | string, lim
   if (!a?.fuel || !b?.fuel || a.mode === "car" || b.mode === "car" || a.to_place.name !== b.from_place.name) return undefined;
   const stay = stays.find((s) => s.added && !s.fixed && s.check_in === a.day && s.check_out === b.day && s.place.name === a.to_place.name);
   if (!stay || limitOf(b).longer || limitOf(a).visits) return undefined;
-  const aKm = a.fuel.route_km, bKm = b.fuel.route_km, skip = aKm < TINY_KM && aKm + bKm <= limitOf(b).km && !samePlace(a.from_place, b.to_place);
+  const aKm = a.fuel.route_km, bKm = b.fuel.route_km, skip = aKm < TINY_KM && aKm + bKm <= limitOf(b).km && (limitOf(a).hours?.total ?? 0) + (limitOf(b).hours?.total ?? 0) <= limitOf(b).maxHours + HOURS_SLACK && !samePlace(a.from_place, b.to_place);
   if (!skip && (aKm >= limitOf(a).km / 2 || bKm < limitOf(b).km * 0.75)) return undefined;
   return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm, bKm, stop: short(a.to_place.name), from: short(a.from_place.name), end: b.to_place, skip };
 }
@@ -72,8 +72,10 @@ export function whyNight(t: T, l: Leg, limitOf: LimitOf): string | null {
   const next = t.legs[t.legs.indexOf(l) + 1], lim = limitOf(l, true), pace = lim.leisurely ? "leisurely" : null;
   if (l.day < today() || !l.fuel || !next?.fuel || !appNight(t, l)) return null;
   const km = l.fuel.route_km + next.fuel.route_km;
-  if (km <= lim.km + stretchKm(lim.km, pace)) return null;
-  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${km} km, and ${pace ? "your leisurely pace is" : "your limit is"} ${lim.km} km a day.`;
+  const inKm = lim.hours?.byKm.km ?? lim.km, total = (lim.hours?.total ?? 0) + (limitOf(next, true).hours?.total ?? 0);
+  if (km <= inKm + stretchKm(inKm, pace)) return total <= lim.maxHours + HOURS_SLACK ? null
+    : `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it about ${hoursText(total)} of riding, and your limit is ${hoursText(lim.maxHours)} a day.`;
+  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${km} km, and ${pace ? "your leisurely pace is" : "your limit is"} ${inKm} km a day.`;
 }
 
 /** The yellow tag on a day in the list. */
@@ -85,7 +87,7 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
     case "route": return "Choose a route";
     case "ferryTime": return "Check the ferry times";
     case "visit": return `Sleep in ${short(lateVisit(l, lim)?.place.name ?? "")}?`;
-    case "long": return `${l.fuel!.route_km - lim.km} km too long`;
+    case "long": return lim.hours?.binds ? `About ${hoursText(lim.hours.total - lim.hours.max)} too long` : `${l.fuel!.route_km - lim.km} km too long`;
     case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${l.fuel!.route_km} km` : "Short, then long";
   }
 }
@@ -95,7 +97,7 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean, places = true): s
   if (l.mode === "air") return "Flight";
   const f = l.fuel;
   if (!f) return "";
-  const parts = [`${f.route_km} km`];
+  const parts = [`${f.route_km} km`, ...(lim.hours ? [`about ${hoursText(lim.hours.total)} of riding`] : [])];
   if (l.mode !== "car" && !lim.visits && f.route_km < lim.km / 2) parts.push("short day");
   if (limitState(l, lim.km) === "accepted") parts.push("long day accepted");
   if (lim.longer) parts.push("longer day");
@@ -221,8 +223,10 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
         return step(`Sleep in ${name}?`, `On ${nameOf(l)} you get there late, so little time is left to ride on.`, `Open ${nameOf(l)}`, `sleep in ${name}?`);
       }
       case "long": {
+        // Too long in hours: the km limit isn't the reason to give.
+        const byHours = same.every((x) => limitOf(x.l).hours?.binds);
         const limits = new Set(same.map((x) => limitOf(x.l).km));
-        const why = limits.size === 1 && !same.some((x) => { const m = limitOf(x.l); return m.visits || m.border || m.ferry || (m.twisty && !m.twisty.kept); }) ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
+        const why = byHours && same.every((x) => { const m = limitOf(x.l); return !m.visits && !m.ferry; }) ? `your ${hoursText(lim.maxHours)} of riding a day` : limits.size === 1 && !same.some((x) => { const m = limitOf(x.l); return m.hours?.binds || m.visits || m.border || m.ferry || (m.twisty && !m.twisty.kept); }) ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
         return step(`Fix ${days(same.length, "long day")}`, `${daysText} ${each ? "are" : "is"} longer than ${why}.`, `Fix ${nameOf(l)}`, `fix ${days(same.length, "long day")}`);
       }
       case "balance": if (balanceFor(t, l.id, limitOf)?.skip) return step(`Only ${l.fuel!.route_km} km on ${nameOf(l)}`, "You can ride on to the next stop the same day.", `Open ${nameOf(l)}`, `look at ${nameOf(l)}`);
