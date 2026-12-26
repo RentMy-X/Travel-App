@@ -14,6 +14,8 @@ type LimitOf = Awaited<ReturnType<typeof dayLimits>>;
 type T = { trip: Trip; legs: Leg[]; stays: Stay[] };
 
 export const short = (n: string) => n.split(",")[0];
+/** What a day without a ride to another town is called (Jesse, Dec 26). */
+export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${short(town)}` : ""}`;
 /** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". */
 export const stopName = (name: string) => { const n = name.split(" · ").pop()!; return n[0].toUpperCase() + n.slice(1); };
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
@@ -141,7 +143,7 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
     const next = legs.find((l) => l.day > today);
     return ride
       ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false)}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
-      : { head: "Today", title: "Rest day", sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest day", todo: false };
+      : { head: "Today", title: restTitle(t.stays.find((s) => s.check_in <= today && today < s.check_out)?.place.name), sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest / local riding", todo: false };
   }
 
   const ask = newTownsStep(t, limitOf, today);

@@ -9,7 +9,7 @@ import SuggestStops from "@/components/SuggestStops";
 import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
-import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, short } from "@/lib/tripSteps";
+import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
@@ -42,7 +42,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const dateCol = (d: string) => fmtDay(d, { weekday: "short", day: "numeric" }).replace(",", "");
   const temps = (list: string[]) => {
     const w = weather.filter((x) => list.includes(x.day) && x.tmin != null && x.tmax != null);
-    return w.length ? `${Math.min(...w.map((x) => x.tmin!))}–${Math.max(...w.map((x) => x.tmax!))}°` : "";
+    return w.length ? `${Math.min(...w.map((x) => x.tmin!))}\u2060–\u2060${Math.max(...w.map((x) => x.tmax!))}°` : "";
   };
 
   return (
@@ -102,11 +102,11 @@ export default async function Route({ params, searchParams }: { params: Promise<
                   <Link href={`/trips/${id}/rest/${rest.next.id}`} className="row !gap-3">
                     <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted">
                       <b className="block text-base text-ink">{dayNo(start, rest.days[0])}{rest.days.length > 1 && `–${daysBetween(start, rest.days[rest.days.length - 1]) + 1}`}</b>
-                      {isUndated(start) ? "" : rest.days.length < 3 ? rest.days.map((d) => fmtDay(d, { weekday: "short" })).join(", ") : `${fmtDay(rest.days[0], { weekday: "short" })} – ${fmtDay(rest.days[rest.days.length - 1], { weekday: "short" })}`}
+                      {isUndated(start) ? "" : rest.days.length === 1 ? dateCol(rest.days[0]) : <>{dateCol(rest.days[0])} –<br />{dateCol(rest.days[rest.days.length - 1])}</>}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[17px] leading-snug font-semibold text-muted">Rest in {short(l.to_place.name)}</span>
-                      <span className="block text-[15px] text-muted">{days(rest.days.length, "rest day")}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
+                      <span className="block text-[17px] leading-snug font-semibold text-muted">{restTitle(l.to_place.name)}</span>
+                      <span className="block text-[15px] text-muted">{days(rest.days.length)}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
                     </span>
                     <Icon name="next" size={18} className="text-[#8a8d90]" />
                   </Link>
