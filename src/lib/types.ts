@@ -69,7 +69,7 @@ export type Leg = {
   wind?: unknown;
   /** "keep": the rider took back the lower limit for twisty road, for the route length it was for ("accept" is from before Dec 26, and no longer needed). */
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
-  /** The rider keeps this a short day although a long one follows: the two days it was said for (lib/tripSteps.ts shortKey). */
+  /** The rider accepted this short day: the place it ended then (lib/tripSteps.ts endKey). */
   short_ok?: string | null;
   /** The roads for this day, when that is something else than for the trip (lib/roads.ts). */
   road_pref?: RoadLike | null;

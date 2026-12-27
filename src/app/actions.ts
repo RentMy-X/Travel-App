@@ -21,7 +21,7 @@ import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
-import { dayNo, shortKey, stopsAhead } from "@/lib/tripSteps";
+import { dayNo, endKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
 import { loadFixes } from "@/lib/roadsDb";
@@ -794,7 +794,7 @@ export async function sleepAtVisit(legId: number): Promise<{ error?: string }> {
   const after = along.filter((v) => v.km >= late.km && v.place !== late.place).map((v) => v.place);
   await sql.begin(async (tx) => {
     await tx`update travel.stays set place = ${tx.json(place)}, keep = true where id = ${stay.id}`;
-    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(before)}, fuel = null, over_ok_km = null where id = ${leg.id}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(before)}, fuel = null, over_ok_km = null, short_ok = null where id = ${leg.id}`;
     await tx`update travel.legs set from_place = ${tx.json(late.morning ? { ...place, visit: late.place.visit! } : place)}, via = ${tx.json([...after, ...next.via])}, fuel = null, over_ok_km = null where id = ${next.id}`;
   });
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
@@ -857,15 +857,14 @@ export async function acceptOverLimit(legId: number, accept: boolean): Promise<{
   return {};
 }
 
-/** "Keep it a short day" (or ask again): leaves a short day and the long one after it as they are, until one of them changes. */
+/** Accept (or stop accepting) a short day, also when a long one follows. It holds until the day ends somewhere else. */
 export async function keepShortDay(legId: number, keep: boolean): Promise<{ error?: string }> {
   if (!(await owns("legs", legId))) return GONE;
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
-  const road = row && (await loadTrip(row.trip_id))?.legs.filter((l) => l.mode !== "air");
-  const i = road ? road.findIndex((l) => String(l.id) === String(legId)) : -1;
-  if (!road || !road[i] || (keep && !road[i + 1])) return { error: "This day changed. Reload the page." };
-  await sql`update travel.legs set short_ok = ${keep ? shortKey(road[i], road[i + 1]) : null} where id = ${legId}`;
-  revalidatePath(`/trips/${row.trip_id}`, "layout");
+  const leg = row && (await loadTrip(row.trip_id))?.legs.find((l) => String(l.id) === String(legId));
+  if (!leg) return { error: "This day changed. Reload the page." };
+  await sql`update travel.legs set short_ok = ${keep ? endKey(leg) : null} where id = ${legId}`;
+  revalidatePath(`/trips/${leg.trip_id}`, "layout");
   return {};
 }
 
@@ -944,7 +943,7 @@ export async function moveOvernight(legAId: number, legBId: number, place: Place
   await sql.begin(async (tx) => {
     await tx`update travel.stays set place = ${tx.json(place)}, keep = true
       where trip_id = ${a.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
-    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null where id = ${legAId}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json([...a.via, ...moved])}, fuel = null, over_ok_km = null, short_ok = null where id = ${legAId}`;
     await tx`update travel.legs set from_place = ${tx.json(place)}, via = ${tx.json(kept)}, fuel = null, over_ok_km = null where id = ${legBId}`;
   });
   revalidatePath(`/trips/${a.trip_id}`, "layout");
@@ -988,7 +987,7 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
     res = await changeDays(cur.trip_id, anyway, async (tx) => {
       await tx`update travel.stays set place = ${tx.json(place)}, added = false, fixed = false
         where trip_id = ${cur.trip_id} and check_in = ${a.day} and place->>'name' = ${old.name}`;
-      await tx`update travel.legs set to_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${a.id}`;
+      await tx`update travel.legs set to_place = ${tx.json(place)}, fuel = null, over_ok_km = null, short_ok = null where id = ${a.id}`;
       if (next) await tx`update travel.legs set from_place = ${tx.json(place)}, fuel = null, over_ok_km = null where id = ${next.id}`;
     });
   } else {
@@ -1008,7 +1007,7 @@ export async function changeDayEnd(legId: number, place: Place, how: "extra" | "
       await tx`delete from travel.legs where id in ${tx(dropped)}`;
       // Nights at the skipped stops go.
       await tx`delete from travel.stays where trip_id = ${cur.trip_id} and check_in >= ${a.day} and check_in < ${end.day}`;
-      await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null where id = ${a.id}`;
+      await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null, short_ok = null where id = ${a.id}`;
       if (freed > 0 && how === "extra") {
         await tx`update travel.stays set check_in = ${a.day} where id = ${arrival!.id}`;
       } else if (freed > 0 && how === "leaveLater") {
@@ -1085,7 +1084,7 @@ export async function restDayTravel(legId: number, day: string, place: Place, ho
       if (dropped.length) {
         await tx`delete from travel.legs where id in ${tx(dropped)}`;
         await tx`delete from travel.stays where trip_id = ${cur.trip_id} and check_in >= ${b.day} and check_in < ${end.day}`;
-        await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null where id = ${b.id}`;
+        await tx`update travel.legs set to_place = ${tx.json(place)}, via = '[]', fuel = null, over_ok_km = null, short_ok = null where id = ${b.id}`;
       }
       await tx`update travel.legs set day = ${day} where id = ${b.id}`;
       if (how === "extra") {
@@ -1217,7 +1216,7 @@ export async function addOvernightStop(
       else await tx`update travel.stays set check_out = check_out - 1 where id = ${take!.id}`;
     }
     await tx`update travel.legs set seq = seq + 1 where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
-    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null where id = ${legId}`;
+    await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null, over_ok_km = null, short_ok = null where id = ${legId}`;
     await tx`insert into travel.legs (trip_id, road_pref, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
       values (${leg.trip_id}, (select road_pref from travel.legs where id = ${legId}), ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
         ${tx.json(morning ? { ...place, visit: here!.visit! } : place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
@@ -1297,7 +1296,7 @@ export async function addTripDays(tripId: number, a: AddDays, anyway = false): P
       if (before === 0) {
         // Riding on the same day: the last ride carries on, with its old end as a via point.
         const [l] = await tx<{ via: Place[] }[]>`select via from travel.legs where id = ${last.id}`;
-        await tx`update travel.legs set to_place = ${tx.json(a.place!)}, via = ${tx.json([...l.via, last.to_place])}, fuel = null, over_ok_km = null where id = ${last.id}`;
+        await tx`update travel.legs set to_place = ${tx.json(a.place!)}, via = ${tx.json([...l.via, last.to_place])}, fuel = null, over_ok_km = null, short_ok = null where id = ${last.id}`;
       }
       if (before > 0) {
         if (stay) await tx`update travel.stays set check_out = ${day} where id = ${stay.id}`;

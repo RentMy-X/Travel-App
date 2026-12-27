@@ -8,7 +8,7 @@ import MorningCheck from "@/components/MorningCheck";
 import TodayRide from "@/components/TodayRide";
 import { crossings } from "@/lib/borders";
 import { fmtDay, iso, today } from "@/lib/dates";
-import { balanceFor, dayFacts, dayNo, dayProblem, restTitle, short } from "@/lib/tripSteps";
+import { balanceFor, dayFacts, dayNo, dayProblem, keptShort, restTitle, short } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
 import TipsWaiting, { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
@@ -62,7 +62,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
             <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight">{restTitle(t.stays.find((x) => x.check_in <= now && now < x.check_out)?.place.name)}</h2>
           </section>
         )}
-        {next && <RowLink href={next.mode === "air" ? trip : `${trip}/day/${next.id}`} icon="cal" title={`Next: ${short(next.to_place.name)}`} sub={`${fmtDay(next.day).replace(",", "")}${next.fuel ? `, ${dayFacts(next, limitOf(next), false)}` : ""}`} />}
+        {next && <RowLink href={next.mode === "air" ? trip : `${trip}/day/${next.id}`} icon="cal" title={`Next: ${short(next.to_place.name)}`} sub={`${fmtDay(next.day).replace(",", "")}${next.fuel ? `, ${dayFacts(next, limitOf(next), false, keptShort(t.legs, next.id))}` : ""}`} />}
       </Screen>
     </>
   );

@@ -14,7 +14,7 @@ import Icon, { type IconName } from "./Icon";
 import { Busy } from "./Spinner";
 
 /** What is already settled or good to know about this day: one short line each, with a way to change a choice. */
-export default function DayNotes({ leg, limit, base, night, short: keptShort }: { leg: Leg; limit: DayLimit; base: string; night?: string | null; short?: boolean }) {
+export default function DayNotes({ leg, limit, base, night, shortDay }: { leg: Leg; limit: DayLimit; base: string; night?: string | null; shortDay?: "open" | "accepted" }) {
   const [pending, start] = useWork();
   const [doing, setDoing] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +43,8 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
-  if (keptShort) notes.push({ key: "short", icon: "check", text: "You keep this a short day, with a long one after it.", action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
+  if (shortDay === "open") notes.push({ key: "short", icon: "route", text: `This is a short day: ${f.route_km} km, less than half of what you can ride this day.`, action: change("short", "Accept this short day", () => keepShortDay(leg.id, true)) });
+  if (shortDay === "accepted") notes.push({ key: "short", icon: "check", text: `You accepted this short day: ${f.route_km} km.`, action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
   else if (limit.longer && limit.own) notes.push({ key: "ok", icon: "check", text: `You ride on to ${short(leg.to_place.name)} this day: ${f.route_km} km, where your own maximum is ${limit.own} km.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });

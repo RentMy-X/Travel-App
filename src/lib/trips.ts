@@ -26,11 +26,11 @@ async function mergeNoNightStops(tripId: number, legs: Leg[], stays: Stay[]): Pr
     if (stays.some((s) => s.check_in === a.day && s.place.name === a.to_place.name)) continue;
     const via = [...a.via, a.to_place, ...b.via];
     await sql.begin(async (tx) => {
-      await tx`update travel.legs set to_place = ${tx.json(b.to_place)}, via = ${tx.json(via)}, fuel = null, fuel_at = null, over_ok_km = null where id = ${a.id}`;
+      await tx`update travel.legs set to_place = ${tx.json(b.to_place)}, via = ${tx.json(via)}, fuel = null, fuel_at = null, over_ok_km = null, short_ok = null where id = ${a.id}`;
       await tx`delete from travel.legs where id = ${b.id}`;
     });
     legs.splice(i + 1, 1);
-    legs[i] = { ...a, to_place: b.to_place, via, fuel: null, fuel_at: null, over_ok_km: null };
+    legs[i] = { ...a, to_place: b.to_place, via, fuel: null, fuel_at: null, over_ok_km: null, short_ok: null };
     i--;
     changed = true;
   }

@@ -14,7 +14,7 @@ import TripTotals, { TripSub } from "@/components/TripTotals";
 import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
-import { dayFacts, dayNo, dayPlaces, dayProblem, days, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
+import { dayFacts, dayNo, dayPlaces, dayProblem, days, keptShort, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
@@ -93,7 +93,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
             const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const places = l.mode === "air" ? "" : dayPlaces(l);
             const n = tipsOnDay(tips, l).length;
-            const facts = [dayFacts(l, limitOf(l), p === "long", false), n ? days(n, "tip") : "", stay?.fixed && !rest ? `fixed night${daysBetween(stay.check_in, stay.check_out) > 1 ? "s" : ""} there` : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
+            const facts = [dayFacts(l, limitOf(l), p === "long", keptShort(t.legs, l.id), false), n ? days(n, "tip") : "", stay?.fixed && !rest ? `fixed night${daysBetween(stay.check_in, stay.check_out) > 1 ? "s" : ""} there` : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
             const body = (
               <>
                 <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>

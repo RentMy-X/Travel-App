@@ -17,7 +17,7 @@ import { fmtDay, today } from "@/lib/dates";
 import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
-import { balanceFor, dayContext, dayNo, dayProblem, hasBeeline, keptShort, short, whyNight } from "@/lib/tripSteps";
+import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasBeeline, keptShort, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, listsShown, loadTrip } from "@/lib/trips";
 import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
@@ -37,6 +37,9 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const show = await listsShown(), fixes = await loadFixes();
   const here = tipsOnDay(tips, leg);
   const problem = dayProblem(t, leg, limitOf);
+  // Quiet, no question (Jesse, Dec 27). While something else is still open, the day may change anyway.
+  const shortDay = keptShort(t.legs, leg.id) ? (isShort(leg, lim) || balanceFor(t, leg.id, limitOf) ? "accepted" : undefined)
+    : isShort(leg, lim) && !problem && leg.day >= today() ? "open" : undefined;
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
   const points = dayPoints(leg);
@@ -58,7 +61,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {f && hasBeeline(leg) && <SendToBeeline href={`${base}/beeline?save=1`} />}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
-        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />
+        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} shortDay={shortDay} />
         {f && (
           <p className="muted">
             Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
