@@ -18,6 +18,7 @@ const PATHS = {
   gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
+  send: <path d="M12 15V4M8 8l4-4 4 4M5 12v7h14v-7" />,
   pdf: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
   cal: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4" /></>,
   ferry: <path d="M4 14l8-3 8 3-2 5H6l-2-5zM7 12.8V8h10v4.8M12 8V4M3 21.5c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1" />,

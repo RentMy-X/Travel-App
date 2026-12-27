@@ -20,6 +20,8 @@ export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${
 /** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". */
 export const stopName = (name: string) => { const n = name.split(" · ").pop()!; return n[0].toUpperCase() + n.slice(1); };
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
+/** Whether a day's road can go to Beeline: planned, and ridden on a motorcycle. */
+export const hasBeeline = (l: Pick<Leg, "mode" | "fuel">) => !!l.fuel && l.fuel.line.length > 1 && l.mode !== "air" && l.mode !== "car";
 export const days = (n: number, word = "day") => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The places of a day and the one after it: "Keep it a short day" holds until one of them changes. */

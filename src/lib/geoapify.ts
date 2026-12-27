@@ -50,6 +50,20 @@ export async function gRoute(points: Place[], avoidFerries = false, type?: "shor
   return { line, km: f.properties.distance / 1000, ...(min > 0 ? { min } : {}), ferries: ferries.filter((x) => x.km > 0.3) };
 }
 
+/**
+ * The real road under a line of at most 1,000 points, riding in that direction, as [lat, lon] points:
+ * https://apidocs.geoapify.com/docs/map-matching/ (1 credit per 100 points).
+ */
+export async function gMatch(line: [number, number][]): Promise<[number, number][]> {
+  const j = await fetchJson<{ features?: { geometry: { coordinates: [number, number][][] } }[] }>(url("/v1/mapmatching", {}), {
+    method: "POST", headers: { "Content-Type": "application/json" }, timeoutMs: 25000,
+    body: JSON.stringify({ mode: "motorcycle", waypoints: line.map(([lat, lon]) => ({ location: [lon, lat] })) }),
+  });
+  const road = (j.features?.[0]?.geometry.coordinates ?? []).flat().map(([lon, lat]) => [lat, lon] as [number, number]);
+  if (road.length < 2) throw new Error("Geoapify found no road under this line");
+  return road;
+}
+
 type PlaceFeature = { properties: { name?: string; city?: string; town?: string; village?: string; lat: number; lon: number; categories?: string[]; datasource?: { raw?: Record<string, unknown> }; name_international?: Record<string, string> } };
 
 /** Points of the given Geoapify categories inside a box (south, west, north, east). Up to 500. */
