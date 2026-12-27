@@ -68,7 +68,7 @@ export default function PickRoad({ legId, back, from, to, now }: { legId: number
       <p className="leading-snug text-muted">The day still ends in {to}. Fuel stops are worked out again for the road you choose.</p>
       <p className="leading-snug text-muted">{SURFACE_NOTE}</p>
       <Problem>{error}</Problem>
-      <button type="button" className="btn w-full" disabled={pending || is === was} onClick={save}>{pending ? <Busy>Planning the day again…</Busy> : "Use this road"}</button>
+      <button type="button" className="btn w-full" disabled={pending || is === was} onClick={save}>{pending ? <Busy>Planning the day again…</Busy> : "Update preferences"}</button>
     </>
   );
 }
