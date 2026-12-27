@@ -36,20 +36,35 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${borderDayKm(limit.fullKm, limit.border)} km` : `The limit is ${limit.km} km`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
+  // Always the same two choices, the ferry first (Jesse, Dec 27), with the one the day has now marked.
+  const ferryOrRoad = fe && !fe.only && (
+    <fieldset className="my-2.5 w-full space-y-2" disabled={pending}>
+      <legend className="sr-only">Ferry or road?</legend>
+      {([["ferry", `Take the ferry (${fe.ride_km} km riding)`], ["road", `Take the road (${fe.road_km} km)`]] as const).map(([k, text]) => {
+        const on = (pending && (doing === "ferry" || doing === "road") ? doing : fe.chosen) === k;
+        return (
+          <label key={k} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-[14px] border-2 bg-white px-3 py-2 ${on ? "border-sea" : "border-line"}`}>
+            <input type="radio" name="ferry-or-road" className="size-[22px] shrink-0 accent-sea" checked={on} onChange={() => run(k, () => setFerryChoice(leg.id, k))} />
+            <span className="font-semibold">{pending && doing === k ? <Busy>Saving…</Busy> : text}</span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
   if (fe && (fe.only || fe.decided)) {
     if (fe.chosen === "ferry" && time) notes.push({
       key: "ferry", icon: "ferry", warn: time === "unknown",
       text: time === "unknown" ? `Check the ferry times. The limit stays at ${limit.ferry!.beforeKm} km until you know how long it takes.`
         : time === "most" ? "The ferry takes most of the day, so sleep at the harbour before or after the crossing."
         : `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}, so the limit drops from ${limit.ferry!.beforeKm} to ${Math.round(limit.ferry!.beforeKm * (time === "2h" ? 0.75 : 0.5))} km.`,
-      action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{change("time", "Change the time", () => setFerryTime(leg.id, null))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
+      action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{ferryOrRoad}{change("time", "Change the time", () => setFerryTime(leg.id, null))}</>,
     });
     if (fe.chosen === "ferry" && !time && fe.quick) notes.push({
       key: "ferry", icon: "ferry",
-      text: `${ferryName(fe.text) ? `Ferry: ${ferryName(fe.text).replace(/ Ferry$/i, "")}` : "This day has a ferry"}, ${fe.sea_km} km at sea, plus waiting. ${fe.road_km ? `The road around is ${fe.road_km} km. ` : ""}Check the ferry times.`,
-      action: <>{change("time", "It takes about 2 hours", () => setFerryTime(leg.id, "2h"))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
+      text: `${ferryName(fe.text) ? `Ferry: ${ferryName(fe.text).replace(/ Ferry$/i, "")}` : "This day has a ferry"}, ${fe.sea_km} km at sea, plus waiting. Check the ferry times.`,
+      action: ferryOrRoad,
     });
-    if (fe.chosen === "road") notes.push({ key: "road", icon: "ferry", text: "You ride around by road instead of taking the ferry.", action: change("ferry", `Take the ferry instead (${fe.ride_km} km riding)`, () => setFerryChoice(leg.id, "ferry")) });
+    if (fe.chosen === "road") notes.push({ key: "road", icon: "ferry", text: "You ride around by road instead of taking the ferry.", action: ferryOrRoad });
   }
   if (limit.visits) {
     const list = [leg.from_place, ...leg.via].filter((p) => p.visit).map(viaText).join(" and ");
