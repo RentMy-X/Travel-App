@@ -3,7 +3,7 @@ import OwnDay from "@/components/OwnDay";
 import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/ChangeDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import ViaEditor from "@/components/ViaEditor";
-import { ACCEPT_OVER_KM, hoursText, limitState } from "@/lib/limits";
+import { ACCEPT_OVER_KM, homeReach, hoursText, limitState, reachOf } from "@/lib/limits";
 import { canChoose, currentRoad, roadLike } from "@/lib/roads";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
 import { today } from "@/lib/dates";
@@ -23,18 +23,19 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   const day = dayNo(start, leg.day);
   const limitOf = await dayLimits(), lim = limitOf(leg);
   // Another end means another road, so what comes off for the twisty road of now doesn't count for it.
-  const free = limitOf({ ...leg, fuel: leg.fuel && { ...leg.fuel, twisty_km: 0 } }), reach = free.longKm ?? free.km;
+  const free = limitOf({ ...leg, fuel: leg.fuel && { ...leg.fuel, twisty_km: 0 } }), reach = reachOf(free);
   const state = limitState(leg, lim.km);
   // Too long, but the rider may ride it anyway: a little over the limit, or within the bike's normal limit on a leisurely trip.
   const keep = state === "over" || (state === "far" && !!lim.longKm && leg.fuel!.route_km <= lim.longKm);
 
   // Home within this day's reach, skipping the nights in between: its own row, so that it is easy to find (Jesse, Dec 26).
-  const home = c.later.find((l) => l.home && l.km <= reach);
+  const home = c.later.find((l) => l.home && l.km <= homeReach(free));
+  const homeOver = !home || home.km <= reach ? undefined : `${home.km - (free.longKm ?? free.km)} km over your limit`;
 
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Currently ${from} to ${to}`} />
-      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
+      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} homeOver={homeOver} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
         finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></Screen>
     </>
   );
@@ -70,7 +71,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
       <Screen>
         {leg.mode === "car" && <PickCar legId={leg.id} value={leg.vehicle_id} vehicles={cars} />}
         <section>
-          {home && <RowLink href={`${base}/change?do=end&to=home`} icon="route" title={`Ride home to ${short(home.place.name)}`} sub={`${home.km} km, home ${home.freed > 1 ? `${home.freed} days` : "a day"} earlier`} />}
+          {home && <RowLink href={`${base}/change?do=end&to=home`} icon="route" title={`Ride home to ${short(home.place.name)}`} sub={`${home.km} km, home ${home.freed > 1 ? `${home.freed} days` : "a day"} earlier${homeOver ? `, ${homeOver}` : ""}`} />}
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Currently ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />

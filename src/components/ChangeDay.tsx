@@ -42,7 +42,7 @@ export function PickCar({ legId, value, vehicles }: { legId: number; value: numb
   );
 }
 
-export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; pick?: Place }) {
+export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; homeOver?: string; now: NowEnd; finalEnd?: string; pick?: Place }) {
   const router = useRouter();
   return <ChangeEnd {...p} onDone={() => router.push(trip)} />;
 }
