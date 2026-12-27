@@ -39,11 +39,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const over = (countries: string[] | null) => (countries ? Math.round(borderDayKm(full, countries) * ferryShare * twistOff) : limit);
   try {
     // This day's road, then the next days' until the bike's reach is covered.
-    const parts: { line: [number, number][]; route_km: number; ride_min?: number }[] = [];
+    const parts: { line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][] }[] = [];
     let km = 0;
     for (let j = i; j < legs.length && km < limit; j++) {
       const l = legs[j];
-      const p = l.fuel?.line?.length ? { line: l.fuel.line, route_km: l.fuel.route_km, ride_min: l.fuel.ride_min } : await routeLine([l.from_place, ...l.via, l.to_place]);
+      const p = l.fuel?.line?.length ? l.fuel : await routeLine([l.from_place, ...l.via, l.to_place]);
       parts.push(p);
       km += p.route_km;
     }
@@ -52,7 +52,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     for (let k = 1; k < line.length; k++) lineKm += haversineKm(line[k - 1], line[k]);
     const scale = km / (lineKm || 1); // road km per straight-line km
     // The hours of the day run out too (Jesse, Dec 26): the first of the two counts. Visits take their share of them as well.
-    const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0) });
+    const froms = parts.map((_, j) => parts.slice(0, j).reduce((a, p) => a + p.route_km, 0));
+    const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0), twisty_km: parts.reduce((a, p) => a + (p.twisty_km ?? 0), 0),
+      twisty_at: parts.flatMap((p, j) => (p.twisty_at ?? []).map(([a, b]): [number, number] => [a + froms[j], b + froms[j]])) });
     const dayHours = dl.maxHours * ferryShare;
     const hoursAt = (k: number) => dayHours - dl.maxHours * (costs ? offOf(legs[i].from_place) + costs.visits.filter((v) => v.km < k).reduce((a, v) => a + offOf(v.place), 0) : 0);
     const inTime = clock.total <= dayHours ? Infinity : Math.round(clock.reach(0, dayHours));

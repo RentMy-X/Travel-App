@@ -88,6 +88,8 @@ export type FuelPlan = {
   /** Two routes found (shorter and rougher vs the usual longer one): which one the plan uses, and whether the rider chose. */
   /** A ferry on the usual route (Jesse, Dec 24): its km at sea and sailing time, riding km with it, the road route's km. */
   ferry?: { sea_km: number; sail_min: number; text?: string; ride_km: number; road_km?: number; only: boolean; chosen: "ferry" | "road"; decided: boolean;
+    /** Short and often (fuel.ts ferryOf): no question about its time. `unsure`: the backup map service gave the route, and can't tell whether there is a road around. */
+    quick?: boolean; unsure?: boolean;
     /** The ferry route's line, for the map while the rider still has to choose. */
     other?: [number, number][] };
   route_alt?: { short_km: number; long_km: number; chosen: "short" | "long"; decided: boolean;

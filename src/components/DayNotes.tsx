@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { ferryName } from "@/lib/ferry";
 import { borderDayKm, hoursText, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
@@ -42,6 +43,11 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
         : time === "most" ? "The ferry takes most of the day, so sleep at the harbour before or after the crossing."
         : `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}, so the limit drops from ${limit.ferry!.beforeKm} to ${Math.round(limit.ferry!.beforeKm * (time === "2h" ? 0.75 : 0.5))} km.`,
       action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{change("time", "Change the time", () => setFerryTime(leg.id, null))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
+    });
+    if (fe.chosen === "ferry" && !time && fe.quick) notes.push({
+      key: "ferry", icon: "ferry",
+      text: `${ferryName(fe.text) ? `Ferry: ${ferryName(fe.text).replace(/ Ferry$/i, "")}` : "This day has a ferry"}, ${fe.sea_km} km at sea, plus waiting. ${fe.road_km ? `The road around is ${fe.road_km} km. ` : ""}Check the ferry times.`,
+      action: <>{change("time", "It takes about 2 hours", () => setFerryTime(leg.id, "2h"))}{!fe.only && change("road", `Take the road instead (${fe.road_km} km)`, () => setFerryChoice(leg.id, "road"))}</>,
     });
     if (fe.chosen === "road") notes.push({ key: "road", icon: "ferry", text: "You ride around by road instead of taking the ferry.", action: change("ferry", `Take the ferry instead (${fe.ride_km} km riding)`, () => setFerryChoice(leg.id, "ferry")) });
   }

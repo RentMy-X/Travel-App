@@ -182,7 +182,7 @@ export type DayLimit = {
    */
   hours?: { total: number; max: number; km: number; binds: boolean; byKm: DayLimit };
 };
-type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm(), maxHours = await maxRideHours();
@@ -195,7 +195,7 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
   const at = (leg: LimitLeg, leisurely: boolean): DayLimit => {
     const lim = inKm(leg, leisurely), f = leg.fuel;
     if (leg.mode === "air" || leg.mode === "car" || !f?.line?.length || !f.route_km) return lim;
-    const total = rideClock({ line: f.line, route_km: f.route_km, ride_min: f.ride_min }).total;
+    const total = rideClock({ ...f, line: f.line, route_km: f.route_km }).total;
     const ferry = lim.ferry?.time === "2h" ? 0.75 : lim.ferry?.time === "half" ? 0.5 : 1;
     const off = leg.from_place ? visitShare({ from: leg.from_place, via: leg.via ?? [] }) : 0;
     const max = Math.max(1, maxHours * (ferry - off));

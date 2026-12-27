@@ -1,6 +1,7 @@
 import { closerParts } from "./borders";
 import { addDays, isUndated, today } from "./dates";
 import { haversineKm } from "./geo";
+import { shortFerry } from "./ferry";
 import type { IconName } from "@/components/Icon";
 import type { Leg } from "./types";
 import { cumulative } from "./visits";
@@ -70,6 +71,8 @@ export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day" | "mode">, tip
   if (!l.fuel) return true;
   if (!l.fuel_at) return true;
   if (l.fuel.closer_km === undefined && l.day > today() && l.mode !== "car" && closerParts(l.fuel.line).length) return true;
+  // Planned round by road before short ferries were used by themselves, and the rider hasn't chosen.
+  if (l.fuel.ferry && !l.fuel.ferry.decided && shortFerry(l.fuel.ferry) && l.day > today()) return true;
   const out = blockedOn(tips, l.day);
   return l.fuel.stops.some((s) => inSpot(s, out));
 }
