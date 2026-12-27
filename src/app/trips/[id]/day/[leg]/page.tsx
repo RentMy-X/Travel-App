@@ -14,7 +14,7 @@ import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
 import { balanceFor, dayContext, dayNo, dayProblem, keptShort, short, whyNight } from "@/lib/tripSteps";
-import { dayLimits, loadTrip } from "@/lib/trips";
+import { dayLimits, loadTrip, twistyList } from "@/lib/trips";
 import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
@@ -30,6 +30,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const limitOf = await dayLimits();
   const lim = limitOf(leg);
   const tips = await loadTips();
+  const bends = await twistyList();
   const here = tipsOnDay(tips, leg);
   const problem = dayProblem(t, leg, limitOf);
   const base = `/trips/${id}/day/${leg.id}`;
@@ -48,20 +49,20 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
-        {f && <DayStops borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
+        {f && <DayStops bends={bends} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
         <DayTips tips={here} />
-        {f && !oneLink && <NavigateDay points={points} />}
+        {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />
         {f && (
           <p className="muted">
-            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is an estimate of the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.
+            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.
           </p>
         )}
       </Screen>
       <div className="fixed inset-x-0 bottom-[calc(var(--trip-bar-h)+env(safe-area-inset-bottom))] z-[1000] border-t border-line bg-white">
-        <div className="mx-auto flex max-w-xl items-start justify-between gap-6 px-5 py-1.5">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-4 px-5 pt-1.5 pb-4">
           <Link href={`${base}/change`} className="lnk shrink-0">Change this day</Link>
-          {f && oneLink && <NavigateDay points={points} />}
+          {f && oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
         </div>
       </div>
     </>
