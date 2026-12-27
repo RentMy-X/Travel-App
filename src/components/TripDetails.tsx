@@ -80,6 +80,27 @@ function SleepAndPlans({ tripId, stays, activities, accommodations, allActivitie
   );
 }
 
+/** One tick box, as in Plan a trip; it saves at once (Jesse, Dec 27). */
+function SupportTick({ tripId, on }: { tripId: number; on: boolean }) {
+  const [ticked, setTicked] = useState(on);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, run] = useWork();
+  const save = (v: boolean) => run(async () => {
+    setError(null); setTicked(v);
+    try { const r = await setSupportVehicle(tripId, v); if (r.error) { setTicked(!v); setError(r.error); } }
+    catch { setTicked(!v); setError("Not saved. Check your connection and try again."); }
+  });
+  return (
+    <div>
+      <label className="row cursor-pointer justify-between text-[17px] font-semibold">
+        Support vehicle comes along
+        <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={ticked} disabled={pending} onChange={(e) => save(e.target.checked)} />
+      </label>
+      {error && <p role="alert" className="pb-3 font-semibold text-alert">{error}</p>}
+    </div>
+  );
+}
+
 /** Two answers to pick from, saved with one button. */
 function Pick2<T extends string | boolean>({ value, options, note, save, onDone }: {
   value: T | null; options: { v: T; t: string; s: string }[]; note?: string; save: (v: T) => Promise<{ error?: string }>; onDone: () => void;
@@ -159,12 +180,7 @@ export default function TripDetails(p: {
             options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />}
         </Fold>
       )}
-      {p.support != null && (
-        <Fold title="Support vehicle" sub={p.support ? "Yes, big items go in the vehicle" : "No"}>
-          {(close) => <Pick2 value={p.support} save={(v) => setSupportVehicle(p.tripId, v)} onDone={close}
-            options={[{ v: false, t: "No", s: "Everything goes on the bike. Items that are too big for it are left off the list" }, { v: true, t: "Yes", s: "The packing list is split: on the bike and in the vehicle" }]} />}
-        </Fold>
-      )}
+      {p.support != null && <SupportTick tripId={p.tripId} on={p.support} />}
       <Fold title="Camping" sub={p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No"} action={p.camping == null ? "Fill in" : "Change"}>
         {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "Gear that is already on your packing list stays there. Take off what you leave at home." : undefined}
           options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}
