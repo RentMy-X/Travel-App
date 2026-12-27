@@ -28,14 +28,26 @@ export const closerKm = (refuelKm: number) => Math.round((refuelKm * 2) / 30) * 
 
 /** Leisurely pace (Jesse, Dec 25): 60% of the bike's daily limit. */
 export const LEISURELY = 0.6;
-export const paceKm = (km: number, pace?: string | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : km);
+export type Pace = "leisurely" | "longer" | "own";
+export const paceKm = (km: number, pace?: string | null, own?: number | null) => (pace === "leisurely" ? Math.round(km * LEISURELY) : pace === "own" && own ? Math.min(km, own) : km);
+
+/**
+ * Slow travel (Jesse, Dec 27): the rider's own most km a day, for a trip or for one day. What comes off a day for a border, a visit or
+ * twisty road comes off the bike's limit, and the lower of the two counts: a short day has time for it. Up to a tenth over isn't marked.
+ */
+export const OWN_LEAST = 50;
+export const OWN_OVER = 0.1;
+export const ownMost = (own: number) => Math.round(own * (1 + OWN_OVER));
+/** What is wrong with a maximum the rider filled in, or null. `most`: the bike's own limit. */
+export const ownWrong = (own: unknown, most: number): string | null =>
+  Number.isInteger(own) && (own as number) >= OWN_LEAST && (own as number) <= Math.max(OWN_LEAST, most) ? null : `Fill in a maximum from ${OWN_LEAST} to ${Math.max(OWN_LEAST, most)} km.`;
 
 /**
  * A leisurely day may run this many km over to reach a good town (Jesse, Dec 26: 406 km to Bloemfontein on a 360 km pace,
  * not two short days), but never past the bike's normal limit. `limit` is the leisurely one.
  */
 export const STRETCH_KM = 50;
-export const stretchKm = (limit: number, pace?: string | null) => (pace === "leisurely" ? Math.min(STRETCH_KM, Math.round(limit / LEISURELY) - limit) : 0);
+export const stretchKm = (limit: number, pace?: string | null) => (pace === "own" ? ownMost(limit) - limit : pace === "leisurely" ? Math.min(STRETCH_KM, Math.round(limit / LEISURELY) - limit) : 0);
 
 /** "ok" (within limit or no plan), "accepted" (rider accepted it), "over" (can accept), "far" (too far over to accept). */
 export function limitState(leg: Pick<Leg, "mode" | "fuel" | "over_ok_km">, dayKm: number): "ok" | "accepted" | "over" | "far" {
@@ -74,3 +86,6 @@ export function hoursText(h: number): string {
   const n = Math.max(1, Math.round(h * 2)), whole = Math.floor(n / 2);
   return `${whole || ""}${n % 2 ? "½" : ""} ${n <= 2 ? "hour" : "hours"}`;
 }
+
+/** Nights the app looks for on one trip (Dec 26). Each takes about ten seconds and dozens of the day's 3,000 free map credits. */
+export const MAX_NIGHTS = 40;

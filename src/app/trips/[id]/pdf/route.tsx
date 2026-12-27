@@ -156,7 +156,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
         <Text style={{ fontSize: 11, marginTop: 2 }}>{isUndated(start) ? fmtRangeDays(start, end) : `${fmtRange(start, end)} · ${days.length} days`}</Text>
         <View style={{ marginTop: 8, gap: 2 }}>
           {bike && (
-            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ? paceKm(bike.max_day_km, trip.pace) : "—"} km per day{trip.pace === "leisurely" ? " (leisurely pace)" : ""} · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
+            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ? paceKm(bike.max_day_km, trip.pace, trip.own_km) : "—"} km per day{trip.pace === "leisurely" ? " (leisurely pace)" : trip.pace === "own" ? " (own maximum)" : ""} · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
           )}
           <Text><Text style={st.bold}>Total riding: </Text>{Math.round(total)} km over {road.length} riding days{unplanned ? ` (${unplanned} day${unplanned > 1 ? "s" : ""} not planned yet)` : ""}</Text>
           <Text><Text style={st.bold}>Overnight stops: </Text>{stays.map((s) => `${short(s.place.name)} (${daysBetween(s.check_in, s.check_out)})`).join(", ") || "none"}</Text>

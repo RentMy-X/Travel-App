@@ -15,7 +15,7 @@ import { postProgress, whyFailed } from "@/lib/progressClient";
 type Range = { start: string; end: string };
 type Ask = { ask: { days: number; later: Range; earlier: Range | null }; plan: unknown; sig: string };
 type AskFix = { fixAsk: FixAsk; plan: unknown; sig: string };
-export type TripChange = { bike: number } | { pace: "leisurely" | "longer" } | { road: RoadLike };
+export type TripChange = { bike: number } | { pace: "leisurely" | "longer" } | { pace: "own"; own: number } | { day: number; own: number | null } | { road: RoadLike };
 
 /**
  * Saves another bike, pace or kind of road. When that needs new towns, the app plans them by itself; the rider is only asked where extra days go.
@@ -45,7 +45,7 @@ export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onU
       else {
         setAsk(null); setAskFix(null);
         // New days are best seen in the list of days.
-        if (j.was) router.push(`/trips/${tripId}?was=${j.was}&by=${"bike" in change ? "bike" : "road" in change ? "road" : "pace"}`);
+        if (j.was) router.push(`/trips/${tripId}?was=${j.was}&by=${"bike" in change ? "bike" : "road" in change ? "road" : "day" in change ? "day" : "pace"}`);
         else onDone(!!j.few);
         router.refresh();
         nudge();
@@ -68,7 +68,7 @@ export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onU
       <div className="space-y-3">
         <div>
           <h3 className="text-xl leading-tight font-bold">The trip needs {days} more day{days === 1 ? "" : "s"}</h3>
-          <p className="mt-1 leading-snug">{change && "road" in change ? "These roads take longer to ride." : "Shorter days mean more nights on the way."} {earlier ? "Do you want to end later or leave earlier?" : "The trip will end later."}</p>
+          <p className="mt-1 leading-snug">{change && "road" in change ? "These roads take longer to ride." : change && "day" in change ? "The shorter day adds a night on the way." : "Shorter days mean more nights on the way."} {earlier ? "Do you want to end later or leave earlier?" : "The trip will end later."}</p>
         </div>
         <button type="button" className="btn w-full" onClick={() => send("later")}>End later: {fmtRange(later.start, later.end)}</button>
         {earlier && <button type="button" className="btn-ghost w-full" onClick={() => send("earlier")}>Leave earlier: {fmtRange(earlier.start, earlier.end)}</button>}

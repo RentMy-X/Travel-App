@@ -44,7 +44,8 @@ export const bigger = (trip: Trip, limit: number) => { const was = townsFor(trip
 function movable(t: T, today: string, all = false): Set<Leg> {
   const dest = all && t.legs.length ? destination(t) : null;
   return new Set(t.legs.filter((l) => {
-    if (l.day <= today) return false;
+    // The day before and after: a day with its own maximum starts and ends where it is.
+    if (l.day <= today || l.own_km || t.legs[t.legs.indexOf(l) + 1]?.own_km) return false;
     if (!dest) return !!appNight(t, l);
     const s = oneNight(t, l);
     return !!s && (t.trip.direction === "circular" ? s.added : !samePlace(s.place, dest));
@@ -122,7 +123,7 @@ export function withoutTowns(t: T, limit: number, today: string, auto = false, d
     // A ride made of several days gets the last one's day, so that the night at its end is still found.
     const ride: PlannedLeg = joined
       ? { ...joined, day: l.day, to: l.to_place, via: [...joined.via, ...(l.from_place.visit ? [l.from_place] : []), ...viaOf(l)].map(asked) }
-      : { day: l.day, from: l.from_place, to: l.to_place, via: viaOf(l), fixed: only ? !only.has(l) : l.mode === "air" || l.day <= today || limitState(l, limit) === "accepted" || !splits(l) };
+      : { day: l.day, from: l.from_place, to: l.to_place, via: viaOf(l), fixed: only ? !only.has(l) : l.mode === "air" || l.day <= today || !!l.own_km || limitState(l, limit) === "accepted" || !splits(l) };
     if (gone.has(l)) open = { ...ride, fixed: false };
     else { legs.push(ride); open = null; }
   }

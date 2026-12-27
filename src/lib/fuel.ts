@@ -55,7 +55,7 @@ export type RouteChoice = "short" | "long" | null;
 export type FerryChoice = "ferry" | "road" | null;
 export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
 type Routed = { line: [number, number][]; km: number; min?: number; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
-  ferry?: FerryInfo; sea?: [number, number][]; pref?: FuelPlan["pref"] };
+  ferry?: FerryInfo; sea?: [number, number][]; pref?: FuelPlan["pref"]; calm?: FuelPlan["calm"] };
 
 /** Km along the line of each ferry crossing, [from, to]. */
 function seaKm(line: [number, number][], parts: FerryPart[]): [number, number][] {
@@ -88,6 +88,27 @@ async function liked(points: Place[], want: RoadPref, ferryChoice: FerryChoice, 
     if (!guide.length) return { ...usual, pref: { want, found: true } };
     return { line: own.line, km: own.km, min: own.min, pref: { want, found: true, guide, ...(own.park >= 1 ? { park_km: Math.round(own.park) } : {}) } };
   } catch (e) { console.error("Finding a road failed", e); return { ...usual, pref: { want, found: false } }; }
+}
+
+/** Staying off motorways may make a day this much longer; beyond that it is no road for the same day. */
+const CALM_MOST = 1.6;
+/**
+ * The road of a day with the rider's own maximum (Jesse, Dec 27): off motorways, where another road goes there too. Null when it is the usual
+ * road, or the app can't tell: on a day with a ferry, and when the backup map service has to answer.
+ */
+async function calmer(points: Place[], usual: Routed): Promise<Routed | null> {
+  if (!geoapifyKey() || usual.sea?.length || usual.ferry || usual.pref?.guide) return null;
+  try {
+    const c = await gRoute(points, true, "calm");
+    if (c.ferries.length || c.km > usual.km * CALM_MOST) return null;
+    const guide = guides(c.line, usual.line);
+    return guide.length ? { line: c.line, km: c.km, min: c.min, ...(usual.pref ? { pref: usual.pref } : {}), calm: { guide } } : null;
+  } catch (e) { console.error("Finding a road without motorways failed", e); return null; }
+}
+/** The road without fuel stops or questions: as the rider likes it, and off motorways with `calm`. */
+async function plainRoad(points: Place[], pref: RoadPref | null, ferry: FerryChoice, fixes: Fix[] = [], calm = false): Promise<Routed> {
+  const r = pref ? await liked(points, pref, ferry, fixes) : await route(points, null, ferry, true);
+  return (calm && (await calmer(points, r))) || r;
 }
 
 async function route(points: Place[], choice: RouteChoice = null, ferryChoice: FerryChoice = null, lineOnly = false): Promise<Routed> {
@@ -181,7 +202,7 @@ async function viaTowns(a: [number, number][], b: [number, number][], ends: Plac
 
 /** The road of a planned day once more, in full detail. Null when the map service now gives another road. */
 export async function roadOf(points: Place[], f: FuelPlan, fixes: Fix[] = []): Promise<Routed | null> {
-  const r = f.pref ? await liked(points, f.pref.want, f.ferry?.chosen ?? null, fixes) : f.ferry || f.route_alt ? await route(points, f.route_alt?.chosen ?? null, f.ferry?.chosen ?? null) : await route(points, null, null, true);
+  const r = f.calm || f.pref ? await plainRoad(points, f.pref?.want ?? null, f.ferry?.chosen ?? null, fixes, !!f.calm) : f.ferry || f.route_alt ? await route(points, f.route_alt?.chosen ?? null, f.ferry?.chosen ?? null) : await route(points, null, null, true);
   return Math.abs(r.km - f.route_km) <= 5 ? r : null;
 }
 
@@ -191,8 +212,8 @@ async function surfaces(r: Routed, fixes: Fix[] = []): Promise<{ surface?: Surfa
 }
 
 /** The usual road of a day beside the ones that are mostly tar and mostly gravel, without fuel stops. */
-export async function compareRoads(points: Place[], ferry: FerryChoice, fixes: Fix[]) {
-  const usual = await route(points, null, ferry, true), out: (Awaited<ReturnType<typeof facts>> & { pref?: FuelPlan["pref"] })[] = [await facts(usual, fixes)];
+export async function compareRoads(points: Place[], ferry: FerryChoice, fixes: Fix[], calm = false) {
+  const usual = await plainRoad(points, null, ferry, fixes, calm), out: (Awaited<ReturnType<typeof facts>> & { pref?: FuelPlan["pref"] })[] = [await facts(usual, fixes)];
   for (const want of ["tar", "gravel"] as const) {
     const r = await liked(points, want, ferry, fixes, usual);
     out.push({ ...(r.pref?.guide ? await facts(r, fixes) : out[0]), pref: r.pref });
@@ -397,12 +418,15 @@ export type FuelOpts = {
   ferry?: FerryChoice; // the rider's choice between a ferry and the road route
   fixes?: Fix[]; // what riders said about the surface of roads
   pref?: RoadPref | null; // the road the rider likes, for the trip or this day
+  calm?: boolean; // a day with the rider's own maximum: off motorways
 };
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
 
 /** The day's road and every usable station along it (closed and skipped ones left out), merged per spot. */
 async function stationsOnRoute(places: Place[], opts: FuelOpts) {
-  const r = opts.pref ? await liked(places, opts.pref, opts.ferry ?? null, opts.fixes) : await route(places, opts.route ?? null, opts.ferry ?? null);
+  const own = opts.calm || opts.pref ? await plainRoad(places, opts.pref ?? null, opts.ferry ?? null, opts.fixes, opts.calm) : null;
+  // Without another road, a slow day has the usual road, with the questions that belong to it.
+  const r = own && (opts.pref || own.calm) ? own : await route(places, opts.route ?? null, opts.ferry ?? null);
   const samples = sample(r.line, 1);
   const stations = (await stationsAlong(samples, 1500, opts)).filter((s) => !(opts.skipped ?? []).some((k) => near(k, s, 150)));
   // On a ferry the bike isn't ridden (Jesse, Dec 24): distances count riding km only, so km at sea use no fuel.
@@ -562,6 +586,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     ...(r.note ? { route_note: r.note } : {}),
     ...(r.alt ? { route_alt: r.alt } : {}),
     ...(r.pref ? { pref: r.pref } : {}),
+    ...(r.calm ? { calm: r.calm } : {}),
     ...(r.ferry ? { ferry: r.ferry } : {}),
     ...twisty(r.line, r.km),
     ...(await surfaces(r, opts.fixes)),
@@ -609,9 +634,8 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
-export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
-  const r = pref ? await liked(points, pref, null, fixes) : await route(points, null, null, true);
-  return facts(r, fixes);
+export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null, calm = false): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
+  return facts(await plainRoad(points, pref, null, fixes, calm), fixes);
 }
 async function facts(r: Routed, fixes: Fix[]) {
   return { ...(r.pref ? { pref: r.pref } : {}), line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
@@ -633,7 +657,7 @@ export function nightLookups() {
     } catch (e) { console.error("Places to stay and eat lookup failed", e); return null; }
   };
   return {
-    towns: (line: [number, number][], km: number) => townsNear(line, km, true),
+    towns: (line: [number, number][], km: number, within?: number) => townsNear(line, km, true, within),
     has: (t: TownOption) => {
       const k = `${t.lat},${t.lon}`;
       if (!seen.has(k)) seen.set(k, count(t));
@@ -648,10 +672,11 @@ const CITY_KM = 15;
 /**
  * Towns close to the point `targetKm` along a planned route line ([lat, lon] about every km).
  * Prefers real towns with a fuel station, a few km off the route at most. The best three, or `all` of them, best first.
+ * `within`: how far before and after that point, in km.
  */
-export async function townsNear(line: [number, number][], targetKm: number, all = false): Promise<TownOption[]> {
+export async function townsNear(line: [number, number][], targetKm: number, all = false, within = 70): Promise<TownOption[]> {
   const samples = sample(line, 1);
-  const window = samples.filter((s) => Math.abs(s.km - targetKm) <= 70);
+  const window = samples.filter((s) => Math.abs(s.km - targetKm) <= within);
   if (!window.length) return [];
   const lats = window.map((s) => s.pt[0]);
   const lons = window.map((s) => s.pt[1]);

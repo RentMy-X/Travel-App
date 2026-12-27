@@ -33,7 +33,7 @@ export default function TripTotals({ t: { trip, legs, stays }, limitOf }: { t: T
       ) : !trip.suggest_stops && <p className="text-muted">{parts[0]}. The distances appear here once every day has its route.</p>}
       <div className="text-[15px] leading-snug text-muted">
         <p>{DIRECTION_LABEL[trip.direction]}{until > 0 ? `. Leaving in ${days(until)}` : ""}.</p>
-        {ride && <p>Pace: <b className="font-semibold text-ink">{trip.pace === "leisurely" ? "Leisurely" : "Longer days"}</b>, up to {paceKm(full, trip.pace)} km or {hoursText(maxHours)} of riding a day</p>}
+        {ride && <p>Pace: <b className="font-semibold text-ink">{trip.pace === "own" ? "My own maximum" : trip.pace === "leisurely" ? "Leisurely" : "Longer days"}</b>, up to {paceKm(full, trip.pace, trip.own_km)} km or {hoursText(maxHours)} of riding a day</p>}
       </div>
     </section>
   );

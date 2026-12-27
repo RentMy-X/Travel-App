@@ -37,14 +37,18 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
     action: <Link href={`${base}/roads`} className="lnk">Tar or gravel?</Link>,
   });
   if (pref?.park_km) notes.push({ key: "park", icon: "ask", warn: true, text: `About ${pref.park_km} km goes through a national park. Many parks don't allow motorcycles, so check before you go.` });
+  const mine = !!limit.own && (limit.km === limit.own || !!limit.longer); // what counts is the rider's own maximum, not what comes off for a border or a ferry
+  if (leg.own_km) notes.push({ key: "own", icon: "check", text: `Your own maximum for this day is ${leg.own_km} km.`, action: <Link href={`${base}/change?do=max`} className="lnk">Change</Link> });
+  if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, open the day in Google Maps from this screen. By itself, a navigation app may take the motorway." });
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   if (keptShort) notes.push({ key: "short", icon: "check", text: "You keep this a short day, with a long one after it.", action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
+  else if (limit.longer && limit.own) notes.push({ key: "ok", icon: "check", text: `You ride on to ${short(leg.to_place.name)} this day: ${f.route_km} km, where your own maximum is ${limit.own} km.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${f.route_km} km, where your leisurely pace is up to ${limit.longer.leisurelyKm} km. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
-  if (limit.border) notes.push({ key: "border", icon: "border", text: `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${borderDayKm(limit.fullKm, limit.border)} km` : `The limit is ${limit.km} km`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
+  if (limit.border) notes.push({ key: "border", icon: "border", text: mine ? `Border crossing (${limit.border.join(", ")}). Allow for time at the border.` : `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${limit.fullKm} to ${borderDayKm(limit.fullKm, limit.border)} km` : `The limit is ${limit.km} km`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
   // Always the same two choices, the ferry first (Jesse, Dec 27), with the one the day has now marked.
   const ferryOrRoad = fe && !fe.only && (
     <fieldset className="my-2.5 w-full space-y-2" disabled={pending}>
@@ -63,9 +67,9 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   if (fe && (fe.only || fe.decided)) {
     if (fe.chosen === "ferry" && time) notes.push({
       key: "ferry", icon: "ferry", warn: time === "unknown",
-      text: time === "unknown" ? `Check the ferry times. The limit stays at ${limit.ferry!.beforeKm} km until you know how long it takes.`
+      text: time === "unknown" ? mine ? "Check the ferry times." : `Check the ferry times. The limit stays at ${limit.ferry!.beforeKm} km until you know how long it takes.`
         : time === "most" ? "The ferry takes most of the day, so sleep at the harbour before or after the crossing."
-        : `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}, so the limit drops from ${limit.ferry!.beforeKm} to ${Math.round(limit.ferry!.beforeKm * (time === "2h" ? 0.75 : 0.5))} km.`,
+        : mine ? `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}.` : `The ferry takes ${time === "2h" ? "about 2 hours" : "half the day"}, so the limit drops from ${limit.ferry!.beforeKm} to ${Math.round(limit.ferry!.beforeKm * (time === "2h" ? 0.75 : 0.5))} km.`,
       action: <>{time === "most" && <Link href={`${base}/sleep`} className="lnk">Add a night at the harbour</Link>}{ferryOrRoad}{change("time", "Change the time", () => setFerryTime(leg.id, null))}</>,
     });
     if (fe.chosen === "ferry" && !time && fe.quick) notes.push({

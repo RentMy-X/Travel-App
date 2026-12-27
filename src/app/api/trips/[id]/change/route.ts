@@ -4,7 +4,9 @@ import { type Change, growth, isPlan, limitAfter, planTowns, saveTowns, startEar
 import { daysBetween, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { type FixChoice, keepFixed } from "@/lib/fixedDays";
+import { ownWrong } from "@/lib/limits";
 import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
+import { setOwnDay, shortenDay } from "@/lib/ownDay";
 import { isRoad } from "@/lib/roads";
 import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
@@ -17,6 +19,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 type Body = Change & { grow?: "later" | "earlier"; fix?: FixChoice; plan?: unknown; sig?: string };
+type T = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
+const moved = "The trip was changed in the meantime, so nothing was saved. Please try again.";
 const no = (error: string, status: number) => Response.json({ error }, { status });
 
 /**
@@ -33,19 +37,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
 async function changeTrip(req: Request, id: string, run: Run): Promise<Response> {
   const b = (await req.json().catch(() => ({}))) as Body;
-  const c: Change = b.bike != null ? { bike: Number(b.bike) } : b.road != null ? { road: b.road } : { pace: b.pace };
+  if (b.day != null) return changeDay(b, id);
+  const c: Change = b.bike != null ? { bike: Number(b.bike) } : b.road != null ? { road: b.road } : b.pace === "own" ? { pace: "own", own: b.own } : { pace: b.pace };
   if (c.bike != null) {
     const [v] = Number.isInteger(c.bike) ? await sql`select id from travel.vehicles where rider_id = ${await me()} and id = ${c.bike} and kind = 'motorcycle'` : [];
     if (!v) return no("That motorcycle no longer exists. Reload the page.", 400);
   } else if (c.road != null) {
     if (!isRoad(c.road)) return no("Choose the roads you like.", 400);
-  } else if (c.pace !== "leisurely" && c.pace !== "longer") return no("Choose a pace.", 400);
+  } else if (c.pace !== "leisurely" && c.pace !== "longer" && c.pace !== "own") return no("Choose a pace.", 400);
 
   const t = /^\d+$/.test(id) ? await loadTrip(+id) : null;
   if (!t) return no("That trip no longer exists.", 404);
   const { trip, legs } = t;
-  const change = async () => { if (c.bike != null) await setTripBike(+id, c.bike); else if (c.road) await setTripRoads(+id, c.road); else await setPace(+id, c.pace!); };
+  const change = async () => { if (c.bike != null) await setTripBike(+id, c.bike); else if (c.road) await setTripRoads(+id, c.road); else await setPace(+id, c.pace!, c.own); };
   const first = legs.find((l) => l.mode !== "air");
+  if (c.pace === "own") {
+    const wrong = ownWrong(c.own, first ? await limitAfter(t, first, { pace: "longer" }) : 0);
+    if (wrong) return no(wrong, 400);
+  }
   const limit = first ? await limitAfter(t, first, c) : 0;
   // Other roads take other hours, so the towns the app chose are chosen again.
   if (!first || !(c.road ? movesTowns(t, today()) : mustReplan(trip, limit, today()))) {
@@ -56,17 +65,17 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
   }
 
   const sig = tripSig(t, limit);
-  const moved = "The trip was changed in the meantime, so nothing was saved. Please try again.";
   try {
     let plan: TownPlan;
     if (b.grow || b.fix) {
       if (b.sig !== sig || !isPlan(b.plan)) return no(moved, 409);
       plan = b.plan;
     } else {
-      const p = await planTowns(t, limit, true, c.pace ?? trip.pace, run, undefined, c.road);
+      const p = await planTowns(t, limit, true, c.pace ?? trip.pace, run, undefined, c.road, c.bike);
       const nights = (s: { added: boolean; keep?: boolean }[]) => s.filter((x) => x.added).length;
       // Hardly any towns found along the road: the towns there were are better. Days that are too long say so.
-      if (p.gaps && nights(p.stays) <= nights(t.stays)) {
+      const less = nights(p.stays) - nights(t.stays);
+      if (p.gaps && (c.pace === "own" ? less < 0 : less <= 0)) {
         await change();
         await clearTownWork(id);
         await sql`update travel.trips set towns_km = ${limit} where id = ${id}`;
@@ -75,23 +84,58 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
       }
       plan = { legs: p.legs, stays: p.stays, end: p.end };
     }
-    const settled = keepFixed(t, plan, today(), b.fix);
-    if (!settled) return no(moved, 409);
-    if (settled.ask) return Response.json({ fixAsk: settled.ask, plan, sig });
-    const g = growth(t, plan);
-    if (g && !b.grow) return Response.json({ ask: g, plan, sig });
-    const early = b.grow === "earlier";
-    if (early && !g?.earlier) return no("The trip can't start in the past. Let it end later instead.", 400);
-    const saved = await saveTowns(t, first, early ? startEarlier(plan, g!.days) : settled.plan, limit, early ? g!.earlier!.start : settled.plan.start, c, !!c.road);
-    if (!saved) return no(moved, 409);
-    await clearTownWork(id);
-    revalidatePath("/", "layout");
-    return Response.json({ ok: true, was: daysBetween(trip.start_date, trip.end_date) + 1 });
+    const r = await settleAndSave(t, first, plan, sig, limit, c, b, !!c.road);
+    if (r.ok && (await r.clone().json()).ok) await clearTownWork(id);
+    return r;
   } catch (e) {
     if (e instanceof Pause) return Response.json({ more: true });
     if (e instanceof TooLong) return Response.json({ final: true, error: `${e.message} Nothing was changed.` }, { status: 422 });
     console.error("Planning again after a change failed", e);
     return no(`Your route could not be planned again, because the map service didn't answer. Nothing was changed. Please try again in a few minutes.${await nightsKept(id)}`, 502);
+  }
+}
+
+/** The last steps of a change: what fixed days or extra days ask of the rider first, and then saving it. */
+async function settleAndSave(t: T, first: T["legs"][number], plan: TownPlan, sig: string, townsKm: number | null, c: Change, b: Body, undo: boolean): Promise<Response> {
+  const settled = keepFixed(t, plan, today(), b.fix);
+  if (!settled) return no(moved, 409);
+  if (settled.ask) return Response.json({ fixAsk: settled.ask, plan, sig });
+  const g = growth(t, plan);
+  if (g && !b.grow) return Response.json({ ask: g, plan, sig });
+  const early = b.grow === "earlier";
+  if (early && !g?.earlier) return no("The trip can't start in the past. Let it end later instead.", 400);
+  const saved = await saveTowns(t, first, early ? startEarlier(plan, g!.days) : settled.plan, townsKm, early ? g!.earlier!.start : settled.plan.start, c, undo);
+  if (!saved) return no(moved, 409);
+  revalidatePath("/", "layout");
+  return Response.json({ ok: true, was: daysBetween(t.trip.start_date, t.trip.end_date) + 1 });
+}
+
+/** The rider's own maximum for one day (Jesse, Dec 27), or with `own` null the trip's pace again. */
+async function changeDay(b: Body, id: string): Promise<Response> {
+  const t = /^\d+$/.test(id) ? await loadTrip(+id) : null;
+  if (!t) return no("That trip no longer exists.", 404);
+  const leg = t.legs.find((l) => String(l.id) === String(b.day));
+  if (!leg || (leg.mode !== "motorcycle" && leg.mode !== "moto_support")) return no("That day no longer exists. Reload the page.", 404);
+  if (leg.day < today()) return no("That day is already over.", 400);
+  const only = async (own: number | null, more = {}) => {
+    await setOwnDay(leg.id, own);
+    revalidatePath("/", "layout");
+    return Response.json({ ok: true, ...more });
+  };
+  if (b.own == null) return only(null);
+  const full = await limitAfter(t, leg, { pace: "longer" }), wrong = ownWrong(b.own, full);
+  if (wrong) return no(wrong, 400);
+  const c: Change = { day: leg.id, own: b.own }, sig = tripSig(t, b.own);
+  try {
+    let plan: TownPlan | null;
+    if (b.grow || b.fix) {
+      if (b.sig !== sig || !isPlan(b.plan)) return no(moved, 409);
+      plan = b.plan;
+    } else plan = await shortenDay(t, leg, b.own, full);
+    return plan ? await settleAndSave(t, leg, plan, sig, t.trip.towns_km ?? null, c, b, true) : await only(b.own);
+  } catch (e) {
+    console.error("Planning a day with its own maximum failed", e);
+    return no("A closer town could not be looked up, because the map service didn't answer. Nothing was changed. Please try again in a few minutes.", 502);
   }
 }
 

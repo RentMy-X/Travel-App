@@ -12,6 +12,8 @@ import type { Step } from "@/lib/tripSteps";
 import { isUndated } from "@/lib/dates";
 import { RowBody } from "./Screen";
 import Option from "./Option";
+import { kmOf, OwnOption } from "./OwnKm";
+import { type Pace as PaceKind, ownWrong } from "@/lib/limits";
 import ChangeTrip from "./ChangeTrip";
 import RenameTrip from "./RenameTrip";
 import MoveTrip from "./MoveTrip";
@@ -124,23 +126,29 @@ function Pick2<T extends string | boolean>({ value, options, note, save, onDone 
   );
 }
 
-type Pace = { value: "leisurely" | "longer"; leisurely: number; longer: number; replans: boolean; asks: boolean };
-/** Leisurely or longer days. Shorter days get new towns by themselves (`replans`); for longer days the app asks (`asks`). */
+type Pace = { value: PaceKind; own: number | null; leisurely: number; longer: number; replansBelow: number; asks: boolean };
+/** Leisurely, longer days or the rider's own maximum. Days shorter than `replansBelow` get new towns by themselves; for longer days the app asks (`asks`). */
 function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone: () => void }) {
   const [pick, setPick] = useState(pace.value);
   const [few, setFew] = useState(false);
-  const slower = pick === "leisurely" && pick !== pace.value && pace.replans;
+  const [text, setText] = useState(pace.own ? String(pace.own) : "");
+  const [hint, setHint] = useState<string | null>(null);
+  const own = kmOf(text), wrong = pick === "own" ? ownWrong(own, pace.longer) : null;
+  const same = pick === pace.value && (pick !== "own" || own === pace.own);
+  const slower = !same && !wrong && (pick === "own" ? own! : pace[pick]) < pace.replansBelow;
   if (few) return <p>Saved. There were too few towns on the way for shorter days, so your towns stayed. Days that are too long are marked.</p>;
   return (
-    <ChangeTrip tripId={tripId} change={{ pace: pick }} undo="Keep my pace as it was" onUndo={() => setPick(pace.value)}
+    <ChangeTrip tripId={tripId} change={pick === "own" ? { pace: pick, own: own ?? 0 } : { pace: pick }} undo="Keep my pace as it was" onUndo={() => { setPick(pace.value); setText(pace.own ? String(pace.own) : ""); }}
       busyText={slower ? "Planning your route again for shorter days. This can take a couple of minutes…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
       {(save) => (
         <div className="space-y-3">
           <Option on={pick === "leisurely"} pick={() => setPick("leisurely")} title="Leisurely" sub={`Up to ${pace.leisurely} km a day`} />
           <Option on={pick === "longer"} pick={() => setPick("longer")} title="Longer days" sub={`Up to ${pace.longer} km a day`} />
+          <OwnOption on={pick === "own"} pick={() => setPick("own")} value={text} onChange={(v) => { setHint(null); setText(v); }} note="Where towns are further apart than this, the app warns you. The app avoids motorways. You can also set this for a single day, under Change this day." />
           {slower && <p className="muted">The app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.</p>}
           {pick === "longer" && pick !== pace.value && pace.asks && <p className="muted">After saving, the app asks whether you want new towns.</p>}
-          <button type="button" className="btn w-full" disabled={pick === pace.value} onClick={save}>Save</button>
+          <button type="button" className="btn w-full" disabled={same} onClick={() => (wrong ? setHint(wrong) : save())}>Save</button>
+          {hint && <p role="alert" className="font-semibold text-alert">{hint}</p>}
         </div>
       )}
     </ChangeTrip>
@@ -207,7 +215,7 @@ export default function TripDetails(p: {
         </Fold>
       )}
       {p.pace && (
-        <Fold title="Pace" sub={p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
+        <Fold title="Pace" sub={p.pace.value === "own" ? `My own maximum, up to ${Math.min(p.pace.own ?? p.pace.longer, p.pace.longer)} km a day` : p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
           {(close) => <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />}
         </Fold>
       )}

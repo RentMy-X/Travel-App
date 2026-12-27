@@ -12,7 +12,7 @@ import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
 import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
-import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, RIDE_HOURS } from "@/lib/limits";
+import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, ownWrong, type Pace, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
@@ -28,7 +28,7 @@ import { loadFixes } from "@/lib/roadsDb";
 import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
 import { rememberDays, restoreDays } from "@/lib/undoTowns";
-import { otherRoads } from "@/lib/changeTrip";
+import { calmRoads, otherRoads } from "@/lib/changeTrip";
 import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
 import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, Vehicle } from "@/lib/types";
@@ -102,6 +102,8 @@ export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } 
   const plan = buildPlan(p);
   if (!plan) return { error: "Some trip details are missing." };
   if (!p.bikeId) return { error: "Choose a motorcycle first." };
+  const wrong = p.pace === "own" && ownWrong(p.ownKm, (await dayLimits())({ vehicle_id: p.bikeId }).km);
+  if (wrong) return { error: wrong };
   const name = p.name.trim();
   // The same trip sent twice: open the one just made (see createTrip). The key holds every answer, so a changed plan is a new trip.
   const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
@@ -111,8 +113,8 @@ export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } 
   const suggest = p.suggest && plan.direction !== "sameday";
   const tripId = await sql.begin(async (tx) => {
     const [t] = await tx<{ id: number }[]>`
-      insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities, pace, is_group, camping, month, suggest_stops, plan_key)
-      values (${name}, 'Leisure', ${plan.direction}, ${plan.mode}, ${plan.start}, ${plan.end}, ${[]}::text[], ${p.pace}, ${p.group}, ${p.camping}, ${p.dated ? null : p.month}, ${suggest}, ${key})
+      insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities, pace, own_km, is_group, camping, month, suggest_stops, plan_key)
+      values (${name}, 'Leisure', ${plan.direction}, ${plan.mode}, ${plan.start}, ${plan.end}, ${[]}::text[], ${p.pace}, ${p.pace === "own" ? p.ownKm : null}::int, ${p.group}, ${p.camping}, ${p.dated ? null : p.month}, ${suggest}, ${key})
       returning id`;
     for (const [seq, l] of plan.legs.entries()) {
       await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, from_place, to_place, via)
@@ -375,11 +377,16 @@ export async function setSupportVehicle(tripId: number, support: boolean): Promi
   return {};
 }
 
-/** Leisurely (60% of the bike's daily limit) or longer days. Only the limit changes; the trip then asks about new towns (lib/newTowns.ts). */
-export async function setPace(tripId: number, pace: "leisurely" | "longer"): Promise<{ error?: string }> {
+/** Leisurely (60% of the bike's daily limit), longer days, or the rider's own maximum. Only the limit changes, and with an own maximum the roads; the trip then asks about new towns (lib/newTowns.ts). */
+export async function setPace(tripId: number, pace: Pace, own?: number | null): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
-  if (pace !== "leisurely" && pace !== "longer") return { error: "Choose a pace." };
-  await sql`update travel.trips set pace = ${pace} where id = ${tripId}`;
+  if (pace !== "leisurely" && pace !== "longer" && pace !== "own") return { error: "Choose a pace." };
+  if (pace === "own" && ownWrong(own, 2000)) return { error: ownWrong(own, 2000)! };
+  await sql.begin(async (tx) => {
+    const [was] = await tx<{ pace: string | null }[]>`select pace from travel.trips where id = ${tripId} for update`;
+    await tx`update travel.trips set pace = ${pace}, own_km = ${pace === "own" ? own! : null}::int where id = ${tripId}`;
+    if ((was?.pace === "own") !== (pace === "own")) await calmRoads(tx, tripId);
+  });
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};
@@ -610,9 +617,10 @@ export async function setDayRoads(legId: number, road: RoadLike): Promise<{ erro
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
   if (!(await owns("legs", legId))) return { error: "That day no longer exists. Reload the page." } as const;
-  const [leg] = await sql<{ trip_id: number; road: RoadLike; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
+  const [leg] = await sql<{ trip_id: number; road: RoadLike; calm: boolean; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
     select trip_id, day::text as day, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
       coalesce(road_pref, (select t.road_pref from travel.trips t where t.id = trip_id), 'usual') as road,
+      (own_km is not null or (select t.pace = 'own' from travel.trips t where t.id = trip_id) is true) as calm,
       ferry_choice_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_ferry,
       route_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_route from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
@@ -620,7 +628,7 @@ export async function fuelContext(legId: number) {
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations where rider_id = ${await me()}`;
   const startUsed = await tankAtStart(legId);
-  const tips = { ...tipOpts(await loadTips(), leg.day), fixes: await loadFixes(), pref: wanted(leg.road) };
+  const tips = { ...tipOpts(await loadTips(), leg.day), fixes: await loadFixes(), pref: wanted(leg.road), calm: leg.calm };
   return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
