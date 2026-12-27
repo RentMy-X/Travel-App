@@ -24,17 +24,21 @@ export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) 
 export const hasBeeline = (l: Pick<Leg, "mode" | "fuel">) => !!l.fuel && l.fuel.line.length > 1 && l.mode !== "air" && l.mode !== "car";
 export const days = (n: number, word = "day") => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The places of a day and the one after it: "Keep it a short day" holds until one of them changes. */
-export const shortKey = (a: Leg, b: Leg) => [a.from_place, ...a.via, a.to_place, ...b.via, b.to_place].map((p) => `${p.lat},${p.lon}`).join("|");
+/** Where a day ends: an accepted short day is accepted for this place only (Jesse, Dec 27). */
+export const endKey = (l: Leg) => `${l.to_place.lat},${l.to_place.lon}`;
+/** Answers from before Dec 27 were saved with all places of the day and the one after it; they still hold while none of those changed. */
+const oldKey = (a: Leg, b: Leg) => [a.from_place, ...a.via, a.to_place, ...b.via, b.to_place].map((p) => `${p.lat},${p.lon}`).join("|");
 const withNext = (legs: Leg[], legId: number | string) => {
   const road = legs.filter((l) => l.mode !== "air"), i = road.findIndex((l) => String(l.id) === String(legId));
   return [road[i], road[i + 1]] as [Leg | undefined, Leg | undefined];
 };
-/** The rider said to leave this short day as it is. */
+/** The rider accepted this short day, and it still ends in the same place. */
 export function keptShort(legs: Leg[], legId: number | string): boolean {
   const [a, b] = withNext(legs, legId);
-  return !!a?.short_ok && !!b && a.short_ok === shortKey(a, b);
+  return !!a?.short_ok && (a.short_ok === endKey(a) || (!!b && a.short_ok === oldKey(a, b)));
 }
+/** Less than half of what the rider can ride that day. Not on days that are short on purpose: with a visit, or the rider's own maximum. */
+export const isShort = (l: Leg, lim: DayLimit) => l.mode !== "car" && l.mode !== "air" && !!l.fuel && !lim.visits && !lim.own && l.fuel.route_km < lim.km / 2;
 
 /** With less riding than this, and the next day short enough to ride on, a night is hardly ever meant. */
 const TINY_KM = 50;
@@ -95,12 +99,12 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
 }
 
 /** The grey line under a day's destination: km, fuel stops and anything special that is already settled. */
-export function dayFacts(l: Leg, lim: DayLimit, long: boolean, places = true): string {
+export function dayFacts(l: Leg, lim: DayLimit, long: boolean, shortOk: boolean, places = true): string {
   if (l.mode === "air") return "Flight";
   const f = l.fuel;
   if (!f) return "";
   const parts = [`${f.route_km} km`, ...(lim.hours ? [`about ${hoursText(lim.hours.total)} of riding`] : [])];
-  if (l.mode !== "car" && !lim.visits && !lim.own && f.route_km < lim.km / 2) parts.push("short day");
+  if (isShort(l, lim)) parts.push(shortOk ? "short day accepted" : "short day");
   if (limitState(l, lim.km) === "accepted") parts.push("long day accepted");
   if (lim.longer) parts.push("longer day");
   if (!long) parts.push(f.stops.length ? days(f.stops.length, "fuel stop") : "no fuel stop");
@@ -188,7 +192,7 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
     const ride = legs.find((l) => l.day === today);
     const next = legs.find((l) => l.day > today);
     return ride
-      ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false)}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
+      ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false, keptShort(legs, ride.id))}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
       : { head: "Today", title: restTitle(t.stays.find((s) => s.check_in <= today && today < s.check_out)?.place.name), sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest / local riding", todo: false };
   }
 
