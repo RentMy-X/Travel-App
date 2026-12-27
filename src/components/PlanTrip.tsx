@@ -272,7 +272,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
                 {p.shape === "return" && (
                   <>
                     <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-3 font-semibold">
-                      <span>Same towns on the way back<span className="block text-[15px] font-normal text-muted">{sameBack ? "One night in each" : "Now only on the way there"}</span></span>
+                      <span>Same towns on the way back<span className="block text-[15px] font-normal text-muted">{sameBack ? "One night in each" : "Currently only on the way there"}</span></span>
                       <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={sameBack} onChange={(e) => { setHint(null); setSameBack(e.target.checked); }} />
                     </label>
                     {!sameBack && <><div><h2 className="h2">On the way back</h2>{!p.back.length && <p className="muted">Straight home, unless you add stops.</p>}</div><Stops id="back" list={p.back} recent={recent} onChange={(back) => set({ back })} /></>}
@@ -288,7 +288,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
                     {v.place && <StopTime stop={v} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, ...x } : y))); }} />}
                     {v.place && p.shape === "return" && (
                       <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-2.5 font-semibold">
-                        <span>Also on the way back<span className="block text-[15px] font-normal text-muted">{!v.back ? "Now only on the way there" : v.nights > 0 ? "One more night there" : v.visit ? "Visit it again" : "Ride through it again"}</span></span>
+                        <span>Also on the way back<span className="block text-[15px] font-normal text-muted">{!v.back ? "Currently only on the way there" : v.nights > 0 ? "One more night there" : v.visit ? "Visit it again" : "Ride through it again"}</span></span>
                         <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={!!v.back} onChange={(e) => setVia(via.map((y, j) => (j === i ? { ...y, back: e.target.checked } : y)))} />
                       </label>
                     )}

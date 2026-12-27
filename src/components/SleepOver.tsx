@@ -85,7 +85,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
     ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, ${same}` })),
     ...(canStart && (fixed || how === "start") ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
     // The last choice: it moves the fixed days.
-    ...(fixed ? [{ ...later, t: `Move ${fixed.place} to ${fixed.later}`, s: `Now fixed on ${fixed.days}. The trip ends a day later` }] : []),
+    ...(fixed ? [{ ...later, t: `Move ${fixed.place} to ${fixed.later}`, s: `Currently fixed on ${fixed.days}. The trip ends a day later` }] : []),
   ];
   const place: Place = { name: town.name, lat: town.lat, lon: town.lon };
   const take = how.startsWith("take-") ? +how.slice(5) : null;

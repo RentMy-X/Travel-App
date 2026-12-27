@@ -30,7 +30,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
 
   if (what === "end") return (
     <>
-      <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Now ${from} to ${to}`} />
+      <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Currently ${from} to ${to}`} />
       <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
         finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></Screen>
     </>
@@ -43,7 +43,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   );
   if (what === "rest") return (
     <>
-      <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Now ${from} to ${to}`} />
+      <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Currently ${from} to ${to}`} />
       <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} spareNights={c.spareNights} firstDay={c.firstDay} fixed={c.fixed.after} canStart={c.canStart && !c.firstDay} /></Screen>
     </>
   );
@@ -59,10 +59,10 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           {home && <RowLink href={`${base}/change?do=end&to=home`} icon="route" title={`Ride home to ${short(home.place.name)}`} sub={`${home.km} km, home ${home.freed > 1 ? `${home.freed} days` : "a day"} earlier`} />}
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
-          <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Now ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
+          <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Currently ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
-          {(lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Now at a leisurely pace, 60% of the bike's limit" />}
-          {lim.hours?.binds ? <RowLink href="/settings/more#ride-hours" icon="gear" title="Allow longer days" sub={`Now ${hoursText(lim.maxHours)} of riding a day, on every trip`} />
+          {(lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Currently at a leisurely pace, 60% of the bike's limit" />}
+          {lim.hours?.binds ? <RowLink href="/settings/more#ride-hours" icon="gear" title="Allow longer days" sub={`Currently ${hoursText(lim.maxHours)} of riding a day, on every trip`} />
             : <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />}
           <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
         </section>
