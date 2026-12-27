@@ -2,7 +2,7 @@ import { borderCountries } from "./borders";
 import { addDays, daysBetween } from "./dates";
 import type { TownHas, TownOption } from "./fuel";
 import { haversineKm } from "./geo";
-import { minutesOf, rideClock } from "./hours";
+import { rideClock } from "./hours";
 import { borderDayKm, HOURS_SLACK } from "./limits";
 import { roadKey, type PlannedLeg, type PlannedStay } from "./newTrip";
 import type { Progress } from "./progress";
@@ -19,7 +19,7 @@ export const MAX_NIGHTS = 40;
 export class TooLong extends Error {}
 /** This part is done and there is more to do: ask again. */
 export class Pause extends Error {}
-export type Road = { line: Pt[]; route_km: number; ride_min?: number };
+export type Road = { line: Pt[]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][] };
 /** What earlier parts found, by ride, and how to keep what this one finds. */
 export type Work = { roads: Record<string, Road>; nights: Record<string, NightTown[]>; saveRoad: (k: string, r: Road) => Promise<void>; saveNights: (k: string, n: NightTown[]) => Promise<void> };
 /** `hours`: the most riding hours a day. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
@@ -43,15 +43,15 @@ export type NightTown = TownOption & { visit?: VisitAt };
  * The days are kept about equally long. The rest is worked out again after each town, because towns are never exactly
  * where a day should end. A day that crosses a border is shorter (borderDayKm), and a visit takes its share of the day.
  * On a leisurely trip a day may run `extra` km over, when that saves a night or reaches a good town (Jesse, Dec 26).
- * `hours`: the most riding hours a day; the first of the two limits counts. `rideMin`: the map service's time for the road.
+ * `hours`: the most riding hours a day; the first of the two limits counts. `road`: the map service's time for the road and where it is twisty.
  * `start`: nights found before, to carry on from; `onNight` is called after each new one, with the road km it is at.
  * A visit that leaves almost no riding is not slept at by itself: the day goes on a little, and the app asks the rider.
  */
-export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = [], hours = Infinity, rideMin?: number): Promise<NightTown[]> {
+export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = [], hours = Infinity, road: Partial<Road> = {}): Promise<NightTown[]> {
   const cum = cumulative(line);
   const total = cum[cum.length - 1] || 1;
   const scale = routeKm / total; // road km per km along the line
-  const clock = rideClock({ line, route_km: routeKm, ride_min: rideMin });
+  const clock = rideClock({ ...road, line, route_km: routeKm });
   const used = new Set([...avoid, ...start.map((t) => t.name)].map(short));
   const part = (a: number, b: number) => line.filter((_, i) => cum[i] >= a && cum[i] <= b);
   const out: NightTown[] = [...start], before = start[start.length - 1];
@@ -212,7 +212,7 @@ export async function withTowns(
         step(t.length, km);
         await work?.saveNights(k, t);
         if (until && Date.now() > until) throw new Pause();
-      }, start, hours, minutesOf(r));
+      }, start, hours, r);
       doneKm += r.route_km;
       nights += towns.length;
       if (towns.length < Math.ceil(r.route_km / (limit + stretch)) - 1) gaps++;

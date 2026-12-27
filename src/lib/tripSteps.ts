@@ -58,7 +58,7 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   const lim = limitOf(l), f = l.fuel;
   if (f.ferry && !f.ferry.only && !f.ferry.decided) return "ferry";
   if (f.route_alt && !f.route_alt.decided) return "route";
-  if (lim.ferry && !lim.ferry.time) return "ferryTime";
+  if (lim.ferry && !lim.ferry.time && !f.ferry?.quick) return "ferryTime";
   // A visit that leaves little time to ride: sleep there? Not when the day still gets where it has to be.
   const tooLong = ["over", "far"].includes(limitState(l, lim.km));
   if ((tooLong || appNight(t, l)) && lateVisit(l, lim)) return "visit";

@@ -13,6 +13,8 @@ import { slowCountry } from "./limits";
  * Britain, Norway, Switzerland, Iceland, the USA, Canada, Australia, New Zealand, Japan and South Korea (Natural Earth 1:50m, public domain).
  */
 export const SLOW_KMH = 50;
+/** Twisty road there is slower still (Jesse, Dec 27: Chiang Mai to Mae Hong Son, half of it twisty, takes 6 hours for 223 km). In the fast countries the map service's time already has it. */
+export const TWISTY_KMH = 30;
 /**
  * In the fast countries too, a road never counts faster than this on average. The map service's own time is about the speed limit: it gave
  * Linden to Musina 523 km in 4½ hours, 116 km/h (Jesse, Dec 27). Also used for days planned before its time was kept (`ride_min`).
@@ -31,13 +33,14 @@ function inside(ring: number[][], x: number, y: number): boolean {
   }
   return on;
 }
-function fastAt(lat: number, lon: number): boolean {
+/** A country with fast roads. */
+export function fastAt(lat: number, lon: number): boolean {
   const c = countryAt(lat, lon);
   if (c) return !slowCountry(c);
   return FAST.some((f) => lon >= f.w && lon <= f.e && lat >= f.s && lat <= f.n && inside(f.p[0], lon, lat) && !f.p.slice(1).some((h) => inside(h, lon, lat)));
 }
 /** The outlines are rough, so a road along the coast can lie just outside its country: look a few km around it too. */
-const fastRoad = ([lat, lon]: [number, number]) => fastAt(lat, lon) || (!countryAt(lat, lon) && [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([a, b]) => fastAt(lat + a, lon + b)));
+export const fastNear = ([lat, lon]: [number, number]) => fastAt(lat, lon) || (!countryAt(lat, lon) && [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([a, b]) => fastAt(lat + a, lon + b)));
 
 export type Clock = {
   /** Riding hours for the whole road. */
@@ -47,7 +50,7 @@ export type Clock = {
   /** How far (km from the start) the rider gets from `fromKm` in this many hours, at most to the end. */
   reach: (fromKm: number, hours: number) => number;
 };
-type Road = { line: [number, number][]; route_km: number; ride_min?: number };
+type Road = { line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][] };
 
 const flags = new WeakMap<[number, number][], { km: number[]; fast: boolean[] }>();
 /** Pieces of about 5 km, and whether each is in a country with fast roads. */
@@ -60,7 +63,7 @@ function pieces(line: [number, number][]) {
       since += haversineKm(line[i - 1], line[i]);
       if (since < 5 && i < line.length - 1) continue;
       r.km.push(since);
-      r.fast.push(fastRoad(line[i]));
+      r.fast.push(fastNear(line[i]));
       since = 0;
     }
     flags.set(line, r);
@@ -68,14 +71,22 @@ function pieces(line: [number, number][]) {
   return r;
 }
 
+/** The twisty share of each km of a road: exact for the longer parts, the rest of the twisty km spread over the other road. */
+function twistyShare({ route_km, twisty_km = 0, twisty_at = [] }: Road): (km: number) => number {
+  const parts = twisty_at.reduce((a, [x, y]) => a + y - x, 0);
+  const on = parts ? Math.min(1, twisty_km / parts) : 0, off = Math.min(1, Math.max(0, twisty_km - parts) / Math.max(1, route_km - parts));
+  return (km) => (twisty_at.some(([x, y]) => km >= x && km <= y) ? on : off);
+}
+
 export function rideClock(road: Road): Clock {
   const { km, fast } = pieces(road.line);
   const scale = road.route_km / (km.reduce((a, b) => a + b, 0) || 1);
-  const usual = road.route_km / (minutesOf(road) / 60), slow = Math.min(SLOW_KMH, usual);
+  const usual = road.route_km / (minutesOf(road) / 60), slow = Math.min(SLOW_KMH, usual), bends = Math.min(TWISTY_KMH, usual), twisty = twistyShare(road);
   const cumKm = [0], cumH = [0];
   km.forEach((d, i) => {
+    const s = fast[i] ? 0 : twisty(cumKm[i] + (d * scale) / 2);
     cumKm.push(cumKm[i] + d * scale);
-    cumH.push(cumH[i] + (d * scale) / (fast[i] ? usual : slow));
+    cumH.push(cumH[i] + d * scale * (fast[i] ? 1 / usual : s / bends + (1 - s) / slow));
   });
   const between = (xs: number[], ys: number[], x: number) => {
     if (x <= 0) return 0;

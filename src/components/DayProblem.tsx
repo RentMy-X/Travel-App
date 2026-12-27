@@ -133,7 +133,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       <div>
         <H>How much of the day does the ferry take?</H>
         <p className="mt-1 leading-snug">
-          {f?.ferry?.only && `There is no road route without a ferry${ferryName(f.ferry.text) ? ` (${ferryName(f.ferry.text)})` : ""}. You ride ${f.ferry.ride_km} km. `}
+          {f?.ferry?.only && `${f.ferry.unsure ? "This road has a ferry" : "There is no road route without a ferry"}${ferryName(f.ferry.text) ? ` (${ferryName(f.ferry.text)})` : ""}. You ride ${f.ferry.ride_km} km. `}
           Count the waiting too. The app can&apos;t look up ferry times, so check them first. Your limit is {limit.ferry?.beforeKm} km before the ferry is taken off.
         </p>
       </div>
@@ -142,6 +142,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
           <button key={k} type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run(k, () => setFerryTime(leg.id, k))}>{label(k, text, "Saving…")}</button>
         ))}
       </div>
+      {f?.ferry && !f.ferry.only && <button type="button" className="lnk" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Take the road instead (${f.ferry.road_km} km)`)}</button>}
       {err}
     </section>
   );

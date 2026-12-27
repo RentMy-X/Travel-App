@@ -14,7 +14,7 @@ const WHOLE_MS = 240_000;
 const NIGHT_MS = 200_000;
 const LEASE = "30 seconds";
 /** Change it with the border rule, so that nights found under the old one are not carried on from. */
-const BORDER_RULE = "half, hours";
+const BORDER_RULE = "half, hours, twisty 30, short ferries";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
 type TripInfo = Parameters<typeof withTowns>[2];
