@@ -1,0 +1,36 @@
+plugins { id "com.android.application" }
+
+// The key that signs the install file is not in this (public) repository: see README.md.
+def signing = new Properties(), keyFile = file(System.getenv("TRIP_ALERTS_SIGNING") ?: "../signing.properties")
+if (keyFile.exists()) keyFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = "za.co.rentmyx.tripalerts"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "za.co.rentmyx.tripalerts"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1 // one more for every file that is given to a rider, or the phone refuses the update
+        versionName = "0.1"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile = new File(keyFile.parentFile, signing.storeFile)
+            storePassword = signing.storePassword
+            keyAlias = signing.keyAlias
+            keyPassword = signing.storePassword
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix = ".debug" }
+        release { if (keyFile.exists()) signingConfig = signingConfigs.release }
+    }
+    testOptions { unitTests { includeAndroidResources = true; all { testLogging { events "failed"; exceptionFormat = "full" } } } }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.16"
+}
