@@ -21,7 +21,7 @@ final class Site {
 
     static String url(Context c) { return c.getString(R.string.site); }
     static boolean loggedIn(Context c) { return cookie(c) != null; }
-    static void logOut() { CookieManager m = CookieManager.getInstance(); m.removeAllCookies(null); m.flush(); }
+    static void logOut(Runnable then) { CookieManager m = CookieManager.getInstance(); m.removeAllCookies(gone -> { m.flush(); then.run(); }); }
 
     private static String cookie(Context c) {
         String all = CookieManager.getInstance().getCookie(url(c));

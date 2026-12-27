@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
             text(p, "Your phone may stop alerts on a long ride to save battery. Allow this app to keep running, and charge on the bike.", 16, false, 4);
             button(p, "Allow it to keep running", false, v -> keepRunning());
         }
-        if (Site.loggedIn(this)) button(p, "Log out", false, v -> { Site.logOut(); Day.forget(this); days = null; draw(); }, 32);
+        if (Site.loggedIn(this)) button(p, "Log out", false, v -> { Day.forget(this); days = null; Site.logOut(this::draw); }, 32);
     }
 
     private void drawDays(LinearLayout p) {
@@ -206,8 +206,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     private void openLogin() {
         at = At.LOGIN; busy = null;
-        Site.logOut(); // one that no longer works
-        web = new WebView(this);
+        WebView page = web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         String site = Site.url(this);
@@ -225,7 +224,8 @@ public class MainActivity extends Activity {
         });
         root.removeAllViews();
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.loadUrl(site + "/login");
+        // The login that no longer works goes first, or it would look like a new one.
+        Site.logOut(() -> { if (web == page) page.loadUrl(site + "/login"); });
     }
     private void closeWeb() {
         if (web == null) return;
