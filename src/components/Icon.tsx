@@ -23,6 +23,8 @@ const PATHS = {
   ferry: <path d="M4 14l8-3 8 3-2 5H6l-2-5zM7 12.8V8h10v4.8M12 8V4M3 21.5c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1" />,
   border: <path d="M6 21V4M18 21V4M6 7h12v5H6M9 7l-2.5 5M13.5 7L11 12M18 7l-2.5 5" />,
   bend: <path d="M3 19l6-11 4 7 2.5-4L21 19H3z" />,
+  gravel: <><path d="M2.5 19h19" /><circle cx="7.5" cy="15" r="2.5" /><circle cx="16" cy="14.5" r="3" /><circle cx="11.5" cy="8.5" r="2.5" /></>,
+  ask: <><circle cx="12" cy="12" r="8.5" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8" /><circle cx="12" cy="16.5" r=".4" /></>,
   scenic: <g stroke="none" dangerouslySetInnerHTML={{ __html: SCENIC_ICON }} />,
   view: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>,
   food: <path d="M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 21v-7h-2.5V7c0-2.5 1-4 2.5-4v11" />,

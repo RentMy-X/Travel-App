@@ -2,6 +2,7 @@ import { borderCountries, countryAt } from "./borders";
 import { amountFor, CATEGORIES } from "./packing";
 import { borderDayKm, HOURS_SLACK, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { rideClock } from "./hours";
+import { isLevel, type Level, levelFor } from "./levels";
 import { sql } from "./db";
 import { daysBetween, isUndated, iso, today } from "./dates";
 import { isMunicipality } from "./names";
@@ -190,12 +191,13 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
     select id, name, max_day_km from travel.vehicles where rider_id = ${await me()} and kind = 'motorcycle'`;
   // Leisurely trips: a share of the bike's limit, before anything else is taken off.
   const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where rider_id = ${await me()} and pace = 'leisurely'`).map((r) => String(r.id)));
+  const levelOf = await ridingLevels();
   const borders = new Map<unknown, string[] | null>();
   /** Km or hours, whichever runs out first. A border and twisty road come off the km only: the hours are for riding, and a slow road already takes more of them. */
   const at = (leg: LimitLeg, leisurely: boolean): DayLimit => {
     const lim = inKm(leg, leisurely), f = leg.fuel;
     if (leg.mode === "air" || leg.mode === "car" || !f?.line?.length || !f.route_km) return lim;
-    const total = rideClock({ ...f, line: f.line, route_km: f.route_km }).total;
+    const total = rideClock({ ...f, line: f.line, route_km: f.route_km }, levelOf(leg.trip_id)).total;
     const ferry = lim.ferry?.time === "2h" ? 0.75 : lim.ferry?.time === "half" ? 0.5 : 1;
     const off = leg.from_place ? visitShare({ from: leg.from_place, via: leg.via ?? [] }) : 0;
     const max = Math.max(1, maxHours * (ferry - off));
@@ -271,10 +273,25 @@ export async function maxRideHours(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : RIDE_HOURS;
 }
 
-/** Whether the rider wants to see where each twisty part begins and ends in the list of a day. Off until they ask for it. */
-export async function twistyList(): Promise<boolean> {
-  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'twisty_list'`;
-  return r?.value === "on";
+/** The rider's own level on gravel; `chosen` is false until they set it, and then they count as a beginner. */
+export async function riderLevel(): Promise<{ level: Level; chosen: boolean }> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'gravel_level'`;
+  return isLevel(r?.value) ? { level: r.value, chosen: true } : { level: "beginner", chosen: false };
+}
+
+/** The level each trip is planned for: the rider's own, or the lowest in the group on a trip in a group. */
+export async function ridingLevels(): Promise<(tripId?: number | string) => Level> {
+  const { level } = await riderLevel();
+  const rows = await sql<{ id: number; group_level: Level }[]>`select id, group_level from travel.trips where rider_id = ${await me()} and is_group and group_level is not null`;
+  const group = new Map(rows.map((r) => [String(r.id), r.group_level]));
+  return (tripId) => levelFor(level, group.get(String(tripId)));
+}
+
+/** Whether the rider wants to see where each twisty part and each part with gravel begins and ends in the list of a day. Off until they ask for it. */
+export async function listsShown(): Promise<{ bends: boolean; gravel: boolean }> {
+  const rows = await sql<{ key: string }[]>`select key from travel.settings where rider_id = ${await me()} and key in ('twisty_list', 'gravel_list') and value = 'on'`;
+  const on = (k: string) => rows.some((r) => r.key === k);
+  return { bends: on("twisty_list"), gravel: on("gravel_list") };
 }
 
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {

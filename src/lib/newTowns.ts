@@ -81,6 +81,9 @@ export function askNewTowns(t: T, limit: number, today: string): boolean {
 export const mustReplan = (trip: Pick<Trip, "suggest_stops" | "towns_km" | "end_date">, limit: number, today: string): boolean =>
   !trip.suggest_stops && trip.towns_km != null && limit < trip.towns_km && trip.end_date >= today;
 
+/** Other roads for the trip change where the app's own towns should be, and whether the long rides need one. */
+export const movesTowns = (t: T, today: string): boolean => !t.trip.suggest_stops && t.trip.towns_km != null && t.trip.end_date >= today;
+
 /**
  * Whether a ride without a night on the way may get one when the app plans by itself: only from the start to the destination
  * or back. A ride to or from another town the rider chose stays, with the usual warning when it is too long (Jesse, Dec 25).

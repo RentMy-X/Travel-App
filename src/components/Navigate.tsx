@@ -51,9 +51,10 @@ export function NavigateIcon({ place, label }: To) {
   ) : <a href={geoLink(place, label)} aria-label={`Navigate to ${label}`} className={box}><Icon name="nav" size={20} /></a>;
 }
 
-/** The big Navigate button of a screen. */
-export function NavigateBig({ place, label, className = "btn w-full" }: To & { className?: string }) {
+/** The big Navigate button of a screen. `url`: Google Maps past spots on the way, for a road that no app would take by itself. */
+export function NavigateBig({ place, label, className = "btn w-full", url }: To & { className?: string; url?: string | null }) {
   const apple = useApple();
+  if (url) return <a href={url} target="_blank" rel="noreferrer" className={className}><Icon name="nav" size={24} />Navigate</a>;
   return apple ? (
     <span className="grid grid-cols-2 gap-2">
       <a href={googleTo(place)} target="_blank" rel="noreferrer" className={className}>Google Maps</a>

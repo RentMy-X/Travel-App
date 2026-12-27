@@ -2,8 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { nightLookups, routeLine } from "./fuel";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
+import { wanted } from "./roads";
+import { loadFixes } from "./roadsDb";
+import type { RoadLike } from "./types";
 import type { Progress } from "./progress";
-import { maxRideHours } from "./trips";
+import { maxRideHours, ridingLevels } from "./trips";
 import { type NightTown, Pause, type Road, withTowns } from "./suggestStops";
 
 /** How long one request goes on finding nights, when the screen asks for the next part by itself (lib/progressClient.ts). */
@@ -14,18 +17,19 @@ const WHOLE_MS = 240_000;
 const NIGHT_MS = 200_000;
 const LEASE = "30 seconds";
 /** Change it with the border rule, so that nights found under the old one are not carried on from. */
-const BORDER_RULE = "half, hours, twisty 30, short ferries";
+const BORDER_RULE = "half, hours, twisty 30, short ferries, gravel by level";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
-type TripInfo = Parameters<typeof withTowns>[2];
+/** `road`: the roads the rider likes. */
+type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike };
 
 /**
  * Chooses the towns for a trip, in parts: every night found is saved, and a next request carries on after the last one.
  * Throws Pause when there is more to do (or another request is busy with it), and TooLong for extreme trips.
  */
 export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: PlannedStay[], trip: TripInfo, limit: number, stretch: number, run: Run) {
-  const hours = await maxRideHours();
-  const sig = createHash("sha256").update(JSON.stringify([legs, stays, trip, limit, stretch, hours, BORDER_RULE])).digest("hex");
+  const hours = await maxRideHours(), level = (await ridingLevels())(tripId);
+  const sig = createHash("sha256").update(JSON.stringify([legs, stays, trip, limit, stretch, hours, level, BORDER_RULE])).digest("hex");
   const owner = randomUUID(), began = Date.now();
   await sql`insert into travel.town_work (trip_id, sig) values (${tripId}, ${sig}) on conflict (trip_id) do update
     set sig = excluded.sig, roads = '{}', nights = '{}', progress = null, owner = null, lease = null, updated_at = now()
@@ -49,7 +53,7 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     last = p.catch(() => {});
     return p;
   };
-  const night = nightLookups();
+  const night = nightLookups(), fixes = await loadFixes();
   let since = began, progress: Progress | null = null;
   const alive = () => { if (Date.now() - since > NIGHT_MS) throw new Error("the map services are very slow right now"); };
   // The work stays this request's for as long as it runs. If the server stops, another request can go on soon.
@@ -57,9 +61,9 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     inTurn(() => sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`).catch((e) => console.error("Keeping the town work failed", e));
   }, 10_000);
   try {
-    return await withTowns(legs, stays, trip, limit, routeLine,
+    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes, wanted(trip.road ?? "usual")),
       async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, stretch, {
-        hours,
+        hours, level,
         onProgress: (p) => { progress = p; run.onProgress(p); },
         until: began + (run.parts ? PART_MS : WHOLE_MS),
         work: {

@@ -5,7 +5,7 @@ import { ScreenHead } from "./Screen";
 
 const TITLES: Record<string, string> = {
   "/settings/clothing": "Clothing amounts", "/settings/packing": "Packing list", "/settings/packing/default": "Packing list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
-  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/account": "Your account",
+  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/account": "Your account", "/settings/level": "Riding level",
 };
 
 /** `allModes`: air and car trips are switched on, so a vehicle can also be a car. */

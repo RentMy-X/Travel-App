@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import FindBends from "@/components/FindBends";
-import { measureAgain } from "@/lib/twisty";
+import { loadFixes, roadAgain } from "@/lib/roadsDb";
 import AutoPlan from "@/components/AutoPlan";
 import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
@@ -36,10 +36,12 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const limitOf = await dayLimits();
   const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
+  const fixes = await loadFixes();
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
-  const undo = end >= now && !step?.newTowns && (await canUndo(trip.id));
+  const undo = end >= now && !step?.newTowns ? await canUndo(trip.id) : null;
+  const undoText = undo === "roads" ? "Undo the other roads" : "Undo the new towns";
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
   const replan = <AutoPlan total={legs.filter((l) => l.mode !== "air").length} days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
@@ -59,15 +61,15 @@ export default async function Route({ params, searchParams }: { params: Promise<
       <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen>
         <TripTotals t={t} limitOf={limitOf} />
-        <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && measureAgain(l.fuel)).map((l) => l.id)} />
+        <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && roadAgain(l.fuel, fixes)).map((l) => l.id)} />
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}
         {was > 0 && (
           <div className="rounded-[14px] bg-sun-light px-3.5 py-3"><p>
-            {by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : " for a leisurely pace"}, up to ${limit.km} km a day. ` : "Your days have new towns. "}
+            {by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : " for a leisurely pace"}, up to ${limit.km} km a day. ` : "Your days have new towns. "}
             {long === was ? `The trip still takes ${days(was)}${isUndated(start) ? "" : `, ${fmtRange(start, end)}`}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `: ${fmtRange(start, end)}`}.`}
-          </p>{undo && <UndoTowns tripId={trip.id} text="Undo the new towns" />}</div>
+          </p>{undo && <UndoTowns tripId={trip.id} text={undoText} />}</div>
         )}
         <TipsWaiting />
         {step?.newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} head={step.head} title={step.title} sub={step.sub} after={step.after} pin={step.pin} back={step.newTowns === "back"} /></section>}
@@ -128,7 +130,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
           })}
           {isUndated(start) && <RowLink href={`/trips/${id}/details?edit=dates`} icon="cal" title="Set your dates" sub="For the weather and your clothing plan" />}
           <div className="border-t border-line"><Link href={`/trips/${id}/add`} className="lnk">Add days or a stop</Link></div>
-          {undo && !was && <UndoTowns tripId={trip.id} text="Undo the new towns" />}
+          {undo && !was && <UndoTowns tripId={trip.id} text={undoText} />}
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
         </section>}
       </Screen>

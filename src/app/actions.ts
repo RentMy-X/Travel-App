@@ -11,7 +11,7 @@ import { sql } from "@/lib/db";
 import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
-import { nameStops, planFuel, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
+import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
@@ -19,14 +19,19 @@ import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
-import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
 import { dayNo, shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
+import { loadFixes } from "@/lib/roadsDb";
+import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
-import { restoreDays } from "@/lib/undoTowns";
-import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
+import { rememberDays, restoreDays } from "@/lib/undoTowns";
+import { otherRoads } from "@/lib/changeTrip";
+import { isLevel, type Level } from "@/lib/levels";
+import { isRoad, roadLike, wanted } from "@/lib/roads";
+import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, Vehicle } from "@/lib/types";
 
 // ---------- Places ----------
 export async function searchPlaces(q: string, here?: [number, number] | null): Promise<{ places: Place[]; error?: string }> {
@@ -380,7 +385,7 @@ export async function setPace(tripId: number, pace: "leisurely" | "longer"): Pro
   return {};
 }
 
-/** Alone or in a group: it only decides whether gear can be shared on the packing list. */
+/** Alone or in a group: whether gear can be shared on the packing list, and whose level on gravel counts. */
 export async function setGroup(tripId: number, group: boolean): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   await sql.begin(async (tx) => {
@@ -388,6 +393,16 @@ export async function setGroup(tripId: number, group: boolean): Promise<{ error?
     // Alone again: the rider carries everything.
     if (!group) await tx`update travel.trip_items set shared = false, other_carries = false where trip_id = ${tripId}`;
   });
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/** The lowest level on gravel in the group, for this trip only (Jesse, Dec 27). */
+export async function setGroupLevel(tripId: number, level: Level): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
+  if (!isLevel(level)) return { error: "Choose a level." };
+  await sql`update travel.trips set group_level = ${level} where id = ${tripId}`;
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};
@@ -567,11 +582,37 @@ export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   return r;
 }
 
+/** Which roads the rider likes for the whole trip (Jesse, Dec 27); the days to come are planned again and it can be undone. New towns: api/trips/[id]/change. */
+export async function setTripRoads(tripId: number, road: RoadLike) {
+  if (!(await owns("trips", tripId)) || !isRoad(road)) return;
+  await sql.begin(async (tx) => {
+    const kept = await rememberDays(tx, tripId);
+    await tx`update travel.trips set road_pref = ${wanted(road)} where id = ${tripId}`;
+    await otherRoads(tx, tripId);
+    await kept.done();
+  });
+  revalidatePath(`/trips/${tripId}`, "layout");
+}
+
+/** Which roads for one day; the day is planned again. The same as the trip's: the day follows the trip. */
+export async function setDayRoads(legId: number, road: RoadLike): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  if (!isRoad(road)) return { error: "Choose a road." };
+  const [l] = await sql<{ trip_id: number }[]>`
+    update travel.legs l set road_pref = nullif(${road}, coalesce(t.road_pref, 'usual')), over_ok_km = null from travel.trips t
+    where l.id = ${legId} and t.id = l.trip_id returning l.trip_id`;
+  if (!l) return GONE;
+  const r = await planLegFuel(legId);
+  revalidatePath(`/trips/${l.trip_id}`, "layout");
+  return r;
+}
+
 /** What planning a day's fuel needs: its places, bike, the stations the rider skipped and the ones chosen for this day. */
 export async function fuelContext(legId: number) {
   if (!(await owns("legs", legId))) return { error: "That day no longer exists. Reload the page." } as const;
-  const [leg] = await sql<{ trip_id: number; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
+  const [leg] = await sql<{ trip_id: number; road: RoadLike; day: string; vehicle_id: number | null; from_place: Place; to_place: Place; via: Place[]; fuel: FuelPlan | null; fuel_pins: { lat: number; lon: number }[]; route_choice: "short" | "long" | null; same_route: boolean; ferry_choice: "ferry" | "road" | null; same_ferry: boolean }[]>`
     select trip_id, day::text as day, vehicle_id, from_place, to_place, via, fuel, fuel_pins, route_choice, ferry_choice,
+      coalesce(road_pref, (select t.road_pref from travel.trips t where t.id = trip_id), 'usual') as road,
       ferry_choice_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_ferry,
       route_for is not distinct from concat_ws('|', from_place->>'name', via::text, to_place->>'name') as same_route from travel.legs where id = ${legId}`;
   if (!leg) return { error: "That day no longer exists. Reload the page." } as const;
@@ -579,7 +620,7 @@ export async function fuelContext(legId: number) {
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations where rider_id = ${await me()}`;
   const startUsed = await tankAtStart(legId);
-  const tips = tipOpts(await loadTips(), leg.day);
+  const tips = { ...tipOpts(await loadTips(), leg.day), fixes: await loadFixes(), pref: wanted(leg.road) };
   return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
@@ -683,7 +724,7 @@ export async function setFixedDays(stayId: number, on: boolean): Promise<{ error
 /** Undo "New towns": the days are as they were before it. */
 export async function undoNewTowns(tripId: number): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
-  if (!(await restoreDays(tripId))) return { error: "The trip was changed after the new towns, so this can't be undone any more." };
+  if (!(await restoreDays(tripId))) return { error: "The trip was changed after that, so this can't be undone any more." };
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};
@@ -830,22 +871,23 @@ export type EvenTown = TownOption & { aKm: number; bKm: number };
 export async function balanceTowns(legAId: number, legBId: number): Promise<{ towns: EvenTown[]; straight?: number; error?: string }> {
   if (!(await owns("legs", legAId, legBId))) return { towns: [], ...GONE };
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legAId}`;
-  const legs = row && (await loadTrip(row.trip_id))?.legs;
+  const trip = row && (await loadTrip(row.trip_id)), legs = trip?.legs;
   const a = legs?.find((l) => String(l.id) === String(legAId)), b = legs?.find((l) => String(l.id) === String(legBId));
   if (!a || !b) return { towns: [], error: "These days changed. Reload the page." };
   if (!a.fuel || !b.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
   const short = a.fuel.route_km, long = b.fuel.route_km;
   try {
+    const fixes = await loadFixes();
     const lim = (await dayLimits())(a, true), limit = lim.hours?.byKm.km ?? lim.km, { maxHours } = lim;
-    const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place])]);
+    const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place], fixes, wanted(roadLike(trip!.trip, a)))]);
     const towns: EvenTown[] = [];
     for (const t of near) {
       const place: Place = { name: t.name, lat: t.lat, lon: t.lon };
       const { moved, kept } = splitVia(a.to_place, place, b.via);
-      const [x, y] = await Promise.all([routeLine([a.from_place, ...a.via, ...moved, place]), routeLine([place, ...kept, b.to_place])]);
+      const [x, y] = await Promise.all([routeLine([a.from_place, ...a.via, ...moved, place], fixes, wanted(roadLike(trip!.trip, a))), routeLine([place, ...kept, b.to_place], fixes, wanted(roadLike(trip!.trip, b)))]);
       if (Math.min(x.route_km, y.route_km) > short && Math.max(x.route_km, y.route_km) < long) towns.push({ ...t, aKm: x.route_km, bKm: y.route_km });
     }
-    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit && rideClock(whole).total <= maxHours + HOURS_SLACK ? whole.route_km : undefined;
+    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit && rideClock(whole, (await ridingLevels())(trip!.trip.id)).total <= maxHours + HOURS_SLACK ? whole.route_km : undefined;
     return { towns, straight, error: towns.length || straight ? undefined : "No town on the way makes these two days more even." };
   } catch (e) {
     return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
@@ -1168,8 +1210,8 @@ export async function addOvernightStop(
     }
     await tx`update travel.legs set seq = seq + 1 where trip_id = ${leg.trip_id} and seq > ${leg.seq}`;
     await tx`update travel.legs set to_place = ${tx.json(place)}, via = ${tx.json(first)}, fuel = null where id = ${legId}`;
-    await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
-      values (${leg.trip_id}, ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
+    await tx`insert into travel.legs (trip_id, road_pref, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
+      values (${leg.trip_id}, (select road_pref from travel.legs where id = ${legId}), ${leg.seq + 1}, ${day2}, ${leg.mode}, ${leg.vehicle_id}, ${leg.support_vehicle_id},
         ${tx.json(morning ? { ...place, visit: here!.visit! } : place)}, ${tx.json(leg.to_place)}, ${tx.json(second)})`;
     await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, accommodation, added, keep, fixed)
       values (${leg.trip_id}, 0, ${tx.json(place)}, ${day1}, ${day2}, ${accommodation}, ${added}, true, ${fixed})`;
@@ -1399,12 +1441,53 @@ export async function saveRideHours(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
-/** Show or hide the twisty parts in the list of every day. Only what is shown: the limits don't change. */
-export async function saveTwistyList(on: boolean) {
+/** How used the rider is to gravel. Every trip follows it, except one in a group with a lower level. */
+export async function saveLevel(level: Level): Promise<{ error?: string }> {
   await me();
-  await sql`insert into travel.settings (key, value) values ('twisty_list', ${on === true ? "on" : "off"})
+  if (!isLevel(level)) return { error: "Choose a level." };
+  await sql`insert into travel.settings (key, value) values ('gravel_level', ${level})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  revalidatePath("/settings", "layout");
+  revalidatePath("/trips", "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/** Show or hide the twisty parts, or the parts with gravel, in the list of every day. Only what is shown: the limits don't change. */
+async function saveShown(key: "twisty_list" | "gravel_list", on: boolean) {
+  await me();
+  await sql`insert into travel.settings (key, value) values (${key}, ${on === true ? "on" : "off"})
     on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/trips", "layout");
+}
+export async function saveTwistyList(on: boolean) { await saveShown("twisty_list", on); }
+export async function saveGravelList(on: boolean) { await saveShown("gravel_list", on); }
+
+/**
+ * A rider who knows the road says what it is like (Jesse, Dec 27), for a part of a day, in km from the start. It counts on their own trips
+ * at once, and for others after an admin's check. "unknown" takes back what they said before.
+ */
+export async function tellRoad(legId: number, from: number, to: number, surface: "tar" | "gravel" | "unknown"): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  const c = await fuelContext(legId);
+  if ("error" in c) return { error: c.error };
+  const f = c.fuel;
+  if (!f?.surface) return { error: "This day changed. Go back and look at it again." };
+  if (![from, to].every(Number.isInteger) || from < 0 || to > f.route_km || from >= to || !["tar", "gravel", "unknown"].includes(surface)) return { error: `Give two distances between 0 and ${f.route_km} km, the smaller one first.` };
+  let road: Awaited<ReturnType<typeof roadOf>>;
+  try { road = await roadOf(c.points, f); } catch (e) { console.error("Road for an answer failed", e); return { error: "The map service didn't answer. Try again in a minute." }; }
+  if (!road) return { error: "The map service now gives another road for this day. Look for fuel stops again first, under Change this day." };
+  // An earlier answer goes when the new one covers all of it, or takes it back.
+  const old = f.surface.told.filter((t) => (surface === "unknown" ? t.at[0] < to && t.at[1] > from : t.at[0] >= from - 1 && t.at[1] <= to + 1)).map((t) => t.id);
+  const line = stretchOf(road.line, f.route_km, from, to), name = (p: Place) => p.name.split(",")[0];
+  await sql.begin(async (tx) => {
+    if (old.length) await tx`delete from travel.road_fixes where rider_id = travel.me() and id in ${tx(old)}`;
+    if (surface !== "unknown") await tx`insert into travel.road_fixes (surface, line, place, km) values (${surface}, ${sql.json(line)}, ${`${name(c.points[0])} to ${name(c.points[c.points.length - 1])}`}, ${to - from})`;
+  });
+  const now = await surfaceOf(road.line, f.route_km, await loadFixes(), road.sea);
+  if (now) await sql`update travel.legs set fuel = fuel || ${sql.json({ surface: now })} where id = ${legId} and (fuel->>'route_km')::int = ${f.route_km}`;
+  revalidatePath(`/trips/${c.tripId}`, "layout");
+  return {};
 }
 
 /** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */

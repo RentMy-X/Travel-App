@@ -38,7 +38,7 @@ async function stops(req: Request, id: string, run: Run): Promise<Response> {
       trip.id,
       legs.map((l) => ({ day: l.day, from: l.from_place, to: l.to_place, via: l.via })),
       stays.map((s) => ({ place: s.place, check_in: s.check_in, check_out: s.check_out, added: s.added })),
-      { direction: trip.direction, start: trip.start_date, end: trip.end_date, undated: isUndated(trip.start_date) },
+      { direction: trip.direction, start: trip.start_date, end: trip.end_date, undated: isUndated(trip.start_date), ...(trip.road_pref ? { road: trip.road_pref } : {}) },
       limit, stretchKm(limit, trip.pace), run,
     );
     const saved = await sql.begin(async (tx) => {

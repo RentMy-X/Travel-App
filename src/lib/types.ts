@@ -1,3 +1,6 @@
+import type { Surface } from "./gravel";
+import type { Level } from "./levels";
+
 /** How long the rider stops in a town without sleeping there. */
 export type Visit = "2h" | "half";
 /** `visit` and `go` are only used on the places along a day, and `visit` on where it starts (a visit before leaving). `go`: the rider doesn't want to sleep there, even though the visit is late. `back`: the rider wants to pass here, also when the trip has been there before (lib/newTowns.ts passedAgain). */
@@ -34,6 +37,10 @@ export type Trip = {
   family_id?: number | null; version?: number;
   /** New-trip options (Dec 25). Older trips have no pace (full limit) and no camping answer. */
   pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
+  /** The roads the rider likes; null: the usual ones. */
+  road_pref?: "tar" | "gravel" | null;
+  /** On a trip in a group: the lowest level on gravel in the group. Null: not given, the rider's own counts. */
+  group_level?: Level | null;
   /** Still true while the app is choosing the overnight towns. */
   suggest_stops?: boolean;
   /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */
@@ -45,6 +52,9 @@ export type Trip = {
   /** The departure day the morning reminder was answered for. */
   morning_done?: string | null;
 };
+
+/** Which roads: the usual ones, mostly tar or mostly gravel. */
+export type RoadLike = "usual" | "tar" | "gravel";
 
 export type Leg = {
   id: number; trip_id: number; seq: number; day: string; mode: Mode;
@@ -58,6 +68,8 @@ export type Leg = {
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
   /** The rider keeps this a short day although a long one follows: the two days it was said for (lib/tripSteps.ts shortKey). */
   short_ok?: string | null;
+  /** The roads for this day, when that is something else than for the trip (lib/roads.ts). */
+  road_pref?: RoadLike | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean;
@@ -97,10 +109,17 @@ export type FuelPlan = {
     kind?: "shorter"; short_via?: string[]; long_via?: string[]; short_border?: boolean;
     /** The line of the road the plan does not use, for the map while the rider still has to choose. */
     other?: [number, number][] };
+  /**
+   * The rider wants mostly tar or mostly gravel (Jesse, Dec 27; fuel.ts liked). `found`: false when the app could not look for such a road.
+   * `guide`: this is another road than the usual one, and these spots keep Google Maps on it. `park_km`: on small roads in a national park.
+   */
+  pref?: { want: "tar" | "gravel"; found: boolean; guide?: [number, number][]; park_km?: number };
   /** Km of twisty road (see fuel.ts twisty); missing on plans made before Dec 23. */
   twisty_km?: number;
   /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */
   twisty_at?: [number, number][];
+  /** Gravel road and road with an unknown surface (lib/gravel.ts); missing on plans made before Dec 27, null where the app has no data. */
+  surface?: Surface | null;
   /** How it was measured (TWISTY_V in twisty.ts). */
   twisty_v?: number;
 };

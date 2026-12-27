@@ -1,10 +1,11 @@
 import { revalidatePath } from "next/cache";
-import { setPace, setTripBike } from "@/app/actions";
+import { setPace, setTripBike, setTripRoads } from "@/app/actions";
 import { type Change, growth, isPlan, limitAfter, planTowns, saveTowns, startEarlier, type TownPlan, tripSig } from "@/lib/changeTrip";
 import { daysBetween, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { type FixChoice, keepFixed } from "@/lib/fixedDays";
-import { mustReplan, savesDays } from "@/lib/newTowns";
+import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
+import { isRoad } from "@/lib/roads";
 import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
@@ -19,7 +20,7 @@ type Body = Change & { grow?: "later" | "earlier"; fix?: FixChoice; plan?: unkno
 const no = (error: string, status: number) => Response.json({ error }, { status });
 
 /**
- * Another bike or pace for a trip. When the app's towns are too far apart for it, new towns are chosen without asking, and
+ * Another bike, pace or kind of road for a trip. When the app's towns are too far apart for it, new towns are chosen without asking, and
  * the change is only saved together with them: if that fails, the trip stays as it was. If a trip with dates gets longer, the
  * answer is a question first (`ask`), and the rider's choice comes back with the same plan. So it is when a place on fixed days
  * can't be reached in time any more (`fixAsk`).
@@ -32,22 +33,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
 async function changeTrip(req: Request, id: string, run: Run): Promise<Response> {
   const b = (await req.json().catch(() => ({}))) as Body;
-  const c: Change = b.bike != null ? { bike: Number(b.bike) } : { pace: b.pace };
+  const c: Change = b.bike != null ? { bike: Number(b.bike) } : b.road != null ? { road: b.road } : { pace: b.pace };
   if (c.bike != null) {
     const [v] = Number.isInteger(c.bike) ? await sql`select id from travel.vehicles where rider_id = ${await me()} and id = ${c.bike} and kind = 'motorcycle'` : [];
     if (!v) return no("That motorcycle no longer exists. Reload the page.", 400);
+  } else if (c.road != null) {
+    if (!isRoad(c.road)) return no("Choose the roads you like.", 400);
   } else if (c.pace !== "leisurely" && c.pace !== "longer") return no("Choose a pace.", 400);
 
   const t = /^\d+$/.test(id) ? await loadTrip(+id) : null;
   if (!t) return no("That trip no longer exists.", 404);
   const { trip, legs } = t;
-  const change = async () => { if (c.bike != null) await setTripBike(+id, c.bike); else await setPace(+id, c.pace!); };
+  const change = async () => { if (c.bike != null) await setTripBike(+id, c.bike); else if (c.road) await setTripRoads(+id, c.road); else await setPace(+id, c.pace!); };
   const first = legs.find((l) => l.mode !== "air");
   const limit = first ? await limitAfter(t, first, c) : 0;
-  if (!first || !mustReplan(trip, limit, today())) {
+  // Other roads take other hours, so the towns the app chose are chosen again.
+  if (!first || !(c.road ? movesTowns(t, today()) : mustReplan(trip, limit, today()))) {
     const before = first ? await limitAfter(t, first) : 0;
     await change();
-    if (first) await noteBigger(t, before, limit);
+    if (first && !c.road) await noteBigger(t, before, limit);
     return Response.json({ ok: true });
   }
 
@@ -59,7 +63,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
       if (b.sig !== sig || !isPlan(b.plan)) return no(moved, 409);
       plan = b.plan;
     } else {
-      const p = await planTowns(t, limit, true, c.pace ?? trip.pace, run);
+      const p = await planTowns(t, limit, true, c.pace ?? trip.pace, run, undefined, c.road);
       const nights = (s: { added: boolean; keep?: boolean }[]) => s.filter((x) => x.added).length;
       // Hardly any towns found along the road: the towns there were are better. Days that are too long say so.
       if (p.gaps && nights(p.stays) <= nights(t.stays)) {
@@ -78,7 +82,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
     if (g && !b.grow) return Response.json({ ask: g, plan, sig });
     const early = b.grow === "earlier";
     if (early && !g?.earlier) return no("The trip can't start in the past. Let it end later instead.", 400);
-    const saved = await saveTowns(t, first, early ? startEarlier(plan, g!.days) : settled.plan, limit, early ? g!.earlier!.start : settled.plan.start, c);
+    const saved = await saveTowns(t, first, early ? startEarlier(plan, g!.days) : settled.plan, limit, early ? g!.earlier!.start : settled.plan.start, c, !!c.road);
     if (!saved) return no(moved, 409);
     await clearTownWork(id);
     revalidatePath("/", "layout");

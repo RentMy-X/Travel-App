@@ -9,14 +9,17 @@ import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
 import { stayDays } from "@/lib/fixedDays";
-import { BendButton, BendList } from "./BendList";
+import { gravelText, partText, SURFACE_NOTE, unknownKm, gravelKm, type Part } from "@/lib/gravel";
+import { BendList, FoldButton, type Fold } from "./BendList";
 import FixedMark from "./FixedMark";
 import Icon, { type IconName } from "./Icon";
 import { NavigateIcon, StretchIcon } from "./Navigate";
 
-export function StopRow({ icon, title, children, right, last = false, bend = false }: { bend?: boolean; icon: IconName; title: React.ReactNode; children?: React.ReactNode; right?: React.ReactNode; last?: boolean }) {
+const FOLDED = { bends: "hidden group-data-[bends=on]/list:flex", gravel: "hidden group-data-[gravel=on]/list:flex" };
+
+export function StopRow({ icon, title, children, right, last = false, fold }: { fold?: Fold; icon: IconName; title: React.ReactNode; children?: React.ReactNode; right?: React.ReactNode; last?: boolean }) {
   return (
-    <li className={`relative ${bend ? "hidden group-data-[bends=on]/bends:flex" : "flex"} min-h-[60px] gap-3.5 pb-3`}>
+    <li className={`relative ${fold ? FOLDED[fold] : "flex"} min-h-[60px] gap-3.5 pb-3`}>
       {!last && <span aria-hidden className="absolute top-10 bottom-0 left-[17px] w-0.5 bg-line" />}
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f3]"><Icon name={icon} size={20} /></span>
       <div className="min-w-0 flex-1 pt-0.5">
@@ -34,7 +37,7 @@ export const BorderRow = ({ x }: { x: Crossing }) => <StopRow icon="border" titl
 /** The longer twisty parts for the day's list, all of them (Jesse, Dec 26), in one line each with a button that opens that part on Google Maps (Jesse, Dec 27). */
 export function bendRows(f: FuelPlan): { km: number; row: React.ReactNode }[] {
   return (f.twisty_at ?? []).map(([a, b]) => ({
-    km: a, row: <StopRow bend key={`t${a}`} icon="bend" title={`${b - a} km of twisty road`} right={<StretchIcon url={stretchLink(f, [a, b])} label={`the twisty road from ${a} to ${b} km`} />}>{a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`}</StopRow>,
+    km: a, row: <StopRow fold="bends" key={`t${a}`} icon="bend" title={`${b - a} km of twisty road`} right={<StretchIcon url={stretchLink(f, [a, b])} label={`the twisty road from ${a} to ${b} km`} />}>{a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`}</StopRow>,
   }));
 }
 
@@ -42,14 +45,46 @@ export function bendRows(f: FuelPlan): { km: number; row: React.ReactNode }[] {
 export function BendSummary({ f }: { f: FuelPlan }) {
   const at = f.twisty_at ?? [], n = at.length;
   if (!n) return null;
-  return <StopRow icon="bend" title="Twisty road" right={<BendButton />}>{at.reduce((s, [a, b]) => s + b - a, 0)} km in {n === 1 ? "one stretch" : `${n} stretches`}</StopRow>;
+  return <StopRow icon="bend" title="Twisty road" right={<FoldButton of="bends" />}>{at.reduce((s, [a, b]) => s + b - a, 0)} km in {n === 1 ? "one stretch" : `${n} stretches`}</StopRow>;
 }
+
+/**
+ * The gravel road of the day, road with an unknown surface, and what the rider said about it, for the day's list (Jesse, Dec 27). `fix`: the
+ * address of the screen where a rider who knows the road can say what it is like.
+ */
+export function gravelRows(f: FuelPlan, fix: string): { km: number; row: React.ReactNode }[] {
+  const s = f.surface;
+  if (!s) return [];
+  const row = (key: string, icon: IconName, title: string, p: [number, number, number?], ask: string, is: string) => ({
+    km: p[0], row: (
+      <StopRow fold="gravel" key={key} icon={icon} title={title} right={<StretchIcon url={stretchLink(f, [p[0], p[1]])} label={`the road from ${p[0]} to ${p[1]} km`} />}>
+        <p>{partText(p)}</p>
+        <Link href={`${fix}${fix.includes("?") ? "&" : "?"}from=${p[0]}&to=${p[1]}&is=${is}`} className="lnk !text-[15px]">{ask}</Link>
+      </StopRow>
+    ),
+  });
+  // What the rider said is tar isn't in the other two lists any more; this way it can still be changed.
+  return [
+    ...s.gravel.map((p: Part) => row(`g${p[0]}`, "gravel", `${p[2]} km of gravel road`, p, "Not right?", "gravel")),
+    ...s.unknown.map((p: Part) => row(`u${p[0]}`, "ask", `${p[2]} km, surface unknown`, p, "Do you know this road?", "unknown")),
+    ...s.told.filter((t) => t.surface === "tar").map((t) => row(`o${t.id}-${t.at[0]}`, "check", `${t.at[1] - t.at[0]} km of tar, your answer`, t.at, "Change", "tar")),
+  ];
+}
+
+/** The gravel road of the day in one line, with the button that shows or hides where it is. */
+export function GravelSummary({ f }: { f: FuelPlan }) {
+  const s = f.surface;
+  if (!s || !(s.gravel.length || s.unknown.length || s.told.some((t) => t.surface === "tar"))) return null;
+  return <StopRow icon={gravelKm(s) || !unknownKm(s) ? "gravel" : "ask"} title={gravelKm(s) || !unknownKm(s) ? "Gravel road" : "Road surface"} right={<FoldButton of="gravel" />}>{gravelText(s)}</StopRow>;
+}
+/** One short note under a list that names gravel road, or road with an unknown surface. */
+export const SurfaceNote = ({ f }: { f: FuelPlan }) => (gravelKm(f.surface) || unknownKm(f.surface) ? <p className="text-[15px] leading-snug text-muted">{SURFACE_NOTE}</p> : null);
 
 /** Said at the fill-up before a stretch with fewer stations than the app plans for. */
 const LongStretch = ({ km, start }: { km: number; start?: boolean }) => <p className="font-semibold text-[#854d0e]">{start ? "Leave with a full tank" : "Fill up here"}: your next fuel is {km} km further</p>;
 
 /** The day as a line of stops: start, fuel stops, visits, border crossings, twisty parts, and where you sleep. */
-export default function DayStops({ leg, stay, base, start, blocked = [], borders = [], bends = false }: { bends?: boolean; borders?: Crossing[]; leg: Leg; stay?: Stay; base: string; start?: string; blocked?: Spot[] }) {
+export default function DayStops({ leg, stay, base, start, blocked = [], borders = [], show }: { show: { bends: boolean; gravel: boolean }; borders?: Crossing[]; leg: Leg; stay?: Stay; base: string; start?: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   const from = short(leg.from_place.name), to = short(leg.to_place.name);
   const visits = viaKm(leg).filter((v) => v.place.visit);
@@ -57,18 +92,19 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`} right={<NavigateIcon place={v.place} label={short(v.place.name)} />}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow>
   );
   // What comes between two fuel stops, in riding order.
-  const others = [...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })), ...bendRows(f)].sort((a, b) => a.km - b.km);
+  const others = [...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })), ...bendRows(f), ...gravelRows(f, `${base}/road`)].sort((a, b) => a.km - b.km);
   const between = (i: number) => others.filter((o) => o.km > (f.stops[i - 1]?.km ?? -1) && o.km <= (f.stops[i]?.km ?? Infinity));
   const further = (i: number, km: number) => `${km} km ${between(i).length ? "after you refuel" : "further"}`;
   return (
     <>
-    <BendList show={bends}>
+    <BendList show={show}>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
       <StopRow icon="flag" title={<a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a>}>
         {f.start_used ? `No fuel in ${from}: you leave with about ${f.start_used} km already on this tank` : f.start_long_km ? null : "Full tank"}
         {f.start_long_km && <LongStretch km={f.start_long_km} start />}
       </StopRow>
       <BendSummary f={f} />
+      <GravelSummary f={f} />
       {f.stops.map((s, i) => (
         <Fragment key={i}>
         {between(i).map((o) => o.row)}
@@ -88,6 +124,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
         {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">No fuel found there</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
       </StopRow>
     </BendList>
+    <SurfaceNote f={f} />
     {stay && start && <FixedMark key={`${stay.fixed}`} stayId={stay.id} place={to} days={stayDays(start, stay.check_in, stay.check_out)} on={stay.fixed} />}
     </>
   );

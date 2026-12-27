@@ -2,6 +2,8 @@ import { routeLine } from "@/lib/fuel";
 import { rideClock } from "@/lib/hours";
 import type { Place } from "@/lib/types";
 import { me } from "@/lib/riders";
+import { loadFixes } from "@/lib/roadsDb";
+import { riderLevel } from "@/lib/trips";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,8 +14,8 @@ export async function POST(req: Request) {
   const { points } = (await req.json().catch(() => ({}))) as { points?: Place[] };
   if (!Array.isArray(points) || points.length < 2 || points.length > 30 || points.some((p) => !Number.isFinite(p?.lat) || !Number.isFinite(p?.lon))) return Response.json({ error: "Two places are needed." }, { status: 400 });
   try {
-    const r = await routeLine(points);
-    return Response.json({ km: r.route_km, hours: rideClock(r).total });
+    const r = await routeLine(points, await loadFixes());
+    return Response.json({ km: r.route_km, hours: rideClock(r, (await riderLevel()).level).total });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
