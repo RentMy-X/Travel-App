@@ -10,7 +10,6 @@ import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import type { Crossing } from "@/lib/borders";
 import { BendList } from "./BendList";
 import { bendRows, BendSummary, BorderRow, StopRow } from "./DayStops";
-import FindBends from "./FindBends";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
 
@@ -46,7 +45,6 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
           : done > 0 && <button type="button" className="min-h-11 w-full text-[17px] font-semibold" onClick={() => move(done - 1)}>Back to the last fuel stop</button>}
         {next && done > 0 && <button type="button" className="min-h-11 w-full text-base text-white/80" onClick={() => move(done - 1)}>Not yet, go back one stop</button>}
       </section>
-      {!f.twisty_at && f.twisty_km !== 0 && <FindBends legId={leg.id} />}
       <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />
       <BendList show={bends}>
         {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${short(leg.from_place.name)}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}

@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import FindBends from "@/components/FindBends";
+import { measureAgain } from "@/lib/twisty";
 import AutoPlan from "@/components/AutoPlan";
 import DayProblem from "@/components/DayProblem";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
@@ -41,6 +43,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
           const p = dayProblem(t, l, limitOf);
           return l.fuel ? (
             <div key={l.id} className="space-y-4">
+              {measureAgain(l.fuel) && <FindBends legIds={[l.id]} />}
               <TodayRide bends={bends} borders={crossings(l.fuel)} leg={l} stay={stayOf(l)} trip={trip} blocked={blockedOn(tips, l.day)} />
               {l.vehicle_id && needsPlan(l, tips) && <AutoPlan days={[{ id: l.id, failed: !!l.fuel_error, label: "today again, around the closed fuel stop", sig: `${l.id}:${l.vehicle_id}:${fuelSig(tips)}` }]} />}
               <DayTips tips={tipsOnDay(tips, l)} />
