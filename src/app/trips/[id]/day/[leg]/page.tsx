@@ -8,6 +8,7 @@ import DayMap from "@/components/DayMap";
 import DayNotes from "@/components/DayNotes";
 import DayProblem from "@/components/DayProblem";
 import DayStops from "@/components/DayStops";
+import Icon from "@/components/Icon";
 import HeadWind from "@/components/HeadWind";
 import { NavigateDay } from "@/components/Navigate";
 import { Screen, ScreenHead } from "@/components/Screen";
@@ -16,7 +17,7 @@ import { fmtDay, today } from "@/lib/dates";
 import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
-import { balanceFor, dayContext, dayNo, dayProblem, keptShort, short, whyNight } from "@/lib/tripSteps";
+import { balanceFor, dayContext, dayNo, dayProblem, hasBeeline, keptShort, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, listsShown, loadTrip } from "@/lib/trips";
 import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
@@ -54,6 +55,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {roadAgain(f, fixes) && <FindBends legIds={[leg.id]} />}
         {f && <DayStops show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
+        {f && hasBeeline(leg) && <Link href={`${base}/beeline?save=1`} className="btn-ghost w-full !border-[#b9bcbe] text-[18px]"><Icon name="send" />Send to Beeline</Link>}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />

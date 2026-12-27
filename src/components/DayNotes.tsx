@@ -31,7 +31,7 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   const pref = f.pref;
   if (pref) notes.push({
     key: "roads", icon: "gravel",
-    text: pref.guide ? `You ride mostly ${pref.want} this day. To stay on this road, open the day in Google Maps from this screen. By itself, a navigation app may take another road.`
+    text: pref.guide ? `You ride mostly ${pref.want} this day. To stay on this road, send the day to Beeline. By itself, a navigation app may take another road.`
       : pref.found ? `You asked for mostly ${pref.want}. No other road here is better for that, so this is the usual one.`
       : `You asked for mostly ${pref.want}. The app could not look for such a road here, so this is the usual one.`,
     action: <Link href={`${base}/roads`} className="lnk">Tar or gravel?</Link>,
@@ -39,7 +39,7 @@ export default function DayNotes({ leg, limit, base, night, short: keptShort }: 
   if (pref?.park_km) notes.push({ key: "park", icon: "ask", warn: true, text: `About ${pref.park_km} km goes through a national park. Many parks don't allow motorcycles, so check before you go.` });
   const mine = !!limit.own && (limit.km === limit.own || !!limit.longer); // what counts is the rider's own maximum, not what comes off for a border or a ferry
   if (leg.own_km) notes.push({ key: "own", icon: "check", text: `Your own maximum for this day is ${leg.own_km} km.`, action: <Link href={`${base}/change?do=max`} className="lnk">Change</Link> });
-  if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, open the day in Google Maps from this screen. By itself, a navigation app may take the motorway." });
+  if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, send the day to Beeline. By itself, a navigation app may take the motorway." });
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${f.route_km} km, ${f.route_km - limit.km} km over your ${limit.km} km limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
