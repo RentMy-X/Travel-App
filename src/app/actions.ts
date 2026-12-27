@@ -19,7 +19,7 @@ import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
-import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
 import { dayNo, shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
@@ -29,6 +29,7 @@ import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
 import { rememberDays, restoreDays } from "@/lib/undoTowns";
 import { otherRoads } from "@/lib/changeTrip";
+import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
 import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, Vehicle } from "@/lib/types";
 
@@ -384,7 +385,7 @@ export async function setPace(tripId: number, pace: "leisurely" | "longer"): Pro
   return {};
 }
 
-/** Alone or in a group: it only decides whether gear can be shared on the packing list. */
+/** Alone or in a group: whether gear can be shared on the packing list, and whose level on gravel counts. */
 export async function setGroup(tripId: number, group: boolean): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   await sql.begin(async (tx) => {
@@ -392,6 +393,16 @@ export async function setGroup(tripId: number, group: boolean): Promise<{ error?
     // Alone again: the rider carries everything.
     if (!group) await tx`update travel.trip_items set shared = false, other_carries = false where trip_id = ${tripId}`;
   });
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return {};
+}
+
+/** The lowest level on gravel in the group, for this trip only (Jesse, Dec 27). */
+export async function setGroupLevel(tripId: number, level: Level): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
+  if (!isLevel(level)) return { error: "Choose a level." };
+  await sql`update travel.trips set group_level = ${level} where id = ${tripId}`;
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};
@@ -876,7 +887,7 @@ export async function balanceTowns(legAId: number, legBId: number): Promise<{ to
       const [x, y] = await Promise.all([routeLine([a.from_place, ...a.via, ...moved, place], fixes, wanted(roadLike(trip!.trip, a))), routeLine([place, ...kept, b.to_place], fixes, wanted(roadLike(trip!.trip, b)))]);
       if (Math.min(x.route_km, y.route_km) > short && Math.max(x.route_km, y.route_km) < long) towns.push({ ...t, aKm: x.route_km, bKm: y.route_km });
     }
-    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit && rideClock(whole).total <= maxHours + HOURS_SLACK ? whole.route_km : undefined;
+    const straight = !sameTown(a.from_place, b.to_place) && whole.route_km <= limit && rideClock(whole, (await ridingLevels())(trip!.trip.id)).total <= maxHours + HOURS_SLACK ? whole.route_km : undefined;
     return { towns, straight, error: towns.length || straight ? undefined : "No town on the way makes these two days more even." };
   } catch (e) {
     return { towns: [], error: `Could not look up towns: ${(e as Error).message}. Try again in a minute.` };
@@ -1428,6 +1439,18 @@ export async function saveRideHours(form: FormData) {
     on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/settings", "layout");
   revalidatePath("/trips", "layout");
+}
+
+/** How used the rider is to gravel. Every trip follows it, except one in a group with a lower level. */
+export async function saveLevel(level: Level): Promise<{ error?: string }> {
+  await me();
+  if (!isLevel(level)) return { error: "Choose a level." };
+  await sql`insert into travel.settings (key, value) values ('gravel_level', ${level})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  revalidatePath("/settings", "layout");
+  revalidatePath("/trips", "layout");
+  revalidatePath("/");
+  return {};
 }
 
 /** Show or hide the twisty parts, or the parts with gravel, in the list of every day. Only what is shown: the limits don't change. */

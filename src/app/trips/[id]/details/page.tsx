@@ -9,12 +9,13 @@ import TripTotals, { TripSub } from "@/components/TripTotals";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { haversineKm } from "@/lib/geo";
+import { gravelKm, unknownKm } from "@/lib/gravel";
 import { canChoose, roadLike } from "@/lib/roads";
 import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
-import { dayLimits, options, vehicles } from "@/lib/trips";
+import { dayLimits, options, riderLevel, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
 import { me } from "@/lib/riders";
@@ -48,6 +49,7 @@ export default async function Details({ params, searchParams }: { params: Promis
     return { route: (two ? [s0, far, e0] : [s0, e0]).map((p) => short(p.name)).join(" to "), days: two ? 2 : 1 };
   })();
   const bikeLegs = legs.filter((l) => l.mode === "motorcycle" || l.mode === "moto_support");
+  const gravel = bikeLegs.some((l) => gravelKm(l.fuel?.surface) + unknownKm(l.fuel?.surface) > 0);
   const bikes = vs.filter((v) => v.kind === "motorcycle");
   const bike = bikes.find((b) => String(b.id) === String(bikeLegs[0]?.vehicle_id)) ?? null;
   const titles = tripTitles(trip.name, trip.direction, legs);
@@ -71,7 +73,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? trip.mode === "moto_support" : null}
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
-          month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}
+          month={trip.month ?? null} group={!!trip.is_group} levels={trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null} camping={trip.camping ?? null}
           newTowns={newTownsStep(t, limitOf, today())} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
           roads={bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null}
           pace={bikeLegs.length ? { value: trip.pace ?? "longer", leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replans: mustReplan(trip, paceKm(fullKm, "leisurely"), today()), asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null} shorter={shorter} />

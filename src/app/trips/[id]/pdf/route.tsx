@@ -5,7 +5,7 @@ import { countPdf } from "@/lib/riders";
 import { borderCountries, crossings } from "@/lib/borders";
 import { ferryName } from "@/lib/ferry";
 import { tripWithWeather } from "@/lib/tripview";
-import { vehicles } from "@/lib/trips";
+import { ridingLevels, vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
 import { rideClock } from "@/lib/hours";
 import { gravelKm, gravelText, partText, SURFACE_CREDIT, SURFACE_NOTE, unknownKm } from "@/lib/gravel";
@@ -118,6 +118,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   const start = iso(trip.start_date), end = iso(trip.end_date);
   const { title, route: routeLine } = tripTitles(trip.name, trip.direction, legs);
   const bikes = await vehicles();
+  const level = (await ridingLevels())(id);
   const bike = bikes.find((b) => b.id === legs.find((l) => l.mode === "motorcycle" || l.mode === "moto_support")?.vehicle_id);
   const road = legs.filter((l) => l.mode !== "air");
   const total = road.reduce((a, l) => a + (l.fuel?.route_km ?? 0), 0);
@@ -193,7 +194,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                     ]} />
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km${l.mode !== "car" && f.line?.length ? `, about ${hoursText(rideClock(f).total)} of riding` : ""}` : ""}</Text>
+                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km${l.mode !== "car" && f.line?.length ? `, about ${hoursText(rideClock(f, level).total)} of riding` : ""}` : ""}</Text>
                   {l.via.length > 0 && <Text style={st.muted}>via {l.via.map(viaText).join(", ")}</Text>}
                   {l.from_place.visit && <Text>Visiting: {viaText(l.from_place)}, before you leave.</Text>}
                   {f ? (

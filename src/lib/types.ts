@@ -1,4 +1,5 @@
 import type { Surface } from "./gravel";
+import type { Level } from "./levels";
 
 /** How long the rider stops in a town without sleeping there. */
 export type Visit = "2h" | "half";
@@ -38,6 +39,8 @@ export type Trip = {
   pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
   /** The roads the rider likes; null: the usual ones. */
   road_pref?: "tar" | "gravel" | null;
+  /** On a trip in a group: the lowest level on gravel in the group. Null: not given, the rider's own counts. */
+  group_level?: Level | null;
   /** Still true while the app is choosing the overnight towns. */
   suggest_stops?: boolean;
   /** The daily limit the app chose the towns for, or the rider last kept them for. Null: the app chose none. */

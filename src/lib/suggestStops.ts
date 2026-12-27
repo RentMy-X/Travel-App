@@ -4,6 +4,7 @@ import type { TownHas, TownOption } from "./fuel";
 import { haversineKm } from "./geo";
 import type { Surface } from "./gravel";
 import { rideClock } from "./hours";
+import type { Level } from "./levels";
 import { borderDayKm, HOURS_SLACK } from "./limits";
 import { roadKey, type PlannedLeg, type PlannedStay } from "./newTrip";
 import type { Progress } from "./progress";
@@ -23,8 +24,8 @@ export class Pause extends Error {}
 export type Road = { line: Pt[]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
 /** What earlier parts found, by ride, and how to keep what this one finds. */
 export type Work = { roads: Record<string, Road>; nights: Record<string, NightTown[]>; saveRoad: (k: string, r: Road) => Promise<void>; saveNights: (k: string, n: NightTown[]) => Promise<void> };
-/** `hours`: the most riding hours a day. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
-export type PlanOpts = { onProgress?: (p: Progress) => void; until?: number; work?: Work; hours?: number };
+/** `hours`: the most riding hours a day. `level`: how the group rides on gravel. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
+export type PlanOpts = { onProgress?: (p: Progress) => void; until?: number; work?: Work; hours?: number; level?: Level };
 const short = (n: string) => n.split(",")[0];
 
 /** A good town for the night (Jesse, Dec 26): a town or city, not a village, with fuel, three places to stay and two to eat. */
@@ -48,11 +49,11 @@ export type NightTown = TownOption & { visit?: VisitAt };
  * `start`: nights found before, to carry on from; `onNight` is called after each new one, with the road km it is at.
  * A visit that leaves almost no riding is not slept at by itself: the day goes on a little, and the app asks the rider.
  */
-export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = [], hours = Infinity, road: Partial<Road> = {}): Promise<NightTown[]> {
+export async function townsAlong(line: Pt[], routeKm: number, limit: number, lookup: Lookup, avoid: string[], has: Has, visits: VisitAt[] = [], morning = 0, extra = 0, onNight?: (found: NightTown[], km: number) => Promise<void>, start: NightTown[] = [], hours = Infinity, road: Partial<Road> = {}, level: Level = "beginner"): Promise<NightTown[]> {
   const cum = cumulative(line);
   const total = cum[cum.length - 1] || 1;
   const scale = routeKm / total; // road km per km along the line
-  const clock = rideClock({ ...road, line, route_km: routeKm });
+  const clock = rideClock({ ...road, line, route_km: routeKm }, level);
   const used = new Set([...avoid, ...start.map((t) => t.name)].map(short));
   const part = (a: number, b: number) => line.filter((_, i) => cum[i] >= a && cum[i] <= b);
   const out: NightTown[] = [...start], before = start[start.length - 1];
@@ -159,7 +160,7 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
 /** Split each ride into days with a night in the towns found, and move the dates along. */
 export async function withTowns(
   legs: PlannedLeg[], stays: PlannedStay[], trip: { direction: string; start: string; end: string; undated: boolean },
-  limit: number, route: (points: Place[]) => Promise<Road>, lookup: Lookup, has: Has, stretch = 0, { onProgress, until, work, hours = Infinity }: PlanOpts = {},
+  limit: number, route: (points: Place[]) => Promise<Road>, lookup: Lookup, has: Has, stretch = 0, { onProgress, until, work, hours = Infinity, level = "beginner" }: PlanOpts = {},
 ): Promise<{ legs: PlannedLeg[]; stays: PlannedStay[]; end: string; gaps: number }> {
   // The towns for each ride. The same road back uses the same towns the other way round.
   const found = new Map<string, { from: string; towns: Place[]; cut: Place[][] }>();
@@ -169,7 +170,7 @@ export async function withTowns(
   const roads = new Map<string, Road>(Object.entries(work?.roads ?? {}));
   const used = new Set<string>();
   /** What a day comes to on a road: the km limit, or how far the hours go on it. */
-  const dayOn = (r: Road) => Math.min(limit, (r.route_km * hours) / (rideClock(r).total || 1));
+  const dayOn = (r: Road) => Math.min(limit, (r.route_km * hours) / (rideClock(r, level).total || 1));
   let allKm = 0, allDays = 0;
   for (const [n, l] of legs.entries()) {
     if (l.fixed) continue;
@@ -213,7 +214,7 @@ export async function withTowns(
         step(t.length, km);
         await work?.saveNights(k, t);
         if (until && Date.now() > until) throw new Pause();
-      }, start, hours, r);
+      }, start, hours, r, level);
       doneKm += r.route_km;
       nights += towns.length;
       if (towns.length < Math.ceil(r.route_km / (dayOn(r) + stretch)) - 1) gaps++;

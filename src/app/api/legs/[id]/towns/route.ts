@@ -1,5 +1,5 @@
 import { sql } from "@/lib/db";
-import { dayLimits, loadTrip } from "@/lib/trips";
+import { dayLimits, loadTrip, ridingLevels } from "@/lib/trips";
 import { routeLine, townsNear, type TownOption } from "@/lib/fuel";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
@@ -57,7 +57,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     // The hours of the day run out too (Jesse, Dec 26): the first of the two counts. Visits take their share of them as well.
     const froms = parts.map((_, j) => parts.slice(0, j).reduce((a, p) => a + p.route_km, 0));
     const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0), twisty_km: parts.reduce((a, p) => a + (p.twisty_km ?? 0), 0),
-      twisty_at: parts.flatMap((p, j) => (p.twisty_at ?? []).map(([a, b]): [number, number] => [a + froms[j], b + froms[j]])), surface: joinSurfaces(parts.map((p) => p.surface), froms) });
+      twisty_at: parts.flatMap((p, j) => (p.twisty_at ?? []).map(([a, b]): [number, number] => [a + froms[j], b + froms[j]])), surface: joinSurfaces(parts.map((p) => p.surface), froms) }, (await ridingLevels())(legs[i].trip_id));
     const dayHours = dl.maxHours * ferryShare;
     const hoursAt = (k: number) => dayHours - dl.maxHours * (costs ? offOf(legs[i].from_place) + costs.visits.filter((v) => v.km < k).reduce((a, v) => a + offOf(v.place), 0) : 0);
     const inTime = clock.total <= dayHours ? Infinity : Math.round(clock.reach(0, dayHours));

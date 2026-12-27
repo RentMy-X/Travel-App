@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { saveSleepAndPlans, setCamping, setGroup, setSupportVehicle } from "@/app/actions";
+import { saveSleepAndPlans, setCamping, setGroup, setGroupLevel, setSupportVehicle } from "@/app/actions";
 import type { RoadLike, Vehicle } from "@/lib/types";
+import { type Level, levelFor, levelName, upTo } from "@/lib/levels";
 import { ROADS } from "@/lib/roads";
 import { SURFACE_NOTE } from "@/lib/gravel";
 import type { Step } from "@/lib/tripSteps";
@@ -168,6 +169,20 @@ function RoadsForm({ tripId, value, replans, onDone }: { tripId: number; value: 
   );
 }
 
+/** The lowest level on gravel in the group, for this trip only (Jesse, Dec 27). The rider is in the group too, so it is never above their own. */
+function GroupLevel({ tripId, own, group, onDone }: { tripId: number; own: Level; group: Level | null; onDone: () => void }) {
+  const settings = <Link href="/settings/level" className="lnk">Change your own level in Settings</Link>;
+  if (own === "beginner") return <><p>Your own level is Beginner, so that is the lowest in the group.</p>{settings}</>;
+  return (
+    <>
+      <Pick2 value={group && levelFor(own, group)} save={(v) => setGroupLevel(tripId, v)} onDone={onDone}
+        options={upTo(own).map(({ v, t }) => ({ v, t, s: v === own ? "Your own level" : "Somebody in the group rides at this level" }))}
+        note="This is for this trip only. The days are planned for the rider with the least experience on gravel. Days that become too long are marked." />
+      {settings}
+    </>
+  );
+}
+
 /** The trip's own details, one line each; a tap opens the form for that line. */
 export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
@@ -175,7 +190,9 @@ export default function TripDetails(p: {
   support: boolean | null; // null: not a motorcycle trip
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
   roads: { value: RoadLike; replans: boolean; other: number } | null; // null: none of it lies where the app can look for roads
-  month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean; camping: boolean | null;
+  month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean;
+  levels: { own: Level; group: Level | null } | null; // null: not in a group, or no gravel on the way
+  camping: boolean | null;
   newTowns: Pick<Step, "title" | "sub" | "after" | "pin"> | null; fixed: string[];
 }) {
   const asked = useRef(!!p.newTowns).current; // already open when the page was opened
@@ -208,6 +225,11 @@ export default function TripDetails(p: {
         <Fold title="Who is riding" sub={p.group ? "A group" : "Just me"}>
           {(close) => <Pick2 value={p.group} save={(v) => setGroup(p.tripId, v)} onDone={close}
             options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />}
+        </Fold>
+      )}
+      {p.levels && (
+        <Fold title="Lowest riding level in the group" sub={`${levelName(levelFor(p.levels.own, p.levels.group))}${levelFor(p.levels.own, p.levels.group) === p.levels.own ? ", your own level" : ", on gravel, for this trip only"}`} start={p.edit === "level"}>
+          {(close) => <GroupLevel tripId={p.tripId} own={p.levels!.own} group={p.levels!.group} onDone={close} />}
         </Fold>
       )}
       {p.support != null && <SupportTick tripId={p.tripId} on={p.support} />}

@@ -6,7 +6,8 @@ import { listRiders, rider as loggedIn } from "@/lib/riders";
 import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
-import { allModesOn, maxDayKm, maxRideHours, vehicles } from "@/lib/trips";
+import { levelName } from "@/lib/levels";
+import { allModesOn, maxDayKm, maxRideHours, riderLevel, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
   const rider = await loggedIn();
@@ -15,6 +16,7 @@ export default async function Settings() {
   const vs = (await vehicles()).filter((v) => allModes || v.kind === "motorcycle");
   const dayKm = await maxDayKm();
   const hours = await maxRideHours();
+  const { level, chosen } = await riderLevel();
   const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
     select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
       (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
@@ -53,6 +55,7 @@ export default async function Settings() {
       <section>
         <h2 className="h2 mb-2">You</h2>
         <RowLink href="/settings/account" title="Your account" sub={rider.email ?? undefined} />
+        <RowLink href="/settings/level" title="Riding level on gravel" sub={chosen ? levelName(level) : `${levelName(level)}, until you choose`} />
         <RowLink href="/welcome/tour" title="Welcome Tour" sub="See it again" />
         <div className="border-t border-line"><Link href="/settings/more" className="lnk">More settings</Link></div>
       </section>

@@ -1,4 +1,4 @@
--- Dec 27: riders say what a road is really like (tar or gravel), and which they like best. Additions only, so the app that is live keeps working while this runs.
+-- Dec 27: riders say what a road is really like (tar or gravel), and which they like best; and how used a group is to gravel. Additions only, so the app that is live keeps working while this runs.
 begin;
 create table if not exists travel.road_fixes (
   id bigserial primary key,
@@ -58,8 +58,11 @@ begin
   return found;
 end $$;
 
--- Mostly tar or mostly gravel, for a whole trip or for one day ("usual": this day doesn't follow the trip). Not used yet: it is here so that
--- the change after this one needs no second visit to the database.
+-- Mostly tar or mostly gravel, for a whole trip or for one day ("usual": this day doesn't follow the trip). In this file so that
+-- the database needs one visit only.
 alter table travel.trips add column if not exists road_pref text check (road_pref in ('tar', 'gravel'));
 alter table travel.legs add column if not exists road_pref text check (road_pref in ('usual', 'tar', 'gravel'));
+
+-- The lowest level on gravel in a group, for that trip only. The rider's own level is in travel.settings (gravel_level).
+alter table travel.trips add column if not exists group_level text check (group_level in ('beginner', 'intermediate', 'experienced'));
 commit;
