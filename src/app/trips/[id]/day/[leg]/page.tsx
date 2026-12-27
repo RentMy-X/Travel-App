@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SendToBeeline } from "@/components/SaveRoute";
 import FindBends from "@/components/FindBends";
 import { SURFACE_CREDIT } from "@/lib/gravel";
 import { loadFixes, roadAgain } from "@/lib/roadsDb";
@@ -8,7 +9,6 @@ import DayMap from "@/components/DayMap";
 import DayNotes from "@/components/DayNotes";
 import DayProblem from "@/components/DayProblem";
 import DayStops from "@/components/DayStops";
-import Icon from "@/components/Icon";
 import HeadWind from "@/components/HeadWind";
 import { NavigateDay } from "@/components/Navigate";
 import { Screen, ScreenHead } from "@/components/Screen";
@@ -55,7 +55,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {roadAgain(f, fixes) && <FindBends legIds={[leg.id]} />}
         {f && <DayStops show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
-        {f && hasBeeline(leg) && <Link href={`${base}/beeline?save=1`} className="btn-ghost w-full !border-[#b9bcbe] text-[18px]"><Icon name="send" />Send to Beeline</Link>}
+        {f && hasBeeline(leg) && <SendToBeeline href={`${base}/beeline?save=1`} />}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} short={keptShort(t.legs, leg.id) && !!balanceFor(t, leg.id, limitOf)} />

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { MapLoading } from "./Spinner";
 import { useEffect, useState } from "react";
 import type { Around } from "@/lib/spotAround";
 import type { OpenSpot } from "@/lib/tipStore";
@@ -12,7 +13,7 @@ import { ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import { openTip } from "./TipHost";
 
-const SpotMap = dynamic(() => import("./SpotMap"), { ssr: false, loading: () => <div className="h-48 rounded-[14px] bg-line" /> });
+const SpotMap = dynamic(() => import("./SpotMap"), { ssr: false, loading: () => <MapLoading className="h-48 rounded-[14px]" /> });
 
 const day = (t: OpenSpot) => { const d = tipDay(t); return d === today() ? "Today" : d === addDays(today(), -1) ? "Yesterday" : fmtDay(d).replace(",", ""); };
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);

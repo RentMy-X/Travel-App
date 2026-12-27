@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useEffect, useRef, useState } from "react";
 import { nudge } from "./Nudge";
 import { TownsProgress } from "./ProgressBar";

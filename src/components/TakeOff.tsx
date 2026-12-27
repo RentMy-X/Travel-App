@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { takeOffItem } from "@/app/actions";
 import AdminBox from "./AdminBox";

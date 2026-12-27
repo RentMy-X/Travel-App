@@ -7,3 +7,6 @@ export default function Spinner({ className = "" }: { className?: string }) {
 export function Busy({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex items-center justify-center gap-2"><Spinner />{children}</span>;
 }
+
+/** Where a map comes, until it is there. */
+export const MapLoading = ({ className }: { className: string }) => <div role="status" aria-label="Loading the map" className={`flex items-center justify-center bg-line text-muted ${className}`}><Spinner className="!size-7 !border-[3px]" /></div>;

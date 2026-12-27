@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
+import { FileError, saveFile } from "@/lib/saveFile";
 import Icon from "./Icon";
 import { Problem } from "./Fields";
 import { Busy } from "./Spinner";
@@ -12,17 +14,10 @@ function useRouteFile(legId: number, part?: 1 | 2) {
   const save = useCallback(async () => {
     setState("busy"); setError(null);
     try {
-      const r = await fetch(`/api/legs/${legId}/gpx${part ? `?part=${part}` : ""}`);
-      if (!r.ok || !r.headers.get("content-type")?.includes("gpx")) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error);
-      const name = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get("content-disposition") ?? "")?.[1];
-      const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-      a.href = url; a.download = name ? decodeURIComponent(name) : "route.gpx";
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await saveFile(`/api/legs/${legId}/gpx${part ? `?part=${part}` : ""}`, "gpx", "route.gpx");
       setState("done");
     } catch (e) {
-      // The browser's own words ("Failed to fetch") say nothing to a rider.
-      setError(e instanceof Error && !(e instanceof TypeError) && e.message ? e.message : "The route could not be saved. Check your connection and try again.");
+      setError(e instanceof FileError ? e.message : "The route could not be saved. Check your connection and try again.");
       setState("idle");
     }
   }, [legId, part]);
@@ -68,4 +63,12 @@ export function SavePart({ legId, part, sub }: { legId: number; part: 1 | 2; sub
       <Problem>{error}</Problem>
     </>
   );
+}
+
+/** The button on the day's screen. It shows at once that the file is on its way (Jesse, Dec 27); the next screen goes on from there. */
+export function SendToBeeline({ href }: { href: string }) {
+  return <Link href={href} className="btn-ghost w-full !border-[#b9bcbe] text-[18px]"><SendLabel /></Link>;
+}
+function SendLabel() {
+  return useLinkStatus().pending ? <Busy>Making the route file…</Busy> : <><Icon name="send" />Send to Beeline</>;
 }

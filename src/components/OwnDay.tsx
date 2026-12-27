@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { ownMost, ownWrong } from "@/lib/limits";
 import ChangeTrip from "./ChangeTrip";

@@ -33,7 +33,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
   const [photo, setPhoto] = useState<string | null | undefined>(waiting?.photo);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<false | "save" | "open" | "delete">(false);
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<TipDraft>) => { setT((o) => ({ ...o, ...p })); setError(null); };
 
@@ -84,18 +84,18 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
     if (t.type === "fuel" && !t.fuel_status) return setError("Choose what you found there.");
     if (t.type === "fuel" && !fixed && !t.station && stations?.length && !t.noStation) return setError("Choose which Refueling Point you mean.");
     if (t.type === "other" && !t.note.trim() && !photo && !start.has_photo) return setError("Write what other riders should know.");
-    setSaving(true);
+    setSaving("save");
     const out = t.type === "fuel" && (t.fuel_status === "closed" || t.fuel_status === "nofuel");
     await save(input(), out ? "Tip saved. Your trips won't stop there for fuel." : "Tip saved. You see it on days that pass this spot.");
   };
   const reopen = async () => {
-    setSaving(true);
+    setSaving("open");
     const { newId } = await import("@/lib/tipStore");
     await save(input({ client_id: newId(), type: "fuel", fuel_status: "open", note: "", photo: undefined, source: "place", spotted_at: new Date().toISOString() }), "Saved as open again. Your trips may use it for fuel.");
   };
   const remove = async () => {
     if (!(await askConfirm({ question: "Delete this tip?", note: "This can't be undone.", danger: true }))) return;
-    setSaving(true);
+    setSaving("delete");
     await save(input({ deleted: true, photo: null }), "Tip deleted.");
   };
 
@@ -124,7 +124,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
         )}
 
         {editing && !!start.fuel_status && ["closed", "nofuel"].includes(start.fuel_status) && (
-          <button type="button" className="btn-ghost w-full" disabled={saving} onClick={reopen}>{start.fuel_status === "closed" ? "It is open again" : "There is fuel again"}</button>
+          <button type="button" className="btn-ghost w-full" disabled={!!saving} onClick={reopen}>{saving === "open" ? <Busy>Saving</Busy> : start.fuel_status === "closed" ? "It is open again" : "There is fuel again"}</button>
         )}
 
         <section>
@@ -187,8 +187,8 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
 
         {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
         <div>
-          <button type="button" className="btn w-full" disabled={saving || photoBusy} onClick={submit}>{saving ? <Busy>Saving</Busy> : "Save tip"}</button>
-          {!start.isNew && <button type="button" className="mt-1 min-h-12 w-full font-semibold text-alert" disabled={saving} onClick={remove}>Delete this tip</button>}
+          <button type="button" className="btn w-full" disabled={!!saving || photoBusy} onClick={submit}>{saving === "save" ? <Busy>Saving</Busy> : "Save tip"}</button>
+          {!start.isNew && <button type="button" className="mt-1 min-h-12 w-full font-semibold text-alert" disabled={!!saving} onClick={remove}>{saving === "delete" ? <Busy>Deleting</Busy> : "Delete this tip"}</button>}
         </div>
       </main>
     </div>

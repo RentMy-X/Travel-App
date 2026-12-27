@@ -2,7 +2,7 @@
 
 import { nudge } from "./Nudge";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { removeTripFamily } from "@/app/actions";
 import { Busy } from "./Spinner";
 import { askConfirm } from "./Confirm";

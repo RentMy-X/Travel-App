@@ -2,7 +2,7 @@
 
 import { nudge } from "./Nudge";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { planLeg } from "@/lib/planClient";
 import ProgressBar from "@/components/ProgressBar";
 

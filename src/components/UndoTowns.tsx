@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { undoNewTowns } from "@/app/actions";
 import { useWork } from "@/lib/useWork";

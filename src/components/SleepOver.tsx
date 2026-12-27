@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
 import { addOvernightStop, changeDayEnd, townFit, type TownFit } from "@/app/actions";

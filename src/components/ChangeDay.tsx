@@ -1,7 +1,7 @@
 "use client";
 
 import { nudge } from "./Nudge";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { setLegVehicle } from "@/app/actions";

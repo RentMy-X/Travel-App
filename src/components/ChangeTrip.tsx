@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useRef, useState } from "react";
 import { fmtRange } from "@/lib/dates";
 import { nudge } from "./Nudge";

@@ -1,5 +1,6 @@
 "use client";
 
+import { going } from "@/lib/working";
 import { useEffect, useRef, useState } from "react";
 import { tourDone } from "@/app/accountActions";
 import BikeIcon from "./BikeIcon";
@@ -76,7 +77,7 @@ export default function Tour({ bike, items }: { bike: Bike; items: number }) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => { card.current?.focus({ preventScroll: true }); }, [stop]);
   // My Trips opens afresh, so that nothing drawn before the tour is left on the screen.
-  const end = () => { void tourDone().catch(() => {}).finally(() => { location.replace("/"); }); };
+  const end = () => { going("/"); void tourDone().catch(() => {}).finally(() => { location.replace("/"); }); };
   const last = stop === STOPS.length - 1;
   // Beside what is lit: above the bar at the bottom, or under a list at the top.
   const low = stop === 0 || stop === 2 || stop === 4;

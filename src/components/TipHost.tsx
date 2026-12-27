@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lastMoved, lastPlace, motion, notePosition, startMotion, STOPPED, stopMotion, useMotion } from "@/lib/motion";
 import { isDoor } from "@/lib/paths";
