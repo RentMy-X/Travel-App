@@ -12,10 +12,17 @@ const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 
 const useApple = () => useSyncExternalStore(() => () => {}, isApple, () => false);
 
 /** A riding day with its stops: Google Maps directions (in parts of at most 3 stops, which is what a phone accepts). */
-export function NavigateDay({ points }: { points: NavPoint[] }) {
+export function NavigateDay({ points, timing = false }: { points: NavPoint[]; timing?: boolean }) {
   const parts = googleParts(points);
+  // On a screen with riding times, the link says why to look there (Jesse, Dec 27). It opens the same day in Google Maps.
+  if (timing && parts.length === 1) return (
+    <a href={parts[0].url} target="_blank" rel="noreferrer" className="flex min-h-11 flex-col justify-center text-right text-sm leading-snug text-muted">
+      Riding times are an estimate. <span className="font-semibold text-sea-dark">Check your navigation app</span>
+    </a>
+  );
   return (
     <div className="flex flex-col items-start">
+      {timing && <p className="muted">Riding times are an estimate. Check your navigation app:</p>}
       {parts.map((p, i) => (
         <a key={i} href={p.url} target="_blank" rel="noreferrer" className="lnk">
           Open in Google Maps{parts.length > 1 ? `: part ${i + 1} of ${parts.length}, to ${p.to.replace("⛽ ", "")}` : ""}
@@ -28,10 +35,14 @@ export function NavigateDay({ points }: { points: NavPoint[] }) {
 
 type To = { place: { lat: number; lon: number }; label: string };
 
+const box = "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-white px-2 text-sm font-semibold active:bg-sand";
+
+/** Opens a part of the road on Google Maps, from its beginning to its end. Always Google Maps: Waze and geo: links take only one point. */
+export const StretchIcon = ({ url, label }: { url: string | null; label: string }) => url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Google Maps: ${label}`} className={box}><Icon name="nav" size={20} /></a>;
+
 /** Navigate to one place, as a small square button in a list. On an iPhone both apps are offered. */
 export function NavigateIcon({ place, label }: To) {
   const apple = useApple();
-  const box = "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-white px-2 text-sm font-semibold active:bg-sand";
   return apple ? (
     <span className="flex gap-1.5">
       <a href={googleTo(place)} target="_blank" rel="noreferrer" aria-label={`Google Maps to ${label}`} className={box}>Google</a>

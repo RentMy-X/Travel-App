@@ -1399,6 +1399,14 @@ export async function saveRideHours(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
+/** Show or hide the twisty parts in the list of every day. Only what is shown: the limits don't change. */
+export async function saveTwistyList(on: boolean) {
+  await me();
+  await sql`insert into travel.settings (key, value) values ('twisty_list', ${on === true ? "on" : "off"})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  revalidatePath("/trips", "layout");
+}
+
 /** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */
 export async function saveListItem(list: "own" | "default", id: number, input: ItemInput): Promise<{ error?: string }> {
   if (list === "own" && !(await owns("packing_items", id || null))) return GONE;

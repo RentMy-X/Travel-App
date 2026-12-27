@@ -271,6 +271,12 @@ export async function maxRideHours(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : RIDE_HOURS;
 }
 
+/** Whether the rider wants to see where each twisty part begins and ends in the list of a day. Off until they ask for it. */
+export async function twistyList(): Promise<boolean> {
+  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'twisty_list'`;
+  return r?.value === "on";
+}
+
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {
   if (trip.mode !== "mixed") return [trip.mode];
   return [...new Set(legs.map((l) => l.mode))];

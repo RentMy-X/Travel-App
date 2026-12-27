@@ -3,6 +3,8 @@
  * Google Maps: https://developers.google.com/maps/documentation/urls/get-started (up to 3 stops in between on a phone).
  * Waze: https://developers.google.com/waze/deeplinks (one destination only). Both open the app if installed, else the website.
  */
+import { haversineKm } from "./geo";
+
 export type NavPoint = { lat: number; lon: number; label: string; kind: "start" | "via" | "fuel" | "end" };
 
 const ll = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
@@ -16,6 +18,22 @@ export function googleDir(points: NavPoint[]): string {
   const q = new URLSearchParams({ api: "1", origin: ll(o), destination: ll(d), travelmode: "driving" });
   if (w.length) q.set("waypoints", w.map(ll).join("|"));
   return `https://www.google.com/maps/dir/?${q}`;
+}
+
+/**
+ * A part of a day's road, from and to in km from the start, on Google Maps from where it begins to where it ends (Jesse, Dec 27).
+ * Points in between keep Google on the same road. The saved line has a point about every km of road, so between two points the road
+ * is at least 1 km long, however close they are on a twisty road.
+ */
+export function stretchLink(f: { line: [number, number][]; route_km: number }, [from, to]: [number, number]): string | null {
+  if (f.line.length < 2 || !(to > from)) return null;
+  const at = [0];
+  for (let i = 1; i < f.line.length; i++) at.push(at[i - 1] + Math.max(i < f.line.length - 1 ? 1 : 0, haversineKm(f.line[i - 1], f.line[i])));
+  const scale = f.route_km / (at[at.length - 1] || 1);
+  const near = (km: number) => at.reduce((best, x, i) => (Math.abs(x * scale - km) < Math.abs(at[best] * scale - km) ? i : best), 0);
+  const picks = [...new Set(Array.from({ length: GOOGLE_MAX_STOPS + 2 }, (_, i) => near(from + ((to - from) * i) / (GOOGLE_MAX_STOPS + 1))))];
+  if (picks.length < 2) return null;
+  return googleDir(picks.map((i) => ({ lat: f.line[i][0], lon: f.line[i][1], label: "", kind: "via" })));
 }
 
 /** The day as one or more Google links of at most 3 stops in between; each part starts where the last ended. */
