@@ -59,7 +59,7 @@ const APIS = {
 };
 const item = (name, more = {}) => ({ name, category: "Electronics", important: true, when: "all", border: false, camping: false, support: false, activities: [], onBike: false, qty: 1, ...more });
 const rule = { name: "Taken over", days_per_item: 2, fixed: 0, min_qty: 0, max_qty: null, cond: "always", cond_value: null };
-const plan = (o) => ({ shape: "oneway", start: place("A"), destination: place("B"), via: [], suggest: false, there: [], back: [], loop: [], bikeId: o + 1, pace: "longer", dated: true, startDate: "2027-05-01", endDate: "", stayNights: 1, month: null, group: false, camping: false, support: true, carId: o + 2, name: "Taken over" });
+const plan = (o) => ({ shape: "oneway", start: place("A"), destination: place("B"), via: [], suggest: false, there: [], back: [], loop: [], bikeId: o + 1, pace: "longer", dated: true, startDate: "2027-05-01", endDate: "", stayNights: 1, month: null, group: false, camping: false, support: true, name: "Taken over" });
 const draft = (o) => ({ kind: "Leisure", direction: "sameday", mode: "moto_support", carId: o + 2, bikeId: o + 1, start: place("A"), destination: place("B"), via: [], stops: [], startDate: "2027-05-01", endDate: "2027-05-01", legModes: [], accommodation: [], activities: [], name: "Taken over" });
 const form = (o) => ({ form: o });
 /** For the actions: the tries. own: changes the owner's rows when the owner does it. self: works on whoever asks. net: needs the map services. admin: only for admins. door: for people who aren't logged in. */
@@ -68,7 +68,7 @@ const ACTIONS = {
   searchPlaces: more({ net: true }, () => ["Li"]), createTrip: more({ bikes: true }, (o) => [draft(o)]), createPlannedTrip: more({ bikes: true }, (o) => [plan(o)]),
   copyTrip: own((o) => [o + 1]), resetTrip: own((o) => [o + 1]), removeTripFamily: own((o) => [o + 1], (o) => [o + 3]), deleteTripVersion: own((o) => [o + 1]), deleteTrip: own((o) => [o + 1]), removeTrip: own((o) => [o + 2]),
   refreshWeather: more({ net: true }, (o) => [o + 1]), moveTrip: own((o) => [o + 1, "2027-06-01"]), saveSleepAndPlans: own((o) => [o + 1, [{ id: o + 1, accommodation: "Hotel" }], ["Taken over"]]),
-  setSupportVehicle: own((o) => [o + 1, o + 2]), setPace: own((o) => [o + 1, "leisurely"]), setGroup: own((o) => [o + 1, true]), setCamping: own((o) => [o + 1, true]), addTripItem: own((o) => [o + 1, item("Taken over"), "added"]),
+  setSupportVehicle: own((o) => [o + 1, true]), setPace: own((o) => [o + 1, "leisurely"]), setGroup: own((o) => [o + 1, true]), setCamping: own((o) => [o + 1, true]), addTripItem: own((o) => [o + 1, item("Taken over"), "added"]),
   setItem: own((o) => [o + 1, { packed: true, qty: 7 }]), takeOffItem: own((o) => [o + 1, true, false]), checkItem: own((o) => [o + 1, true]), haveEverything: own((o) => [o + 1]), setCheck: own((o) => [o + 1, true]), addCheck: own((o) => [o + 1, "Taken over", true]),
   nextDayTank: own((o) => [o + 1, { dest_fuel: false, final_gap_km: 90, max_km: 300 }]), planLegFuel: more({ net: true }, (o) => [o + 1]), fuelContext: more({ reads: true }, (o) => [o + 1]), allowStation: own((o) => [o + 1]), repairStopNames: more({ net: true }, (o) => [o + 1]),
   setLegVehicle: own((o) => [o + 1, o + 3]), setTripBike: own((o) => [o + 1, o + 3]), setLegVia: own((o) => [o + 1, [place("Taken over")]]), dropMorningVisit: more({ reads: true }, (o) => [o + 1]), rideOnAfterVisit: more({ reads: true }, (o) => [o + 1]), sleepAtVisit: more({ reads: true }, (o) => [o + 1]),

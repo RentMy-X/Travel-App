@@ -6,11 +6,13 @@ import { listRiders, rider as loggedIn } from "@/lib/riders";
 import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
-import { maxDayKm, maxRideHours, vehicles } from "@/lib/trips";
+import { allModesOn, maxDayKm, maxRideHours, vehicles } from "@/lib/trips";
 
 export default async function Settings() {
   const rider = await loggedIn();
-  const vs = await vehicles();
+  // Only motorcycles: a support vehicle is a yes or no on the trip (Jesse, Dec 27). Cars come back with the air and car trips.
+  const allModes = await allModesOn();
+  const vs = (await vehicles()).filter((v) => allModes || v.kind === "motorcycle");
   const dayKm = await maxDayKm();
   const hours = await maxRideHours();
   const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
@@ -35,10 +37,10 @@ export default async function Settings() {
         {vs.map((v) => (
           <RowLink key={v.id} href={`/settings/vehicle/${v.id}`} title={v.name}
             icon={v.kind === "motorcycle" ? <BikeIcon kind={v.icon} color={v.icon_color} className="h-8 w-[52px] shrink-0" /> : <VanIcon className="h-8 w-[52px] shrink-0" />}
-            sub={`${v.kind === "motorcycle" ? `${v.max_day_km ?? dayKm} km a day, fuel every ${v.refuel_km} km` : `Support vehicle, fuel every ${v.refuel_km} km`}${v.active ? "" : ", hidden"}`} />
+            sub={`${v.kind === "motorcycle" ? `${v.max_day_km ?? dayKm} km a day, fuel every ${v.refuel_km} km` : `Car, fuel every ${v.refuel_km} km`}${v.active ? "" : ", hidden"}`} />
         ))}
         <RowLink href="/settings/more#ride-hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
-        <div className="border-t border-line"><Link href="/settings/vehicle/new" className="lnk">Add a vehicle</Link></div>
+        <div className="border-t border-line"><Link href="/settings/vehicle/new" className="lnk">{allModes ? "Add a vehicle" : "Add a motorcycle"}</Link></div>
       </section>
       <section>
         <h2 className="h2 mb-2">What the app remembers</h2>

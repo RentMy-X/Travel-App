@@ -1,8 +1,10 @@
 import { Screen } from "@/components/Screen";
 import SettingsHead from "@/components/SettingsHead";
+import { allModesOn } from "@/lib/trips";
 
 export const dynamic = "force-dynamic";
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
-  return <><SettingsHead /><Screen>{children}</Screen></>;
+export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
+  const allModes = await allModesOn();
+  return <><SettingsHead allModes={allModes} /><Screen>{children}</Screen></>;
 }

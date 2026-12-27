@@ -93,7 +93,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
 
 /** A new trip from "Plan a trip" (three steps, Jesse Dec 25). The app fills in the overnight towns once the trip is open. */
 export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } | void> {
-  if (!(await owns("vehicles", p.bikeId, p.carId))) return GONE;
+  if (!(await owns("vehicles", p.bikeId))) return GONE;
   const plan = buildPlan(p);
   if (!plan) return { error: "Some trip details are missing." };
   if (!p.bikeId) return { error: "Choose a motorcycle first." };
@@ -104,15 +104,14 @@ export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } 
     select id from travel.trips where rider_id = ${await me()} and plan_key = ${key} and created_at > now() - interval '3 minutes' order by id limit 1`;
   if (dup) redirect(`/trips/${dup.id}`);
   const suggest = p.suggest && plan.direction !== "sameday";
-  const car = p.support ? p.carId : null;
   const tripId = await sql.begin(async (tx) => {
     const [t] = await tx<{ id: number }[]>`
       insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities, pace, is_group, camping, month, suggest_stops, plan_key)
       values (${name}, 'Leisure', ${plan.direction}, ${plan.mode}, ${plan.start}, ${plan.end}, ${[]}::text[], ${p.pace}, ${p.group}, ${p.camping}, ${p.dated ? null : p.month}, ${suggest}, ${key})
       returning id`;
     for (const [seq, l] of plan.legs.entries()) {
-      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
-        values (${t.id}, ${seq}, ${l.day}, ${plan.mode}, ${p.bikeId}, ${car}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)})`;
+      await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, from_place, to_place, via)
+        values (${t.id}, ${seq}, ${l.day}, ${plan.mode}, ${p.bikeId}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)})`;
     }
     for (const [seq, s] of plan.stays.entries()) {
       await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out) values (${t.id}, ${seq}, ${tx.json(s.place)}, ${s.check_in}, ${s.check_out})`;
@@ -344,21 +343,21 @@ export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; ac
   return {};
 }
 
-/** Add, change or drop the support vehicle of a motorcycle trip. It only matters for packing (Jesse, Dec 22), so no day is planned again. */
-export async function setSupportVehicle(tripId: number, vehicleId: number | null): Promise<{ error?: string }> {
-  if (!(await owns("trips", tripId)) || !(await owns("vehicles", vehicleId))) return GONE;
+/** Whether a support vehicle comes along on a motorcycle trip; which one doesn't matter (Jesse, Dec 27). It only changes packing, so no day is planned again. */
+export async function setSupportVehicle(tripId: number, support: boolean): Promise<{ error?: string }> {
+  if (!(await owns("trips", tripId))) return GONE;
   const [t] = await sql<{ mode: string }[]>`select mode from travel.trips where id = ${tripId}`;
   if (!t || !["motorcycle", "moto_support"].includes(t.mode)) return { error: "Only a motorcycle trip can have a support vehicle." };
-  const mode = vehicleId ? "moto_support" : "motorcycle";
-  const had = t.mode === "moto_support";
+  const mode = support ? "moto_support" : "motorcycle";
+  if (t.mode === mode) return {};
   const before = await fittingItems(tripId);
   await sql.begin(async (tx) => {
     await tx`update travel.trips set mode = ${mode} where id = ${tripId}`;
-    await tx`update travel.legs set mode = ${mode}, support_vehicle_id = ${vehicleId} where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
-    if (vehicleId && !had) {
+    await tx`update travel.legs set mode = ${mode}, support_vehicle_id = null where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support')`;
+    if (support) {
       await tx`update travel.trip_items ti set location = case when pi.default_location = 'bike' and pi.bike_ok then 'bike' else 'vehicle' end
         from travel.trip_items x left join travel.packing_items pi on pi.id = x.item_id where ti.id = x.id and ti.trip_id = ${tripId}`;
-    } else if (!vehicleId && had) {
+    } else {
       // Everything goes on the bike now: list items marked as too big for it are hidden (they come back with a support vehicle).
       await tx`update travel.trip_items ti set removed = true, packed = false from travel.packing_items pi
         where ti.trip_id = ${tripId} and pi.id = ti.item_id and ti.source = 'list' and not pi.bike_ok`;
