@@ -4,6 +4,7 @@ import { Busy } from "./Spinner";
 
 import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import { MapLoading } from "./Spinner";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
 
@@ -21,7 +22,7 @@ function whereAmI(): Promise<[number, number] | null> {
   return here;
 }
 
-const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <div className="mt-2 h-72 rounded-xl bg-line" /> });
+const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <MapLoading className="mt-2 h-72 rounded-xl" /> });
 
 /** Search OpenStreetMap for a town, small place or place to stay, and pick one. */
 export default function PlacePicker({

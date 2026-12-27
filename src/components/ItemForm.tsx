@@ -5,6 +5,7 @@ import { addTripItem, saveListItem, type ItemInput } from "@/app/actions";
 import AdminBox from "./AdminBox";
 import { Busy } from "./Spinner";
 import { useWork } from "@/lib/useWork";
+import { openFresh } from "@/lib/working";
 
 /**
  * Add or change an item. target:
@@ -28,7 +29,7 @@ export default function ItemForm({ target, categories, activities = [], admin = 
   const save = () => work(async () => {
     const r = "tripId" in target ? await addTripItem(target.tripId, d, target.on === "forgot" ? "forgot" : "added") : await saveListItem(target.on, target.id, d);
     if (r.error) return setMsg({ error: r.error });
-    if (done) { location.assign(done); return; }
+    if (done) { openFresh(done); return; }
     setD(blank); setOwn(false); setMsg({ ok: `${d.name.trim()} is added.` });
   });
   const cats = own || !d.category || categories.includes(d.category) ? categories : [...categories, d.category];

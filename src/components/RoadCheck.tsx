@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { MapLoading } from "./Spinner";
 import { useState } from "react";
 import { judgeRoad } from "@/app/accountActions";
 import { useWork } from "@/lib/useWork";
 import { Problem } from "./Fields";
 
-const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <div className="h-56 bg-line" /> });
+const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <MapLoading className="h-56" /> });
 const NO_STOPS: never[] = [];
 
 /** What another rider said about a road, with the road on the map, for an admin to say yes or no. */

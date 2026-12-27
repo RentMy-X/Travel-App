@@ -2,7 +2,7 @@
 
 import { nudge } from "./Nudge";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { rideOnAfterVisit, setFerryChoice, setFerryTime, setRouteChoice, sleepAtVisit } from "@/app/actions";

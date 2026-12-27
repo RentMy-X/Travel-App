@@ -6,6 +6,7 @@ import { Busy } from "./Spinner";
 import { amountFor } from "@/lib/packing";
 import type { ClothingRule } from "@/lib/types";
 import { useWork } from "@/lib/useWork";
+import { openFresh } from "@/lib/working";
 
 const num = (s: string) => parseFloat(s.replace(",", "."));
 const WEATHER = [["cold", "Below", "12", "°C"], ["hot", "Above", "25", "°C"], ["rain", "Chance of rain from", "40", "%"]] as const;
@@ -32,7 +33,7 @@ export default function ClothingForm({ rule, activities }: { rule: ClothingRule 
     if (byDays && !ok) return setError("Type how many days one lasts, for example 2 or 0.5.");
     const r = await saveRule(Number(rule?.id ?? 0), { name, ...now, cond, cond_value: cond === "always" ? null : value.replace(",", ".") });
     if (r.error) return setError(r.error);
-    location.assign("/settings/clothing");
+    openFresh("/settings/clothing");
   });
   const sq = "size-[54px] shrink-0 rounded-xl border border-line text-2xl";
   const radio = (on: boolean, label: string, click: () => void, sub?: string) => (

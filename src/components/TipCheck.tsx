@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { MapLoading } from "./Spinner";
 import { useState } from "react";
 import { judgeTip } from "@/app/accountActions";
 import { useWork } from "@/lib/useWork";
 import { Problem } from "./Fields";
 
-const SpotMap = dynamic(() => import("./SpotMap"), { ssr: false, loading: () => <div className="h-48 bg-line" /> });
+const SpotMap = dynamic(() => import("./SpotMap"), { ssr: false, loading: () => <MapLoading className="h-48" /> });
 
 /** One tip of another rider, with what an admin needs to say yes or no. */
 export default function TipCheck({ id, seen, lat, lon, title, sub, note, photo }: { id: number; seen: string; lat: number; lon: number; title: string; sub: string; note: string; photo: boolean }) {

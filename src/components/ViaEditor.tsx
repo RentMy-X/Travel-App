@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useWork } from "@/lib/useWork";
 import { setLegVia } from "@/app/actions";
 import type { Place } from "@/lib/types";

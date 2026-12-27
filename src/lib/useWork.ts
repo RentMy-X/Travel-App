@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
+import { working } from "@/lib/working";
 import { nudge } from "@/components/Nudge";
 
 /**
@@ -18,12 +19,14 @@ export function useWork(): [boolean, (fn: () => unknown) => void] {
     if (running.current) return;
     running.current = true;
     setPending(true);
+    working(true);
     Promise.resolve()
       .then(fn)
       .catch((e) => console.error(e))
       .finally(() => {
         running.current = false;
         setPending(false);
+        working(false);
         router.refresh();
         nudge();
       });

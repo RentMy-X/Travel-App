@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useEffect } from "react";
 import { isDoor } from "@/lib/paths";
 

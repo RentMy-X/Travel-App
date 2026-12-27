@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { useEffect, useState } from "react";
 import { setDayRoads } from "@/app/actions";
 import { SURFACE_NOTE } from "@/lib/gravel";

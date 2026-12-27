@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import { askConfirm } from "./Confirm";
 import Icon from "./Icon";
 

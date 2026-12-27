@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
 import PlacePicker from "./PlacePicker";

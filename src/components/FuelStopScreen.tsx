@@ -2,7 +2,7 @@
 
 import { nudge } from "./Nudge";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/useGo";
 import type { StationChoice } from "@/lib/fuel";
 import { googleCheck } from "@/lib/nav";
 import { stopName } from "@/lib/tripSteps";

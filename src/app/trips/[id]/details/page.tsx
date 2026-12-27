@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { deleteTrip, deleteTripVersion, refreshWeather, resetTrip } from "@/app/actions";
 import ActionButton from "@/components/ActionButton";
+import SavePdf from "@/components/SavePdf";
 import Icon from "@/components/Icon";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import TripDetails from "@/components/TripDetails";
@@ -110,7 +111,7 @@ export default async function Details({ params, searchParams }: { params: Promis
               <Link href="/settings/clothing" className="lnk">Change the clothing rules</Link>
             </div>
           </details>
-          <a href={`/trips/${trip.id}/pdf`} className="row"><RowBody title="Download trip summary" sub="PDF" right={<Icon name="pdf" />} /></a>
+          <SavePdf tripId={trip.id} />
           {today() >= start && <RowLink href={`/trips/${trip.id}/review`} title="Review this trip" sub={trip.status === "reviewed" ? "Done. You can still change it" : "What you didn't use, what you forgot, and notes"} />}
         </section>
 
