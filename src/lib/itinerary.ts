@@ -66,17 +66,11 @@ export function buildItinerary(d: Draft): { legs: DraftLeg[]; stays: DraftStay[]
   const full: DraftLeg[] = legs.map((l, i) => {
     const mode: Mode = d.mode === "mixed" ? d.legModes[i] ?? "car" : d.mode;
     let vehicle_id: number | null = null;
-    let support_vehicle_id: number | null = null;
     if (d.mode === "mixed") {
       vehicle_id = mode === "air" ? null : d.legVehicles[i] ?? (mode === "car" ? d.carId : d.bikeId);
-      if (mode === "moto_support") support_vehicle_id = d.carId;
     } else if (mode === "car") vehicle_id = d.carId;
-    else if (mode === "motorcycle") vehicle_id = d.bikeId;
-    else if (mode === "moto_support") {
-      vehicle_id = d.bikeId;
-      support_vehicle_id = d.carId;
-    }
-    return { ...l, mode, vehicle_id, support_vehicle_id };
+    else if (mode === "motorcycle" || mode === "moto_support") vehicle_id = d.bikeId;
+    return { ...l, mode, vehicle_id, support_vehicle_id: null };
   });
   return { legs: full, stays, endDate };
 }

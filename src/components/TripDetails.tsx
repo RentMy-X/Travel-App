@@ -80,27 +80,6 @@ function SleepAndPlans({ tripId, stays, activities, accommodations, allActivitie
   );
 }
 
-function Support({ tripId, current, cars, onDone }: { tripId: number; current: number | null; cars: Vehicle[]; onDone: () => void }) {
-  const [pick, setPick] = useState(current == null ? "" : String(current));
-  const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useWork();
-  const was = current == null ? "" : String(current);
-  return (
-    <div className="space-y-3">
-      <select className="input" aria-label="Support vehicle" value={pick} disabled={pending} onChange={(e) => setPick(e.target.value)}>
-        <option value="">No support vehicle</option>
-        {cars.map((v) => <option key={v.id} value={String(v.id)}>{v.name}</option>)}
-      </select>
-      <p className="muted">{pick ? "It only changes packing: what goes on the bike and what goes in the vehicle." : was ? "Everything goes on the bike. List items that are too big for it are hidden." : "Choose one if a vehicle comes along."}</p>
-      <button type="button" className="btn w-full" disabled={pending || pick === was}
-        onClick={() => run(async () => { setError(null); const r = await setSupportVehicle(tripId, pick ? +pick : null); if (r.error) setError(r.error); else onDone(); })}>
-        {pending ? <Busy>Saving…</Busy> : "Save"}
-      </button>
-      {error && <p className="font-semibold text-alert">{error}</p>}
-    </div>
-  );
-}
-
 /** Two answers to pick from, saved with one button. */
 function Pick2<T extends string | boolean>({ value, options, note, save, onDone }: {
   value: T | null; options: { v: T; t: string; s: string }[]; note?: string; save: (v: T) => Promise<{ error?: string }>; onDone: () => void;
@@ -148,7 +127,7 @@ function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone
 export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
-  support: { id: number | null; name: string; cars: Vehicle[] } | null;
+  support: boolean | null; // null: not a motorcycle trip
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
   month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean; camping: boolean | null;
   newTowns: Pick<Step, "title" | "sub" | "after" | "pin"> | null; fixed: string[];
@@ -180,7 +159,12 @@ export default function TripDetails(p: {
             options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />}
         </Fold>
       )}
-      {p.support && <Fold title="Support vehicle" sub={p.support.name}>{(close) => <Support tripId={p.tripId} current={p.support!.id} cars={p.support!.cars} onDone={close} />}</Fold>}
+      {p.support != null && (
+        <Fold title="Support vehicle" sub={p.support ? "Yes, big items go in the vehicle" : "No"}>
+          {(close) => <Pick2 value={p.support} save={(v) => setSupportVehicle(p.tripId, v)} onDone={close}
+            options={[{ v: false, t: "No", s: "Everything goes on the bike. Items that are too big for it are left off the list" }, { v: true, t: "Yes", s: "The packing list is split: on the bike and in the vehicle" }]} />}
+        </Fold>
+      )}
       <Fold title="Camping" sub={p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No"} action={p.camping == null ? "Fill in" : "Change"}>
         {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "Gear that is already on your packing list stays there. Take off what you leave at home." : undefined}
           options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}

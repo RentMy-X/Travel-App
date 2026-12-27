@@ -17,7 +17,7 @@ export type TripPlan = {
   stayNights: number; // without dates: nights at the destination of a return trip
   month: number | null;
   group: boolean; camping: boolean;
-  support: boolean; carId: number | null;
+  support: boolean; // a support vehicle comes along; which one doesn't matter (Jesse, Dec 27)
   name: string;
 };
 
