@@ -68,7 +68,7 @@ export default function ChangeEnd({ legId, later, reach, now, finalEnd, pick, on
           <p className="label">Ride on to a later stop</p>
           <div className="flex flex-wrap gap-2">
             {near.map((l) => (
-              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.km} km, now {l.label.toLowerCase()}</button>
+              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.km} km, currently {l.label.toLowerCase()}</button>
             ))}
           </div>
         </div>

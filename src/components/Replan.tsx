@@ -65,7 +65,7 @@ export default function Replan({ tripId, bikeName, onClose }: { tripId: number; 
         <>
           <p className="font-semibold">New plan for the {bikeName} ({plan.limit} km a day)</p>
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">Now</p><p><b>{plan.old.ridingDays}</b> riding days</p><p>longest {plan.old.longest.toLocaleString("en-US")} km</p></div>
+            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">Currently</p><p><b>{plan.old.ridingDays}</b> riding days</p><p>longest {plan.old.longest.toLocaleString("en-US")} km</p></div>
             <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">New</p><p><b>{plan.next.ridingDays}</b> riding days</p><p>longest {plan.next.longest.toLocaleString("en-US")} km</p></div>
           </div>
           {!plan.changed ? (
