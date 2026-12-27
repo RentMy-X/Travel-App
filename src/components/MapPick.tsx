@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { mapPictures } from "./mapPictures";
 import type { Place } from "@/lib/types";
 
 /** Tap the map to drop a pin and give it a name: for places the search can't find. */
@@ -16,7 +17,7 @@ export default function MapPick({ initialName, center, onPick, onCancel }: {
   useEffect(() => {
     if (!ref.current) return;
     const map = L.map(ref.current).setView(center ?? [-29, 25], center ? 10 : 5);
-    L.tileLayer("/api/tile/{z}/{x}/{y}", { maxZoom: 18, attribution: "© OpenStreetMap contributors, © Geoapify" }).addTo(map);
+    mapPictures().addTo(map);
     const icon = L.divIcon({ className: "", html: `<div style="width:20px;height:20px;border-radius:50%;background:#b42318;border:3px solid white;box-shadow:0 0 3px #0008"></div>`, iconSize: [20, 20], iconAnchor: [10, 10] });
     let marker: L.Marker | null = null;
     map.on("click", (e: L.LeafletMouseEvent) => {
