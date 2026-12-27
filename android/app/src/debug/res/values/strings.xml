@@ -1,0 +1,4 @@
+<resources>
+    <!-- The web app on the computer that runs the emulator. -->
+    <string name="site">http://10.0.2.2:3000</string>
+</resources>
