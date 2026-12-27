@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import FindBends from "@/components/FindBends";
+import { measureAgain } from "@/lib/twisty";
 import AutoPlan from "@/components/AutoPlan";
 import DayMap from "@/components/DayMap";
 import DayNotes from "@/components/DayNotes";
@@ -49,6 +51,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {problem && <DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} />}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
+        {measureAgain(f) && <FindBends legIds={[leg.id]} />}
         {f && <DayStops bends={bends} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}

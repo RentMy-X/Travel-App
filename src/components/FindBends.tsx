@@ -2,14 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { nudge } from "./Nudge";
 
-/** A plan made before the twisty parts were stored: looks them up once, then shows them in the day's list. */
-export default function FindBends({ legId }: { legId: number }) {
-  const router = useRouter();
+/** Plans made before the twisty parts were stored, or while city streets still counted (measureAgain in twisty.ts): measures them once, one after the other, then shows them. */
+export default function FindBends({ legIds }: { legIds: number[] }) {
+  const router = useRouter(), ids = legIds.join();
   useEffect(() => {
+    if (!ids) return;
     let on = true;
-    fetch(`/api/legs/${legId}/twisty`, { method: "POST" }).then((r) => r.json()).then((j: { at?: unknown[] }) => { if (on && j.at?.length) router.refresh(); }).catch(() => {});
+    (async () => {
+      let done = false;
+      for (const id of ids.split(",")) {
+        if (!on) return;
+        done = (await fetch(`/api/legs/${id}/twisty`, { method: "POST" }).then((r) => r.json()).then((j: { done?: boolean }) => !!j.done).catch(() => false)) || done;
+      }
+      if (on && done) { router.refresh(); nudge(); }
+    })();
     return () => { on = false; };
-  }, [legId, router]);
+  }, [ids, router]);
   return null;
 }

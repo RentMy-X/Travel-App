@@ -101,6 +101,8 @@ export type FuelPlan = {
   twisty_km?: number;
   /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */
   twisty_at?: [number, number][];
+  /** How it was measured (TWISTY_V in twisty.ts). */
+  twisty_v?: number;
 };
 
 export type TripItem = {

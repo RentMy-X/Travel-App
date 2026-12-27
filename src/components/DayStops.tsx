@@ -10,7 +10,6 @@ import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
 import { stayDays } from "@/lib/fixedDays";
 import { BendButton, BendList } from "./BendList";
-import FindBends from "./FindBends";
 import FixedMark from "./FixedMark";
 import Icon, { type IconName } from "./Icon";
 import { NavigateIcon, StretchIcon } from "./Navigate";
@@ -63,7 +62,6 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
   const further = (i: number, km: number) => `${km} km ${between(i).length ? "after you refuel" : "further"}`;
   return (
     <>
-    {!f.twisty_at && f.twisty_km !== 0 && <FindBends legId={leg.id} />}
     <BendList show={bends}>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
       <StopRow icon="flag" title={<a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a>}>
