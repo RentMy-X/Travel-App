@@ -1,4 +1,4 @@
--- Dec 27: riders say what a road is really like (tar or gravel). An addition, so the app that is live keeps working while this runs.
+-- Dec 27: riders say what a road is really like (tar or gravel), and which they like best. Additions only, so the app that is live keeps working while this runs.
 begin;
 create table if not exists travel.road_fixes (
   id bigserial primary key,
@@ -57,4 +57,9 @@ begin
   delete from travel.riders where id = who;
   return found;
 end $$;
+
+-- Mostly tar or mostly gravel, for a whole trip or for one day ("usual": this day doesn't follow the trip). Not used yet: it is here so that
+-- the change after this one needs no second visit to the database.
+alter table travel.trips add column if not exists road_pref text check (road_pref in ('tar', 'gravel'));
+alter table travel.legs add column if not exists road_pref text check (road_pref in ('usual', 'tar', 'gravel'));
 commit;
