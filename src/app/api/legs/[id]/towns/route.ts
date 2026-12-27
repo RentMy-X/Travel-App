@@ -7,6 +7,7 @@ import { borderDayKm, HOURS_SLACK } from "@/lib/limits";
 import { minutesOf, rideClock } from "@/lib/hours";
 import { offOf, visitCosts } from "@/lib/visits";
 import { owns } from "@/lib/own";
+import { roadLike, wanted } from "@/lib/roads";
 import { loadFixes } from "@/lib/roadsDb";
 import { joinSurfaces, type Surface } from "@/lib/gravel";
 
@@ -45,7 +46,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     let km = 0;
     for (let j = i; j < legs.length && km < limit; j++) {
       const l = legs[j];
-      const p = l.fuel?.line?.length ? l.fuel : await routeLine([l.from_place, ...l.via, l.to_place], fixes);
+      const p = l.fuel?.line?.length ? l.fuel : await routeLine([l.from_place, ...l.via, l.to_place], fixes, wanted(roadLike(t!.trip, l)));
       parts.push(p);
       km += p.route_km;
     }

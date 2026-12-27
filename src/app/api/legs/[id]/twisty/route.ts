@@ -23,7 +23,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     const f = c.fuel, { fixes } = c.tips, bends = measureAgain(f), surface = lookAgain(f, fixes);
     if (!bends && !surface) return NextResponse.json({});
     // Another road now: what was measured before stays, and isn't asked for again.
-    const road = await roadOf(c.points, f), now: Partial<FuelPlan> = {};
+    const road = await roadOf(c.points, f, fixes), now: Partial<FuelPlan> = {};
     if (bends) Object.assign(now, road ? twisty(road.line, f.route_km) : { twisty_at: f.twisty_at ?? [], twisty_v: TWISTY_V });
     if (surface) {
       const kept: Surface = { gravel: [], unknown: [], told: [], ...f.surface, v: SURFACE_V, sig: fixSig(fixes.filter((x) => touches(x, f.line))) };

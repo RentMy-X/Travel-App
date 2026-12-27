@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
+import type { TransactionSql } from "postgres";
 import { addDays, daysBetween, isUndated, today } from "./dates";
 import { sql } from "./db";
 import { paceKm, stretchKm } from "./limits";
 import { newEnd, withoutTowns } from "./newTowns";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
+import { roadLike, wanted } from "./roads";
 import { chooseTowns, type Run } from "./townWork";
 import { rememberDays } from "./undoTowns";
 import { dayLimits, type loadTrip } from "./trips";
-import type { Leg, Place, Trip } from "./types";
+import type { Leg, Place, RoadLike, Trip } from "./types";
 
 type T = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
-/** Another bike or pace for the whole trip. */
-export type Change = { bike?: number; pace?: "leisurely" | "longer" };
+/** Another bike, pace or kind of road for the whole trip. */
+export type Change = { bike?: number; pace?: "leisurely" | "longer"; road?: RoadLike };
 export type TownPlan = { legs: PlannedLeg[]; stays: PlannedStay[]; end: string };
 
 const at = (p: Place) => `${p.lat},${p.lon}`;
@@ -25,15 +27,15 @@ export async function limitAfter({ trip }: T, first: Leg, c: Change = {}): Promi
 }
 
 /** New overnight towns for this limit, or with `drop` only for the rides through those places, without them. `gaps`: there were too few towns along the road for it. */
-export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run, drop?: Place[]): Promise<TownPlan & { gaps: number }> {
+export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run, drop?: Place[], road = roadLike(t.trip)): Promise<TownPlan & { gaps: number }> {
   const bare = withoutTowns(t, limit, today(), auto, drop);
-  const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true }, limit, stretchKm(limit, pace), run);
+  const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true, ...(road === "usual" ? {} : { road }) }, limit, stretchKm(limit, pace), run);
   return { ...plan, end: newEnd(t, plan.end) };
 }
 
 /** Changes whenever the trip does, so that a plan is only saved over the trip it was made for. */
 export const tripSig = ({ trip, legs, stays }: T, limit: number) =>
-  createHash("sha256").update(JSON.stringify([limit, trip.start_date, trip.end_date, trip.towns_km, trip.pace,
+  createHash("sha256").update(JSON.stringify([limit, trip.start_date, trip.end_date, trip.towns_km, trip.pace, trip.road_pref,
     legs.map((l) => [String(l.id), l.day, String(l.vehicle_id), road(l.from_place, l.to_place, l.via)]),
     stays.map((s) => [String(s.id), s.check_in, s.check_out, at(s.place), !!s.keep, s.fixed])])).digest("hex");
 
@@ -57,6 +59,10 @@ export const startEarlier = (plan: TownPlan, n: number): TownPlan => ({
   end: addDays(plan.end, -n),
 });
 
+/** Other roads for the trip: every day to come is planned again, except those with their own choice. */
+export const otherRoads = (tx: TransactionSql, tripId: number) => tx`update travel.legs set fuel = null, fuel_error = null, over_ok_km = null
+  where trip_id = ${tripId} and mode in ('motorcycle', 'moto_support') and day >= ${today()} and road_pref is null`;
+
 /**
  * Save new towns, together with the change they were made for, all at once or not at all. False when the trip was
  * changed in the meantime. `undo`: the rider can put the days back as they were (lib/undoTowns.ts). Rides and nights that stay the same keep their row, with the route, fuel stops and answers in it.
@@ -69,13 +75,14 @@ export async function saveTowns({ trip, legs, stays }: T, first: Leg, plan: Town
       select id, day::text as day, vehicle_id, to_place from travel.legs where trip_id = ${id} order by seq`;
     if (!mine || same.length !== legs.length || same.some((l, i) => String(l.id) !== String(legs[i].id) || l.day !== legs[i].day || String(l.vehicle_id) !== String(legs[i].vehicle_id) || at(l.to_place) !== at(legs[i].to_place))) return false;
     const kept = undo ? await rememberDays(tx, id) : null;
-    await tx`update travel.trips set towns_km = ${limit}, towns_from = null, start_date = ${start}, end_date = ${plan.end}, pace = ${c.pace ?? trip.pace ?? null} where id = ${id}`;
+    await tx`update travel.trips set towns_km = ${limit}, towns_from = null, start_date = ${start}, end_date = ${plan.end}, pace = ${c.pace ?? trip.pace ?? null}, road_pref = ${wanted(c.road ?? roadLike(trip))} where id = ${id}`;
     // Another bike has other fuel stops. Days already ridden stay as they were.
     if (c.bike) {
       await tx`update travel.legs set vehicle_id = ${c.bike}, fuel = case when day < ${today()} then fuel end,
         fuel_error = case when day < ${today()} then fuel_error end, over_ok_km = case when day < ${today()} then over_ok_km end
         where trip_id = ${id} and mode in ('motorcycle', 'moto_support')`;
     }
+    if (c.road) await otherRoads(tx, id);
     const oldLegs = [...legs], oldStays = [...stays];
     for (const [seq, l] of plan.legs.entries()) {
       const i = oldLegs.findIndex((o) => road(o.from_place, o.to_place, o.via) === road(l.from, l.to, l.via));

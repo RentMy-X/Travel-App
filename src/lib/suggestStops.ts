@@ -193,7 +193,7 @@ export async function withTowns(
     onProgress?.({ nights: nights + more, km: Math.min(total, doneKm + km), total, last: name ?? last });
   };
   if (total) step(0, 0);
-  let gaps = 0; // roads with fewer towns than the limit asks for
+  let gaps = 0; // roads with fewer towns than the limits ask for
   const split: { towns: Place[]; via: Place[][] }[] = [];
   for (const [n, l] of legs.entries()) {
     if (l.fixed) { split.push({ towns: [], via: [l.via] }); continue; }
@@ -216,7 +216,7 @@ export async function withTowns(
       }, start, hours, r);
       doneKm += r.route_km;
       nights += towns.length;
-      if (towns.length < Math.ceil(r.route_km / (limit + stretch)) - 1) gaps++;
+      if (towns.length < Math.ceil(r.route_km / (dayOn(r) + stretch)) - 1) gaps++;
       const cut: Place[][] = Array.from({ length: towns.length + 1 }, () => []);
       for (const v of along) {
         if (towns.some((t) => t.visit?.place === v.place)) continue; // slept there, visited the next morning

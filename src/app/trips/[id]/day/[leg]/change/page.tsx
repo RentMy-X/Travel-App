@@ -3,6 +3,7 @@ import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/Chan
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import ViaEditor from "@/components/ViaEditor";
 import { ACCEPT_OVER_KM, hoursText, limitState } from "@/lib/limits";
+import { canChoose, currentRoad, roadLike } from "@/lib/roads";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
 import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
 import { viaText } from "@/lib/visits";
@@ -48,6 +49,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
     </>
   );
 
+  const bikeDay = (leg.mode === "motorcycle" || leg.mode === "moto_support") && canChoose(leg);
   const over = leg.fuel ? leg.fuel.route_km - lim.km : 0;
   const cars = leg.mode === "car" ? (await vehicles()).filter((v) => v.active && v.kind === "car") : [];
   return (
@@ -57,6 +59,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
         {leg.mode === "car" && <PickCar legId={leg.id} value={leg.vehicle_id} vehicles={cars} />}
         <section>
           {home && <RowLink href={`${base}/change?do=end&to=home`} icon="route" title={`Ride home to ${short(home.place.name)}`} sub={`${home.km} km, home ${home.freed > 1 ? `${home.freed} days` : "a day"} earlier`} />}
+          {bikeDay && <RowLink href={`${base}/roads`} icon="gravel" title="Choose tar or gravel" sub={currentRoad(roadLike(t.trip, leg))} />}
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Currently ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />

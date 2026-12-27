@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { saveSleepAndPlans, setCamping, setGroup, setSupportVehicle } from "@/app/actions";
-import type { Vehicle } from "@/lib/types";
+import type { RoadLike, Vehicle } from "@/lib/types";
+import { ROADS } from "@/lib/roads";
+import { SURFACE_NOTE } from "@/lib/gravel";
 import type { Step } from "@/lib/tripSteps";
 import { isUndated } from "@/lib/dates";
 import { RowBody } from "./Screen";
@@ -144,12 +146,35 @@ function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone
   );
 }
 
+/** The roads for the whole trip (Jesse, Dec 27). `replans`: the app chooses its towns again too. */
+function RoadsForm({ tripId, value, replans, onDone }: { tripId: number; value: RoadLike; replans: boolean; onDone: () => void }) {
+  const [pick, setPick] = useState(value);
+  const [few, setFew] = useState(false);
+  if (few) return <p>Saved. There were too few towns on the way for these roads, so your towns stayed. Days that are too long are marked.</p>;
+  return (
+    <ChangeTrip tripId={tripId} change={{ road: pick }} undo="Keep the roads as they were" onUndo={() => setPick(value)}
+      busyText={replans ? "Planning your route again on other roads. This can take a couple of minutes…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
+      {(save) => (
+        <div className="space-y-3">
+          <Option on={pick === "usual"} pick={() => setPick("usual")} title={ROADS.usual} sub={value === "usual" ? "What the app currently does" : "The road the map service suggests"} />
+          <Option on={pick === "tar"} pick={() => setPick("tar")} title={ROADS.tar} sub="Stays off gravel where a tar road goes there too" />
+          <Option on={pick === "gravel"} pick={() => setPick("gravel")} title={ROADS.gravel} sub="Picks gravel roads, even when they take longer" />
+          <p className="muted">The app plans your days again: roads{replans ? ", fuel stops and the towns it chose for you" : " and fuel stops"}. Places you chose or fixed stay where they are, and you can undo it. This works in Africa south of the equator.</p>
+          <p className="muted">{SURFACE_NOTE}</p>
+          <button type="button" className="btn w-full" disabled={pick === value} onClick={save}>Save</button>
+        </div>
+      )}
+    </ChangeTrip>
+  );
+}
+
 /** The trip's own details, one line each; a tap opens the form for that line. */
 export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
   support: boolean | null; // null: not a motorcycle trip
   stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
+  roads: { value: RoadLike; replans: boolean; other: number } | null; // null: none of it lies where the app can look for roads
   month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean; camping: boolean | null;
   newTowns: Pick<Step, "title" | "sub" | "after" | "pin"> | null; fixed: string[];
 }) {
@@ -167,6 +192,11 @@ export default function TripDetails(p: {
       {p.pace && (
         <Fold title="Pace" sub={p.pace.value === "leisurely" ? `Leisurely, up to ${p.pace.leisurely} km a day` : `Longer days, up to ${p.pace.longer} km a day`} start={p.edit === "pace"}>
           {(close) => <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />}
+        </Fold>
+      )}
+      {p.roads && (
+        <Fold title="Tar or gravel" sub={`${ROADS[p.roads.value]}${p.roads.other ? `, and ${p.roads.other === 1 ? "one day" : `${p.roads.other} days`} with a road of its own` : ""}`} start={p.edit === "roads"}>
+          {(close) => <RoadsForm tripId={p.tripId} value={p.roads!.value} replans={p.roads!.replans} onDone={close} />}
         </Fold>
       )}
       {p.newTowns && (

@@ -2,7 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { nightLookups, routeLine } from "./fuel";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
+import { wanted } from "./roads";
 import { loadFixes } from "./roadsDb";
+import type { RoadLike } from "./types";
 import type { Progress } from "./progress";
 import { maxRideHours } from "./trips";
 import { type NightTown, Pause, type Road, withTowns } from "./suggestStops";
@@ -18,7 +20,8 @@ const LEASE = "30 seconds";
 const BORDER_RULE = "half, hours, twisty 30, short ferries, gravel 40";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
-type TripInfo = Parameters<typeof withTowns>[2];
+/** `road`: the roads the rider likes. */
+type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike };
 
 /**
  * Chooses the towns for a trip, in parts: every night found is saved, and a next request carries on after the last one.
@@ -58,7 +61,7 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     inTurn(() => sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`).catch((e) => console.error("Keeping the town work failed", e));
   }, 10_000);
   try {
-    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes),
+    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes, wanted(trip.road ?? "usual")),
       async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, stretch, {
         hours,
         onProgress: (p) => { progress = p; run.onProgress(p); },

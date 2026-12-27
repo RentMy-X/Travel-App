@@ -11,7 +11,7 @@ export type Fix = { id: number; surface: "tar" | "gravel"; line: [number, number
 
 /** Change it when the data or the way of measuring changes: every saved day is then measured once more when it is opened. */
 export const SURFACE_V = 1;
-/** Africa south of the equator, as in scripts/surface/build.py: [west, south, east, north]. */
+/** Africa south of the equator, as in scripts/roads/build.py: [west, south, east, north]. */
 const AREA = [8, -35, 51, 0];
 /** Only a road that lies in the area as a whole: a day that is half known would look like tar for the other half. */
 export const inArea = (line: [number, number][]) => line.length > 1 && line.every(([lat, lon]) => lon > AREA[0] && lat > AREA[1] && lon < AREA[2] && lat < AREA[3]);

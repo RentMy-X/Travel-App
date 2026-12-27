@@ -1,35 +1,18 @@
-import { open } from "node:fs/promises";
-import { join } from "node:path";
-import { promisify } from "node:util";
-import { inflate } from "node:zlib";
 import { cityOf } from "./cities";
 import { haversineKm } from "./geo";
 import { fixSig, inArea, touches, SURFACE_V, type Fix, type Part, type Surface } from "./gravel";
+import { GRAVEL, kindOf, TAR, tileRoads, UNKNOWN } from "./roadFile";
 
 /**
  * Where a road is gravel, and where nobody recorded what it is (Jesse, Dec 27: the app shows both and never asks for a share of gravel).
- * From data/surface.bin, made by scripts/surface/build.py out of Overture Maps (OpenStreetMap data): Africa south of the equator.
+ * From data/roads.bin (lib/roadFile.ts): Africa south of the equator.
  * Geoapify's own surface isn't used, because it very likely calls a road without a recorded surface tar.
  */
 type Pt = [number, number];
-type Tiles = { q: number; at: number; tiles: Record<string, [number, number]> };
-const FILE = join(process.cwd(), "data", "surface.bin");
-const unpack = promisify(inflate);
-let head: Promise<Tiles> | null = null;
-
-async function read(at: number, n: number): Promise<Buffer> {
-  const f = await open(FILE, "r");
-  try { return (await f.read(Buffer.alloc(n), 0, n, at)).buffer; } finally { await f.close(); }
-}
-const header = () => (head ??= (async () => {
-  const n = (await read(0, 4)).readUInt32LE(0);
-  return { ...(JSON.parse((await read(4, n)).toString()) as Omit<Tiles, "at">), at: n + 4 };
-})().catch((e) => { head = null; throw e; }));
-
 /** Metres between points of the route that are looked up, and how far off a road may be to count as the same one. */
 const STEP = 100, NEAR = 35;
-/** Tar, gravel, unknown; none: no road in the data there; skip: at sea. */
-const TAR = 0, GRAVEL = 1, UNKNOWN = 2, NONE = 3, SKIP = 4;
+/** Besides tar, gravel and unknown. None: no road in the data there; skip: at sea. */
+const NONE = 3, SKIP = 4;
 const M = 111_200;
 /** Squares of about 500 m, to find the roads near a point quickly. */
 const CELL = 0.005;
@@ -37,18 +20,10 @@ const cell = (lat: number, lon: number) => Math.floor(lat / CELL) * 100_000 + Ma
 
 /** The roads of one tile that come near the route, as straight pieces: [lat, lon, lat, lon, kind], by square. */
 async function addTile(key: string, want: Set<number>, into: Map<number, number[]>) {
-  const h = await header(), t = h.tiles[key];
-  if (!t) return;
-  const b = await unpack(await read(h.at + t[0], t[1]));
-  let i = 0;
-  const next = () => { let v = 0, s = 1, c: number; do { c = b[i++]; v += (c & 127) * s; s *= 128; } while (c > 127); return v % 2 ? -(v + 1) / 2 : v / 2; };
-  for (let kind = TAR; kind <= UNKNOWN; kind++) {
-    const counts = Array.from({ length: next() }, next), n = counts.reduce((a, c) => a + c, 0);
-    const axis = () => { const o = new Float64Array(n); for (let k = 0, v = 0; k < n; k++) { v += next(); o[k] = v * h.q; } return o; };
-    if (!n) continue;
-    const lon = axis(), lat = axis();
+  for (const { kind: n, count, lat, lon } of await tileRoads(key)) {
+    const kind = kindOf(n).surface;
     let p = 0;
-    for (const c of counts) {
+    for (const c of count) {
       for (let k = p + 1; k < p + c; k++) {
         const w = Math.floor(Math.min(lon[k - 1], lon[k]) / CELL), e = Math.floor(Math.max(lon[k - 1], lon[k]) / CELL);
         const so = Math.floor(Math.min(lat[k - 1], lat[k]) / CELL), no = Math.floor(Math.max(lat[k - 1], lat[k]) / CELL);
