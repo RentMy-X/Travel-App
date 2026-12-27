@@ -2,7 +2,7 @@ import { sql } from "@/lib/db";
 import { stationsAround } from "@/lib/fuel";
 import { reverseTown } from "@/lib/geo";
 import type { TipInput } from "@/lib/tipStore";
-import { TIP_TYPES, type Tip } from "@/lib/tips";
+import { SCENIC_RADIUS, TIP_TYPES, type Tip } from "@/lib/tips";
 import { loadTips, markDays } from "@/lib/tipsDb";
 import { me } from "@/lib/riders";
 
@@ -58,10 +58,11 @@ export async function POST(req: Request) {
   let place = t.place?.trim().slice(0, 200) || null;
   if (!place) { try { place = (await reverseTown(lat, lon)) || null; } catch { /* shown without a town */ } }
 
+  if (type && type !== "fuel") radius = type === "scenic" ? SCENIC_RADIUS : 300;
   // The number a phone gave a tip that is someone else's: never changed.
   const [row] = await sql<{ id: number }[]>`
     insert into travel.tips (client_id, lat, lon, radius_m, accuracy_m, source, place, type, fuel_status, note, spotted_at)
-    values (${id}, ${lat}, ${lon}, ${radius}, ${num(t.accuracy_m, 1e6) ? Math.round(t.accuracy_m) : null}, ${t.source === "place" ? "place" : "gps"}, ${place}, ${type}, ${fuel ?? null},
+    values (${id}, ${lat}, ${lon}, ${radius}, ${num(t.accuracy_m, 1e6) ? Math.round(t.accuracy_m) : null}, ${t.source === "place" ? "place" : "gps"}, ${place}, ${type === "scenic" ? "view" : type}, ${fuel ?? null},
       ${(t.note ?? "").trim().slice(0, 2000)}, ${spotted})
     on conflict (client_id) do update set lat = excluded.lat, lon = excluded.lon, radius_m = excluded.radius_m, accuracy_m = excluded.accuracy_m, source = excluded.source,
       place = excluded.place, type = excluded.type, fuel_status = excluded.fuel_status, note = excluded.note, spotted_at = excluded.spotted_at, updated_at = now()

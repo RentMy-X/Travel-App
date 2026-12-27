@@ -6,13 +6,14 @@ import { daysBetween, fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { admin } from "@/lib/riders";
 import { tipDay, tipTitle, type Tip } from "@/lib/tips";
+import { KIND } from "@/lib/tipsDb";
 
 /** Finished tips of other riders that wait for a yes or no. Nothing here says whose they are. */
 export default async function TipsToCheck() {
   const me = await admin();
   if (!me) notFound();
   const tips = await sql<(Pick<Tip, "id" | "lat" | "lon" | "place" | "type" | "fuel_status" | "note" | "has_photo"> & { spotted_at: Date; seen: string })[]>`
-    select id, lat, lon, place, type, fuel_status, note, spotted_at, updated_at::text as seen, exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo
+    select id, lat, lon, place, ${KIND()}, fuel_status, note, spotted_at, updated_at::text as seen, exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo
     from travel.tips t where status = 'new' and type is not null and rider_id is distinct from ${me.id} order by spotted_at, id`;
   const roads = await sql<{ id: number; surface: "tar" | "gravel"; line: [number, number][]; place: string; km: number; created_at: Date }[]>`
     select id::int as id, surface, line, place, km, created_at from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id} order by created_at, id`;

@@ -165,7 +165,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
 
         <section>
           <label className="h2 mb-2 block" htmlFor="tip-note">What should riders know?</label>
-          <textarea id="tip-note" className="input min-h-28" maxLength={2000} value={t.note} onChange={(e) => set({ note: e.target.value })} placeholder={t.type === "food" ? "Great coffee, opens at 7" : t.type === "road" ? "Potholes for the next 20 km" : "A few words are enough"} />
+          <textarea id="tip-note" className="input min-h-28" maxLength={2000} value={t.note} onChange={(e) => set({ note: e.target.value })} placeholder={t.type === "food" ? "Great coffee, opens at 7" : t.type === "road" ? "Potholes for the next 20 km" : t.type === "scenic" ? "Follows the river for about 15 km" : "A few words are enough"} />
           {src && (
             <div className="mt-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,15 +1,18 @@
 import { sql } from "./db";
 import { today } from "./dates";
 import { haversineKm } from "./geo";
-import { blockedOn, blocks, goodStops, inSpot, tipDay, TIP_KM, type Tip } from "./tips";
+import { blockedOn, blocks, goodStops, inSpot, SCENIC_RADIUS, tipDay, TIP_KM, type Tip } from "./tips";
 import type { FuelPlan } from "./types";
 import { me } from "./riders";
+
+/** What a tip is about, and its radius, as the rest of the app knows them (see SCENIC_RADIUS). For a table called `t`. */
+export const KIND = () => sql`case when t.type = 'view' and t.radius_m = ${SCENIC_RADIUS} then 'scenic' else t.type end as type, case when t.type = 'fuel' or t.type is null then t.radius_m else 300 end as radius_m`;
 
 /** The tips that count for the rider, newest first: their own (also while they wait for the check, or if they aren't shared), and approved ones of others. */
 export async function loadTips(): Promise<Tip[]> {
   const rider = await me();
   const rows = await sql<(Omit<Tip, "spotted_at"> & { spotted_at: Date })[]>`
-    select t.id, client_id, lat, lon, radius_m, accuracy_m, source, place, type, fuel_status, note, spotted_at,
+    select t.id, client_id, lat, lon, ${KIND()}, accuracy_m, source, place, fuel_status, note, spotted_at,
       exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo,
       t.rider_id is not distinct from ${rider} as mine, t.status
     from travel.tips t where t.rider_id = ${rider} or t.status = 'approved' order by spotted_at desc, id desc`;
