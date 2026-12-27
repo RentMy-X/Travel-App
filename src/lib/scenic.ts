@@ -1,0 +1,2 @@
+/** The green mountain of a scenic route (Jesse, Dec 27). Filled and with its own colours, so it never looks like the line drawing of twisty road. */
+export const SCENIC_ICON = '<circle cx="12" cy="12" r="11" fill="#15803d"/><circle cx="16.6" cy="7.4" r="1.7" fill="#facc15"/><path d="M4.2 17.2 9.6 7.6l3.3 5.7 1.7-2.5 4.9 6.4z" fill="#fff"/><path d="M9.6 7.6l-1.9 3.4 1.3 .9 .9-.9 1.2 .8 .5-.5z" fill="#15803d" opacity=".55"/>';
