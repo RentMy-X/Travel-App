@@ -296,6 +296,8 @@ export function dayContext(t: T, legId: string | number) {
     // Leaving a day earlier is possible, and moves nothing that is fixed.
     canStart: !isUndated(start) && start > today() && !fixed.before,
     spareNights: st && !st.fixed ? daysBetween(st.check_in, st.check_out) : 0,
+    // Whether any stop after this ride's own end has a night to spare.
+    spareLater: t.stays.some((s) => !s.fixed && s.check_in > leg.day && daysBetween(s.check_in, s.check_out) >= 2),
     firstDay: i === 0, last: i === legs.length - 1,
     earlierStays: t.stays.filter((s) => !s.fixed && s.check_in >= free && s.check_out <= leg.day && daysBetween(s.check_in, s.check_out) >= 2)
       .map((s) => ({ id: s.id, name: short(s.place.name), nights: daysBetween(s.check_in, s.check_out) })),

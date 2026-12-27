@@ -47,7 +47,7 @@ export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; late
   return <ChangeEnd {...p} onDone={() => router.push(trip)} />;
 }
 
-export function RestInstead({ trip, ...p }: { trip: string; legId: number; here: string; destination: string; spareNights: number; firstDay: boolean; fixed: Fixed | null; canStart: boolean }) {
+export function RestInstead({ trip, ...p }: { trip: string; legId: number; here: string; destination: string; spareNights: number; spareLater: boolean; firstDay: boolean; fixed: Fixed | null; canStart: boolean }) {
   const router = useRouter();
   return <MakeRest {...p} onClose={() => router.push(trip)} />;
 }

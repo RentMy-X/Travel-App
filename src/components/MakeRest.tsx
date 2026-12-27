@@ -7,8 +7,8 @@ import { useChange } from "./Refused";
 import { makeRestDay } from "@/app/actions";
 
 /** Turn this riding day into a rest day; asks whether later days move back or the destination stay gets a night shorter. */
-export default function MakeRest({ legId, here, destination, spareNights, firstDay, fixed = null, canStart = false, onClose }: {
-  legId: number; here: string; destination: string; spareNights: number; firstDay: boolean; fixed?: Fixed | null; canStart?: boolean; onClose: () => void;
+export default function MakeRest({ legId, here, destination, spareNights, spareLater, firstDay, fixed = null, canStart = false, onClose }: {
+  legId: number; here: string; destination: string; spareNights: number; spareLater: boolean; firstDay: boolean; fixed?: Fixed | null; canStart?: boolean; onClose: () => void;
 }) {
   const { pending, run, note } = useChange(onClose);
   // `sure`: the button itself says that fixed days move.
@@ -29,7 +29,7 @@ export default function MakeRest({ legId, here, destination, spareNights, firstD
       {!firstDay && (spareNights >= 2 ? (
         <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("keep")}>Keep the end date (one night less in {destination})</button>
       ) : (
-        <p className="muted">Keeping the end date isn&apos;t possible: there&apos;s no spare night in {destination} to take off.</p>
+        <p className="muted">Keeping the end date isn&apos;t possible: {spareLater ? "the next stop has no spare night to take away." : "there are no spare nights later on to take away."}</p>
       ))}
       {note}
     </div>
