@@ -24,7 +24,7 @@ export default async function More() {
 
       <form id="day-limit" action={saveMaxDayKm} className="card scroll-mt-24 space-y-2">
         <h2 className="h2">General daily limit</h2>
-        <p className="muted">Each motorcycle has its own daily limit (in Settings, under the bike), and a trip uses its bike&apos;s limit. Support vehicles follow the bike. This general limit is for days without a bike limit.</p>
+        <p className="muted">Each motorcycle has its own daily limit (in Settings, under the bike), and a trip uses its bike&apos;s limit. This general limit is for days without a bike limit.</p>
         <div className="flex items-end gap-2">
           <label className="flex-1"><span className="label">Max km per day</span>
             <input name="max_day_km" type="number" min={1} className="input" defaultValue={dayKm} /></label>

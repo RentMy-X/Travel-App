@@ -44,7 +44,7 @@ export default function Wizard(props: {
   const [pending, start] = useTransition();
 
   const it = useMemo(() => buildItinerary(d), [d]);
-  const usesVehicle = (m: TripMode) => m === "car" || m === "moto_support" || m === "mixed";
+  const usesVehicle = (m: TripMode) => m === "car" || m === "mixed";
   const usesBike = (m: TripMode) => m === "motorcycle" || m === "moto_support";
 
   const steps: Step[] = [...(ASK_PURPOSE ? ["kind" as Step] : []), "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
@@ -146,7 +146,7 @@ export default function Wizard(props: {
             <VehicleSelect label="Motorcycle" list={bikes} value={d.bikeId} onChange={(id) => set({ bikeId: id })} />
           )}
           {usesVehicle(d.mode) && cars.length > 0 && (
-            <VehicleSelect label={d.mode === "moto_support" ? "Support vehicle" : "Vehicle"} list={cars} value={d.carId} onChange={(id) => set({ carId: id })} />
+            <VehicleSelect label="Vehicle" list={cars} value={d.carId} onChange={(id) => set({ carId: id })} />
           )}
         </section>
       )}

@@ -2,24 +2,27 @@ import { notFound } from "next/navigation";
 import { saveVehicle } from "@/app/actions";
 import BikeIcon, { BIKE_COLORS, BIKE_ICONS } from "@/components/BikeIcon";
 import SaveButton from "@/components/SaveButton";
-import { maxDayKm, vehicles } from "@/lib/trips";
+import { allModesOn, maxDayKm, vehicles } from "@/lib/trips";
 
 export default async function VehiclePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const v = id === "new" ? null : (await vehicles()).find((x) => String(x.id) === id);
   if (v === undefined) notFound();
   const dayKm = await maxDayKm();
+  const cars = (await allModesOn()) || v?.kind === "car"; // otherwise the app has only motorcycles
   return (
     <>
       <p className="muted">Fuel stops are planned around the refuel distance and never past the maximum.</p>
       <form action={saveVehicle} className="space-y-5">
         <input type="hidden" name="id" value={v?.id ?? ""} />
         <div className="flex gap-2">
-          <input name="name" className="input" defaultValue={v?.name} placeholder="New vehicle name" />
-          <select name="kind" className="input w-36" defaultValue={v?.kind ?? "car"}>
-            <option value="car">Car / 4x4</option>
-            <option value="motorcycle">Motorcycle</option>
-          </select>
+          <input name="name" className="input" defaultValue={v?.name} placeholder={cars ? "New vehicle name" : "New motorcycle name"} />
+          {cars ? (
+            <select name="kind" className="input w-36" defaultValue={v?.kind ?? "motorcycle"}>
+              <option value="car">Car / 4x4</option>
+              <option value="motorcycle">Motorcycle</option>
+            </select>
+          ) : <input type="hidden" name="kind" value="motorcycle" />}
         </div>
         <div className="flex items-end gap-2">
           <label className="flex-1"><span className="label">Refuel every (km)</span><input name="refuel_km" type="number" className="input" defaultValue={v?.refuel_km ?? 300} /></label>
@@ -59,7 +62,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
               <select name="active" className="input-sm" defaultValue={v.active ? "on" : "off"}><option value="on">In use</option><option value="off">Hidden</option></select>
             </label>
           ) : <span />}
-          <SaveButton label={v ? "Save" : "Add vehicle"} />
+          <SaveButton label={v ? "Save" : cars ? "Add vehicle" : "Add motorcycle"} />
         </div>
       </form>
     </>

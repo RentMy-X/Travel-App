@@ -49,8 +49,6 @@ export default async function Details({ params, searchParams }: { params: Promis
   const bikeLegs = legs.filter((l) => l.mode === "motorcycle" || l.mode === "moto_support");
   const bikes = vs.filter((v) => v.kind === "motorcycle");
   const bike = bikes.find((b) => String(b.id) === String(bikeLegs[0]?.vehicle_id)) ?? null;
-  const supportId = legs.find((l) => l.support_vehicle_id != null)?.support_vehicle_id ?? null;
-  const cars = vs.filter((v) => v.kind === "car");
   const titles = tripTitles(trip.name, trip.direction, legs);
 
   const undated = isUndated(start);
@@ -69,7 +67,7 @@ export default async function Details({ params, searchParams }: { params: Promis
 
         <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end, trip.suggest_stops)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
           bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}
-          support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? { id: supportId, name: cars.find((v) => String(v.id) === String(supportId))?.name ?? (trip.mode === "moto_support" ? "Comes along, not chosen yet" : "None"), cars: cars.filter((v) => v.active || String(v.id) === String(supportId)) } : null}
+          support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? trip.mode === "moto_support" : null}
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} camping={trip.camping ?? null}

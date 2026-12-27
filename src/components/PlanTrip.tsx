@@ -65,14 +65,14 @@ function Stops({ id, list, recent, min = 0, onChange }: { id: string; list: Plan
 }
 
 /** Plan a trip in three short steps (Jesse, Dec 25): where, how far and when, who and what comes along. */
-export default function PlanTrip({ bikes, cars, dayKm, maxHours, recent, home }: {
-  bikes: Vehicle[]; cars: Vehicle[]; dayKm: Record<string, number>; maxHours: number; recent: Place[]; home: Place | null;
+export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
+  bikes: Vehicle[]; dayKm: Record<string, number>; maxHours: number; recent: Place[]; home: Place | null;
 }) {
   const [step, setStep] = useState(0);
   const [fresh] = useState<Omit<TripPlan, "via">>({
     shape: "return", start: home, destination: null, suggest: true, there: [emptyStop()], back: [], loop: [emptyStop()],
     bikeId: bikes[0]?.id ?? null, pace: "longer", dated: true, startDate: "", endDate: "", stayNights: 2, month: null,
-    group: false, camping: false, support: false, carId: cars[0]?.id ?? null, name: "",
+    group: false, camping: false, support: false, name: "",
   });
   const [p, setP] = useState(fresh);
   const [via, setVia] = useState<PlanStop[]>([]);
@@ -92,7 +92,7 @@ export default function PlanTrip({ bikes, cars, dayKm, maxHours, recent, home }:
       const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null");
       if (d?.p) {
         const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
-        setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId, carId: has(cars, d.p.carId) ?? fresh.carId });
+        setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId });
         // Drafts from before the visits hold only the places.
         setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? false); setStep(d.step ?? 0); setResumed(true);
       }
@@ -364,19 +364,12 @@ export default function PlanTrip({ bikes, cars, dayKm, maxHours, recent, home }:
               <Option on={!p.camping} pick={() => set({ camping: false })} title="No" sub="Hotels, guesthouses or friends" />
               <Option on={p.camping} pick={() => set({ camping: true })} title="Yes" sub="Tent and camping gear go on the packing list" />
             </section>
-            {cars.length > 0 && (
-              <section className="border-y border-line py-1">
-                <label className="flex min-h-16 cursor-pointer items-center justify-between gap-3 text-[17px] font-semibold">
-                  <span>Support vehicle comes along<span className="block text-[15px] font-normal text-muted">Big items go in the vehicle</span></span>
-                  <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={p.support} onChange={(e) => set({ support: e.target.checked })} />
-                </label>
-                {p.support && cars.length > 1 && (
-                  <select className="input mb-3" aria-label="Which vehicle?" value={String(p.carId ?? "")} onChange={(e) => set({ carId: +e.target.value })}>
-                    {cars.map((v) => <option key={v.id} value={String(v.id)}>{v.name}</option>)}
-                  </select>
-                )}
-              </section>
-            )}
+            <section className="border-y border-line py-1">
+              <label className="flex min-h-16 cursor-pointer items-center justify-between gap-3 text-[17px] font-semibold">
+                <span>Support vehicle comes along<span className="block text-[15px] font-normal text-muted">Big items go in the vehicle</span></span>
+                <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={p.support} onChange={(e) => set({ support: e.target.checked })} />
+              </label>
+            </section>
             <label className="block"><span className="label">Name for this trip (optional)</span>
               <input className="input" value={p.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></label>
             {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
