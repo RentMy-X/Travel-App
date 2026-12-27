@@ -10,7 +10,7 @@ import { cumulative } from "./visits";
  * Tips from riders (Jesse, Dec 25): anything helpful, tied to a spot. Fuel tips change the plan ("Closed" until someone
  * reports it open, "No fuel" for a week, "Good stop" is preferred when a day is planned); all others are only shown.
  */
-export type TipType = "fuel" | "road" | "border" | "food" | "sleep" | "view" | "warning" | "other";
+export type TipType = "fuel" | "road" | "border" | "food" | "sleep" | "scenic" | "view" | "warning" | "other";
 export type FuelStatus = "closed" | "nofuel" | "open" | "good";
 export type Tip = {
   id: number; client_id: string; lat: number; lon: number; radius_m: number; accuracy_m: number | null; source: "gps" | "place";
@@ -25,10 +25,17 @@ export const TIP_TYPES: { type: TipType; label: string; icon: IconName }[] = [
   { type: "border", label: "Border post", icon: "border" },
   { type: "food", label: "Food", icon: "food" },
   { type: "sleep", label: "Place to sleep", icon: "bed" },
-  { type: "view", label: "Viewpoint", icon: "bend" },
+  { type: "scenic", label: "Scenic route", icon: "scenic" },
+  { type: "view", label: "Viewpoint", icon: "view" },
   { type: "warning", label: "Warning", icon: "warn" },
   { type: "other", label: "Other", icon: "tip" },
 ];
+/**
+ * The table travel.tips only allows the kinds of tip it started with. A scenic route is kept there as a viewpoint with this
+ * radius (which means nothing for a viewpoint), until the table is next changed. Only `KIND` in tipsDb.ts and the saving
+ * in api/tips know about it.
+ */
+export const SCENIC_RADIUS = 1001;
 export const FUEL_LABEL: Record<FuelStatus, string> = { closed: "Closed", nofuel: "No fuel when I was there", good: "Good stop", open: "Open again" };
 export const NO_FUEL_DAYS = 7;
 /** A day passes a tip when it comes this close: far enough for a town centre beside a highway. */

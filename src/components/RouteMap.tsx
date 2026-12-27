@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { SCENIC_ICON } from "@/lib/scenic";
 import type { FuelStop } from "@/lib/types";
 
-type TipPin = { lat: number; lon: number; label: string };
+export type TipPin = { lat: number; lon: number; label: string; scenic?: boolean };
 const NONE: TipPin[] = [];
 
 export default function RouteMap({ line, stops, tips = NONE, other, planFirst = true }: { tips?: TipPin[]; other?: [number, number][]; planFirst?: boolean; line: [number, number][]; stops: FuelStop[] }) {
@@ -28,7 +29,8 @@ export default function RouteMap({ line, stops, tips = NONE, other, planFirst = 
     L.marker(line[line.length - 1], { icon: dot("#111111") }).addTo(map).bindPopup("Destination");
     stops.forEach((s) => L.marker([s.lat, s.lon], { icon: dot(s.warn ? "#b42318" : "#facc15") }).addTo(map).bindPopup(`${s.km} km · ${s.name}`));
     const pin = L.divIcon({ className: "", html: `<div style="width:14px;height:14px;border-radius:50%;background:white;border:4px solid #ea580c;box-shadow:0 0 2px #0006"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] });
-    tips.forEach((t) => L.marker([t.lat, t.lon], { icon: pin }).addTo(map).bindPopup(t.label));
+    const scenic = L.divIcon({ className: "", html: `<svg viewBox="0 0 24 24" width="34" height="34" style="display:block;border-radius:50%;border:2px solid white;background:white;box-shadow:0 0 3px #0008">${SCENIC_ICON}</svg>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+    tips.forEach((t) => L.marker([t.lat, t.lon], { icon: t.scenic ? scenic : pin, title: t.label }).addTo(map).bindPopup(t.label));
     map.fitBounds(bounds, { padding: [20, 20] });
     return () => { map.remove(); };
   }, [line, stops, tips, other, planFirst]);
