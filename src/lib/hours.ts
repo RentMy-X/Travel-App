@@ -6,15 +6,18 @@ import { slowCountry } from "./limits";
 /**
  * Riding hours (Jesse, Dec 26: at most 6 a day, without stops and borders; "one's body also has limitations"). The map service's own
  * time is worked out from speed limits, not from traffic: it gives about 6 hours for Makambako to Rumphi, where Google says 10 h 33. So it
- * only counts in countries with fast roads. Everywhere else in the world a road is never ridden faster than SLOW_KMH on average;
+ * only counts in countries with fast roads, and there up to FAST_KMH. Everywhere else in the world a road is never ridden faster than SLOW_KMH on average;
  * unknown counts as slow. Google's times for four roads in Tanzania and Malawi came to 39 to 56 km/h.
  *
  * Fast countries: the five with the easy borders in Africa (limits.ts), and those in src/data/fast-countries.json: most of the EU,
  * Britain, Norway, Switzerland, Iceland, the USA, Canada, Australia, New Zealand, Japan and South Korea (Natural Earth 1:50m, public domain).
  */
 export const SLOW_KMH = 50;
-/** For days planned before the map service's time was kept (`ride_min`): a usual average on South Africa's main roads. */
-const USUAL_KMH = 90;
+/**
+ * In the fast countries too, a road never counts faster than this on average. The map service's own time is about the speed limit: it gave
+ * Linden to Musina 523 km in 4½ hours, 116 km/h (Jesse, Dec 27). Also used for days planned before its time was kept (`ride_min`).
+ */
+export const FAST_KMH = 90;
 
 const FAST = (raw as { name: string; polys: number[][][][] }[]).flatMap((c) => c.polys.map((p) => {
   const xs = p[0].map((q) => q[0]), ys = p[0].map((q) => q[1]);
@@ -68,7 +71,7 @@ function pieces(line: [number, number][]) {
 export function rideClock(road: Road): Clock {
   const { km, fast } = pieces(road.line);
   const scale = road.route_km / (km.reduce((a, b) => a + b, 0) || 1);
-  const usual = road.ride_min ? road.route_km / (road.ride_min / 60) : USUAL_KMH, slow = Math.min(SLOW_KMH, usual);
+  const usual = road.route_km / (minutesOf(road) / 60), slow = Math.min(SLOW_KMH, usual);
   const cumKm = [0], cumH = [0];
   km.forEach((d, i) => {
     cumKm.push(cumKm[i] + d * scale);
@@ -84,5 +87,5 @@ export function rideClock(road: Road): Clock {
   return { total: cumH[cumH.length - 1], at, reach: (from, hours) => between(cumH, cumKm, at(from) + hours) };
 }
 
-/** The map service's minutes for a road, or the usual ones for a road planned before they were kept. */
-export const minutesOf = (r: { route_km: number; ride_min?: number }) => r.ride_min ?? (r.route_km / USUAL_KMH) * 60;
+/** Riding minutes for a road in a fast country: the map service's, but never faster than FAST_KMH. */
+export const minutesOf = (r: { route_km: number; ride_min?: number }) => Math.max(r.ride_min ?? 0, (r.route_km / FAST_KMH) * 60) || 1;
