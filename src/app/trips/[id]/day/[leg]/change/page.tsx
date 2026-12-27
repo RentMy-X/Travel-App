@@ -6,7 +6,7 @@ import ViaEditor from "@/components/ViaEditor";
 import { ACCEPT_OVER_KM, hoursText, limitState } from "@/lib/limits";
 import { canChoose, currentRoad, roadLike } from "@/lib/roads";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
-import { today } from "@/lib/dates";
+import { isUndated, today } from "@/lib/dates";
 import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
 import { viaText } from "@/lib/visits";
 
@@ -57,7 +57,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   if (what === "rest") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Currently ${from} to ${to}`} />
-      <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} spareNights={c.spareNights} spareLater={c.spareLater} firstDay={c.firstDay} fixed={c.fixed.after} canStart={c.canStart && !c.firstDay} /></Screen>
+      <Screen><RestInstead trip={trip} legId={leg.id} here={from} destination={to} laterStays={c.laterStays} undated={isUndated(start)} firstDay={c.firstDay} fixed={c.fixed.after} canStart={c.canStart && !c.firstDay} /></Screen>
     </>
   );
 
