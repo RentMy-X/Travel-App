@@ -32,7 +32,7 @@ export default async function ClothingAmounts() {
         {rules.filter((r) => r.active).map((r) => <RowLink key={r.id} href={`/settings/clothing/${r.id}`} title={r.name} sub={ruleText(r)} />)}
         {off.length > 0 && (
           <details className="group">
-            <summary className="row cursor-pointer list-none"><RowBody title="Not used now" sub={`${off.length} clothing item${off.length === 1 ? "" : "s"}`} right={chevron} /></summary>
+            <summary className="row cursor-pointer list-none"><RowBody title="Currently not used" sub={`${off.length} clothing item${off.length === 1 ? "" : "s"}`} right={chevron} /></summary>
             <ul className="pb-3 pl-3">
               {off.map((r) => (
                 <li key={r.id} className="row !min-h-[50px] !py-1"><span className="flex-1 font-semibold">{r.name}</span>

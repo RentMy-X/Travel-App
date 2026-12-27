@@ -31,7 +31,7 @@ export default function AccountRows({ email, children }: { email: string; childr
   const form = (what: "email" | "password") => open === what && (
     <form className="space-y-4 pb-5" onSubmit={(e) => { e.preventDefault(); save(new FormData(e.currentTarget)); }}>
       {what === "email" ? <EmailField label="New email address" autoFocus /> : <input type="hidden" name="username" autoComplete="username" value={email} readOnly />}
-      <PasswordField label={what === "email" ? "Your password" : "Your password now"} name="now" autoComplete="current-password" />
+      <PasswordField label={what === "email" ? "Your password" : "Your current password"} name="now" autoComplete="current-password" />
       {what === "password" && <NewPassword label="New password" />}
       <Problem>{error}</Problem>
       <button className="btn w-full" disabled={pending}>{pending ? <Busy>Saving</Busy> : "Save"}</button>
