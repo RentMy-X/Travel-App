@@ -8,7 +8,8 @@ async function daysSig(q: typeof sql | TransactionSql, tripId: number | string):
     select jsonb_build_array(t.start_date, t.end_date, t.pace, t.towns_km,
       (select jsonb_agg(jsonb_build_array(l.day, l.mode, l.vehicle_id, l.support_vehicle_id, l.from_place, l.to_place, l.via) order by l.seq) from travel.legs l where l.trip_id = t.id),
       (select jsonb_agg(jsonb_build_array(s.place, s.check_in, s.check_out, s.accommodation, s.fixed) order by s.seq) from travel.stays s where s.trip_id = t.id))::text
-      || coalesce(t.road_pref, '') || coalesce((select string_agg(l.seq || l.road_pref, ',' order by l.seq) from travel.legs l where l.trip_id = t.id), '') as s
+      || coalesce(t.road_pref, '') || coalesce((select string_agg(l.seq || l.road_pref, ',' order by l.seq) from travel.legs l where l.trip_id = t.id), '')
+      || coalesce('own' || t.own_km, '') || coalesce((select string_agg(l.seq || 'own' || l.own_km, ',' order by l.seq) from travel.legs l where l.trip_id = t.id), '') as s
     from travel.trips t where t.id = ${tripId}`;
   return createHash("sha256").update(r?.s ?? "").digest("hex");
 }

@@ -55,7 +55,8 @@ const APIS = {
   "/trips/[id]/pdf": { tries: (o) => [[`/trips/${o + 1}/pdf`]] },
   ...Object.fromEntries([["names", "POST"], ["plan", "POST"], ["road", "POST"], ["roads", "GET"], ["towns", "GET"], ["twisty", "POST"], ["wind", "GET"]].map(([n, method]) => [`/api/legs/[id]/${n}`, { net: true, tries: (o) => [[`/api/legs/${o + 1}/${n}`, method === "POST" ? json({}) : {}]] }])),
   "/api/legs/[id]/stations": { net: true, tries: (o) => [[`/api/legs/${o + 1}/stations?km=100`], [`/api/legs/${o + 1}/stations`, json({ action: "skip", station: { lat: -28, lon: 28, label: "x" }, km: 100 })], [`/api/legs/${o + 1}/stations`, json({ action: "reset" })]] },
-  ...Object.fromEntries([["change", { pace: "leisurely" }], ["replan", { nights: 1 }], ["stops", {}], ["towns", { keep: true }]].map(([n, b]) => [`/api/trips/[id]/${n}`, { net: true, tries: (o) => [[`/api/trips/${o + 1}/${n}`, json(b)], [`/api/trips/${o + 1}/${n}`, { ...json(b), headers: { "content-type": "application/json", accept: "application/x-ndjson" } }]] }])),
+  ...Object.fromEntries([["change", { pace: "leisurely" }], ["replan", { nights: 1 }], ["stops", {}], ["towns", { keep: true }]].map(([n, b]) => [`/api/trips/[id]/${n}`, { net: true, tries: (o) => [[`/api/trips/${o + 1}/${n}`, json(b)], [`/api/trips/${o + 1}/${n}`, { ...json(b), headers: { "content-type": "application/json", accept: "application/x-ndjson" } }],
+    ...(n === "change" ? [{ pace: "own", own: 100 }, { day: o + 1, own: 100 }, { day: o + 1, own: null }].map((x) => [`/api/trips/${o + 1}/change`, json(x)]) : [])] }])),
 };
 const item = (name, more = {}) => ({ name, category: "Electronics", important: true, when: "all", border: false, camping: false, support: false, activities: [], onBike: false, qty: 1, ...more });
 const rule = { name: "Taken over", days_per_item: 2, fixed: 0, min_qty: 0, max_qty: null, cond: "always", cond_value: null };

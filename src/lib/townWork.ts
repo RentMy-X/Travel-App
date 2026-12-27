@@ -20,8 +20,8 @@ const LEASE = "30 seconds";
 const BORDER_RULE = "half, hours, twisty 30, short ferries, gravel by level";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
-/** `road`: the roads the rider likes. */
-type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike };
+/** `road`: the roads the rider likes. `full`: the limit is the rider's own maximum, and this is the bike's; then the days stay off motorways. */
+type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike; full?: number };
 
 /**
  * Chooses the towns for a trip, in parts: every night found is saved, and a next request carries on after the last one.
@@ -61,9 +61,9 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     inTurn(() => sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`).catch((e) => console.error("Keeping the town work failed", e));
   }, 10_000);
   try {
-    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes, wanted(trip.road ?? "usual")),
-      async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, stretch, {
-        hours, level,
+    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes, wanted(trip.road ?? "usual"), trip.full != null),
+      async (line, km, within) => { alive(); return night.towns(line, km, within); }, async (t) => { alive(); return night.has(t); }, stretch, {
+        hours, level, full: trip.full,
         onProgress: (p) => { progress = p; run.onProgress(p); },
         until: began + (run.parts ? PART_MS : WHOLE_MS),
         work: {

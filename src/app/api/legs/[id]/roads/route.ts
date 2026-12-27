@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if ("error" in c) return Response.json({ error: c.error }, { status: 400 });
   const leg = (await loadTrip(c.tripId))!.legs.find((l) => String(l.id) === id)!, limitOf = await dayLimits();
   try {
-    const roads = await compareRoads(c.points, c.ferry, c.tips.fixes);
+    const roads = await compareRoads(c.points, c.ferry, c.tips.fixes, c.tips.calm);
     const out = (["usual", "tar", "gravel"] as const).map((road): RoadChoice => {
       const r = roads[road], lim = limitOf({ ...leg, fuel: r, over_ok_km: null }), h = lim.hours;
       return {

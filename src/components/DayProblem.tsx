@@ -37,7 +37,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
   const H = ({ children }: { children: React.ReactNode }) => <h2 className="text-[21px] leading-tight font-bold">{children}</h2>;
   const err = error && <p className="font-semibold text-alert">{error}</p>;
 
-  if (problem === "long" && f) return <LongDay legId={leg.id} base={base} routeKm={f.route_km} dayKm={limit.km} hours={limit.hours} stops={f.stops} canAccept={limitState(leg, limit.km) === "over"} leisurely={!!limit.leisurely} longKm={limit.longKm && f.route_km <= limit.longKm ? limit.longKm : null} bike={limit.bike?.name ?? null} twisty={limit.twisty && !limit.twisty.kept ? limit.twisty : null} />;
+  if (problem === "long" && f) return <LongDay own={limit.own === limit.km} to={leg.to_place.name.split(",")[0]} legId={leg.id} base={base} routeKm={f.route_km} dayKm={limit.km} hours={limit.hours} stops={f.stops} canAccept={limitState(leg, limit.km) === "over"} leisurely={!!limit.leisurely} longKm={limit.longKm && f.route_km <= limit.longKm ? limit.longKm : null} bike={limit.bike?.name ?? null} twisty={limit.twisty && !limit.twisty.kept ? limit.twisty : null} />;
   const late = problem === "visit" ? lateVisit(leg, limit) : null;
   if (late && f) {
     const name = late.place.name.split(",")[0], to = leg.to_place.name.split(",")[0];
@@ -134,7 +134,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
         <H>How much of the day does the ferry take?</H>
         <p className="mt-1 leading-snug">
           {f?.ferry?.only && `${f.ferry.unsure ? "This road has a ferry" : "There is no road route without a ferry"}${ferryName(f.ferry.text) ? ` (${ferryName(f.ferry.text)})` : ""}. You ride ${f.ferry.ride_km} km. `}
-          Count the waiting too. The app can&apos;t look up ferry times, so check them first. Your limit is {limit.ferry?.beforeKm} km before the ferry is taken off.
+          Count the waiting too. The app can&apos;t look up ferry times, so check them first.{limit.own === limit.km ? "" : ` Your limit is ${limit.ferry?.beforeKm} km before the ferry is taken off.`}
         </p>
       </div>
       <div className="grid gap-2">

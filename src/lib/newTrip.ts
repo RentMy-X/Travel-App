@@ -1,5 +1,6 @@
 import { addDays, daysBetween, UNDATED_START } from "./dates";
-import type { Direction, Mode, Place, TripMode, Visit } from "./types";
+import type { Pace } from "./limits";
+import type { Direction, Mode, Place, RoadLike, TripMode, Visit } from "./types";
 
 /** What the rider fills in on Plan a trip (three steps). */
 /** `visit`: without a night, how long the rider stops there. `back`: a town on the way there that is also on the way back. */
@@ -11,7 +12,8 @@ export type TripPlan = {
   suggest: boolean; // the app finds the overnight towns; otherwise the rider's own stops
   there: PlanStop[]; back: PlanStop[]; // own stops, before and after the destination
   loop: PlanStop[]; // the places on a loop
-  bikeId: number | null; pace: "leisurely" | "longer";
+  bikeId: number | null; pace: Pace;
+  ownKm: number | null; // with pace "own": the most km a day
   dated: boolean; startDate: string;
   endDate: string; // back home, or (one way) staying until; "" = not given
   stayNights: number; // without dates: nights at the destination of a return trip
@@ -22,7 +24,9 @@ export type TripPlan = {
 };
 
 /** A `fixed` ride is not split into days. */
-export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[]; fixed?: boolean };
+export type PlannedLeg = { day: string; from: Place; to: Place; via: Place[]; fixed?: boolean;
+  /** Set only when a change to one day gives a ride its own maximum (null: none), or its own kind of road. */
+  own?: number | null; road?: RoadLike | null };
 /** `fixed`: the day of arrival this place has to keep (lib/fixedDays.ts). */
 export type PlannedStay = { place: Place; check_in: string; check_out: string; added: boolean; fixed?: string };
 export type Planned = { direction: Direction; mode: TripMode & Mode; start: string; end: string; legs: PlannedLeg[]; stays: PlannedStay[] };

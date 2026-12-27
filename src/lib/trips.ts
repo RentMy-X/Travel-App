@@ -1,6 +1,6 @@
 import { borderCountries, countryAt } from "./borders";
 import { amountFor, CATEGORIES } from "./packing";
-import { borderDayKm, HOURS_SLACK, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
+import { borderDayKm, HOURS_SLACK, ownMost, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { rideClock } from "./hours";
 import { isLevel, type Level, levelFor } from "./levels";
 import { sql } from "./db";
@@ -169,6 +169,8 @@ export type DayLimit = {
   km: number; bike: { id: number; name: string } | null; border?: string[]; fullKm?: number; leisurely?: boolean;
   /** Leisurely trips: the limit this day would have at the bike's normal pace. `longer`: the rider chose that for this day, so `km` is that limit; `auto`: it is only a little over (STRETCH_KM), which needs no choice. */
   longKm?: number; longer?: { leisurelyKm: number; auto?: boolean };
+  /** The rider's own maximum, for the trip or for this day. When it is what counts, nothing else is taken off `km`, and `longKm` is what the bike could do. */
+  own?: number;
   /** Ferry day: the rider's answer on how much of the day it takes (null = not answered), and the limit before it. */
   ferry?: { time: "2h" | "half" | "most" | "unknown" | null; beforeKm: number };
   /** Visits to towns along the day: the limit without any time off (baseKm), before and after they are taken off. */
@@ -183,7 +185,13 @@ export type DayLimit = {
    */
   hours?: { total: number; max: number; km: number; binds: boolean; byKm: DayLimit };
 };
-type LimitLeg = { from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+/** A day's limit with the rider's own maximum: the lower of the two (lib/limits.ts). The border stays, because the screens name it. */
+function ownLimit(full: DayLimit, own: number): DayLimit {
+  if (full.km <= own) return { ...full, own, longKm: full.km };
+  return { km: own, own, longKm: full.km, bike: full.bike, maxHours: full.maxHours, border: full.border, fullKm: full.fullKm, ferry: full.ferry,
+    ...(full.hours ? { hours: { ...full.hours, binds: false, byKm: ownLimit(full.hours.byKm, own) } } : {}) };
+}
+type LimitLeg = { own_km?: number | null; from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm(), maxHours = await maxRideHours();
@@ -191,6 +199,7 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
     select id, name, max_day_km from travel.vehicles where rider_id = ${await me()} and kind = 'motorcycle'`;
   // Leisurely trips: a share of the bike's limit, before anything else is taken off.
   const slow = new Set((await sql<{ id: number }[]>`select id from travel.trips where rider_id = ${await me()} and pace = 'leisurely'`).map((r) => String(r.id)));
+  const owns = new Map((await sql<{ id: number; own_km: number }[]>`select id, own_km from travel.trips where rider_id = ${await me()} and pace = 'own'`).map((r) => [String(r.id), r.own_km]));
   const levelOf = await ridingLevels();
   const borders = new Map<unknown, string[] | null>();
   /** Km or hours, whichever runs out first. A border and twisty road come off the km only: the hours are for riding, and a slow road already takes more of them. */
@@ -242,6 +251,14 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
   };
   // `newRoad`: the limit for planning the day anew, without what was chosen or allowed for the road it has now.
   return (leg, newRoad = false) => {
+    const own = leg.mode === "car" || leg.mode === "air" ? undefined : leg.own_km ?? owns.get(String(leg.trip_id));
+    if (own) {
+      const full = at(leg, false), lim = ownLimit(full, own), km = leg.fuel?.route_km;
+      if (newRoad || !km || km <= lim.km || km > full.km) return lim;
+      if (km <= ownMost(own)) return { ...lim, km };
+      // The rider rides on to a town further away than that, this day only.
+      return leg.over_ok_km != null && km <= leg.over_ok_km ? { ...full, own, longer: { leisurelyKm: own } } : lim;
+    }
     if (leg.mode === "car" || !slow.has(String(leg.trip_id))) return at(leg, false);
     const calm = at(leg, true), full = at(leg, false), km = leg.fuel?.route_km;
     if (newRoad || !km) return { ...calm, longKm: full.km };
@@ -252,6 +269,9 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
     return chosen ? { ...full, longer: { leisurelyKm: calm.km } } : { ...calm, longKm: full.km };
   };
 }
+
+/** A day with the rider's own maximum, of its own or the trip's: it stays off motorways (lib/fuel.ts). */
+export const isCalm = (trip: Pick<Trip, "pace">, leg?: { own_km?: number | null }) => trip.pace === "own" || !!leg?.own_km;
 
 /** General daily limit, for days without a motorcycle that has its own. */
 /** Air, car-only and mixed trips are switched off for now (Jesse, Dec 2026). One setting brings them back. */

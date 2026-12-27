@@ -22,11 +22,13 @@ export type FerryPart = { from: number; to: number; km: number; min: number; tex
 /**
  * Motorcycle route through the given places. Returns [lat, lon] points, km, riding minutes (without ferries), and its ferry crossings (Geoapify marks
  * each step that is a ferry). With avoidFerries, Geoapify takes another way where there is one (Jesse, Dec 24).
+ * "calm" stays off motorways where another road goes there (Jesse, Dec 27). Geoapify can't do that for motorcycles, only for cars, so it is a
+ * car's route: https://apidocs.geoapify.com/docs/routing/ (avoid).
  */
-export async function gRoute(points: Place[], avoidFerries = false, type?: "short"): Promise<{ line: [number, number][]; km: number; min?: number; ferries: FerryPart[] }> {
+export async function gRoute(points: Place[], avoidFerries = false, type?: "short" | "calm"): Promise<{ line: [number, number][]; km: number; min?: number; ferries: FerryPart[] }> {
   type Step = { from_index: number; to_index: number; distance: number; time: number; ferry?: boolean; instruction?: { text?: string; type?: string } };
   const j = await fetchJson<{ features: { geometry: { type: string; coordinates: [number, number][][] }; properties: { distance: number; time?: number; legs?: { steps?: Step[] }[] } }[] }>(
-    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}), ...(type ? { type } : {}) }),
+    url("/v1/routing", { waypoints: points.map((p) => `${p.lat},${p.lon}`).join("|"), ...(type === "calm" ? { mode: "drive", avoid: "highways|ferries" } : { mode: "motorcycle", ...(avoidFerries ? { avoid: "ferries" } : {}), ...(type ? { type } : {}) }) }),
     { timeoutMs: 20000 },
   );
   const f = j.features?.[0];

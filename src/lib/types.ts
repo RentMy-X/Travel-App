@@ -1,3 +1,4 @@
+import type { Pace } from "./limits";
 import type { Surface } from "./gravel";
 import type { Level } from "./levels";
 
@@ -36,7 +37,9 @@ export type Trip = {
   /** Versions (Reset): the first trip of the family, and this version's number. */
   family_id?: number | null; version?: number;
   /** New-trip options (Dec 25). Older trips have no pace (full limit) and no camping answer. */
-  pace?: "leisurely" | "longer" | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
+  pace?: Pace | null; is_group?: boolean; camping?: boolean | null; month?: number | null;
+  /** With pace "own": the rider's own most km a day. */
+  own_km?: number | null;
   /** The roads the rider likes; null: the usual ones. */
   road_pref?: "tar" | "gravel" | null;
   /** On a trip in a group: the lowest level on gravel in the group. Null: not given, the rider's own counts. */
@@ -70,6 +73,8 @@ export type Leg = {
   short_ok?: string | null;
   /** The roads for this day, when that is something else than for the trip (lib/roads.ts). */
   road_pref?: RoadLike | null;
+  /** The rider's own most km for this day only (Jesse, Dec 27). */
+  own_km?: number | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean;
@@ -114,6 +119,8 @@ export type FuelPlan = {
    * `guide`: this is another road than the usual one, and these spots keep Google Maps on it. `park_km`: on small roads in a national park.
    */
   pref?: { want: "tar" | "gravel"; found: boolean; guide?: [number, number][]; park_km?: number };
+  /** A day with the rider's own maximum, on a road that stays off motorways (fuel.ts calmer). `guide`: as for `pref`. */
+  calm?: { guide: [number, number][] };
   /** Km of twisty road (see fuel.ts twisty); missing on plans made before Dec 23. */
   twisty_km?: number;
   /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */

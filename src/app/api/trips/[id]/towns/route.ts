@@ -54,8 +54,10 @@ async function towns(req: Request, id: string, run: Run): Promise<Response> {
       if (was !== sig || !isPlan(sent)) return moved;
       plan = sent;
     } else plan = await planTowns(t, limit, false, trip.pace, run, back ? again : undefined);
-    if (plan.gaps) await clearTownWork(id);
-    if (plan.gaps) return Response.json({ error: "There are not enough towns along the route for this distance. Your towns are still as they were." }, { status: 422 });
+    // With the rider's own maximum, towns that are too far apart are marked on their day instead.
+    const short = !!plan.gaps && trip.pace !== "own";
+    if (short) await clearTownWork(id);
+    if (short) return Response.json({ error: "There are not enough towns along the route for this distance. Your towns are still as they were." }, { status: 422 });
     const settled = keepFixed(t, plan, today(), fix);
     if (!settled) return moved;
     if (settled.ask) return Response.json({ ask: settled.ask, plan: { legs: plan.legs, stays: plan.stays, end: plan.end }, sig });

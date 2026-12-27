@@ -17,13 +17,15 @@ export const sleepHref = (base: string, t: { name: string; lat: number; lon: num
  * A day over the limit: one suggested fix (sleep over in a town that splits the day most evenly, both halves within the
  * limit if there is one), and the other ways behind a link. Towns come from the route; fuel stop towns if that fails.
  */
-export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept, leisurely, longKm, bike, twisty, hours }: {
+export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept, leisurely, longKm, bike, twisty, hours, own, to }: {
   legId: number; base: string; routeKm: number; dayKm: number; stops: FuelStop[]; canAccept: boolean;
   leisurely: boolean; longKm: number | null; bike: string | null; // longKm: on a leisurely trip, the normal limit for this day, when the day fits it
+  own?: boolean; to: string; // own: the limit is the rider's own maximum
   hours?: { total: number; max: number; binds: boolean };
   twisty: { share: number; beforeKm: number } | null; // the limit is lower because of twisty road
 }) {
   const [towns, setTowns] = useState<Town[] | null>(null);
+  const [failed, setFailed] = useState(false); // the towns could not be looked up
   const [pending, start] = useWork();
   const [error, setError] = useState<string | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -38,15 +40,36 @@ export default function LongDay({ legId, base, routeKm, dayKm, stops, canAccept,
   useEffect(() => {
     let live = true;
     const fallback = () => stops.filter((s) => s.km <= dayKm).flatMap((s) => { const p = stopTown(s); return p ? [{ ...p, km: s.km, fuel: true }] : []; });
-    fetch(`/api/legs/${legId}/towns`, { signal: AbortSignal.timeout(110000) })
-      .then(async (r) => { const j = await r.json(); if (live) setTowns(r.ok && j.towns.length ? j.towns : fallback()); })
-      .catch(() => live && setTowns(fallback()));
+    fetch(`/api/legs/${legId}/towns${own ? "?beds=1" : ""}`, { signal: AbortSignal.timeout(110000) })
+      .then(async (r) => { const j = await r.json(); if (live) { setFailed(!r.ok); setTowns(r.ok && j.towns.length ? j.towns : fallback()); } })
+      .catch(() => { if (live) { setFailed(true); setTowns(fallback()); } });
     return () => { live = false; };
-  }, [legId, dayKm, stops]);
+  }, [legId, dayKm, stops, own]);
 
-  const within = (towns ?? []).filter((t) => t.km > 0 && t.km < routeKm);
+  const within = (towns ?? []).filter((t) => t.km > (own ? dayKm / 4 : 0) && t.km < routeKm);
   const both = within.filter((t) => routeKm - t.km <= dayKm);
   const best = both.length ? both.reduce((a, b) => (Math.abs(b.km - routeKm / 2) < Math.abs(a.km - routeKm / 2) ? b : a)) : within[within.length - 1];
+
+  // Slow travel: nowhere to sleep within the rider's own maximum (Jesse, Dec 27). Riding on is then the way.
+  const none = own && towns && !best && !failed;
+  const rideOn = longKm || canAccept;
+  const ride = (main: boolean) => <button type="button" className={main ? "btn w-full" : "btn-ghost w-full"} disabled={pending} onClick={accept}>{pending ? <Busy>Saving…</Busy> : `Ride to ${to} this day`}</button>;
+  if (own) return (
+    <section className="problem">
+      <div>
+        <h2 className="text-[21px] leading-tight font-bold">{none ? `The next town is ${routeKm} km away` : `${routeKm} km is ${routeKm - dayKm} km over your own maximum`}</h2>
+        {none && <p className="mt-1 leading-snug">That is {routeKm - dayKm} km over your own maximum of {dayKm} km. The app found no town with a place to sleep before {to}.</p>}
+        {best && <p className="mt-1 leading-snug">Sleep in {best.name} and it becomes two days of {best.km} km and {routeKm - best.km} km.</p>}
+        {towns && !best && failed && <p className="mt-1 leading-snug">The towns on the way could not be looked up just now. You can choose one yourself, or ride on to {to}.</p>}
+      </div>
+      {!towns && <p className="flex min-h-14 items-center"><Busy>Looking for a town to sleep in…</Busy></p>}
+      {best && <Link href={sleepHref(base, best)} className="btn w-full">Add a night in {best.name}</Link>}
+      {towns && !best && (failed || !rideOn) && <Link href={`${base}/sleep`} className="btn w-full">Add a night on the way</Link>}
+      {towns && rideOn && ride(!!none)}
+      {error && <p className="font-semibold text-alert">{error}</p>}
+      <div className="flex flex-col items-center"><Link href={`${base}/change`} className="lnk">Other Options</Link></div>
+    </section>
+  );
 
   return (
     <section className="problem">
