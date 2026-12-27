@@ -38,7 +38,7 @@ const PAGES = {
   "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
     "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
-    "/day/[leg]": "/day/LEG", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
+    "/day/[leg]": "/day/LEG", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
   }).map(([p, u]) => [`/trips/[id]${p}`, { url: (o) => `/trips/${o + 1}${u.replace("ITEM", o + 1).replace("LEG", o + 1)}`, bare: ["/fuel", "/today", "/rest/[leg]", "/day/[leg]/sleep"].includes(p) }])),
 };
 const place = (n) => ({ name: n, lat: -28.5, lon: 28.5 });
@@ -76,7 +76,7 @@ const ACTIONS = {
   moveOvernight: own((o) => [String(o + 1), String(o + 2), place("Taken over")]), changeDayEnd: own((o) => [o + 1, place("Taken over"), null, "endHere"]), restDayTravel: own((o) => [o + 3, "2027-01-01", place("Taken over"), null]), makeRestDay: own((o) => [o + 1, "push"]),
   addOvernightStop: own((o) => [o + 1, place("Taken over"), "push", null, 1, true, null]), addTripDays: own((o) => [o + 1, { kind: "nights", legId: o + 1, nights: 1 }], (o) => [o + 1, { kind: "stop", legId: o + 1, place: place("Taken over"), nights: 1, accommodation: null }]),
   neverPack: own((o) => [o + 1, o + 1]), finishReview: own((o) => [o + 1, "Taken over"]), saveVehicle: own((o) => [form({ id: o + 1, name: "Taken over", kind: "motorcycle", refuel_km: 100, max_km: 120 })]), saveRule: own((o) => [o + 1, rule]), setRuleActive: own((o) => [o + 1, false]),
-  saveLaundryDays: more({ self: true }, () => [form({ laundry_days: 3 })]), saveAllModes: more({ self: true }, () => [form({ all_modes: "on" })]), saveMaxDayKm: more({ self: true }, () => [form({ max_day_km: 333 })]), saveRideHours: more({ self: true }, () => [form({ max_ride_hours: 7.5 })]), saveTwistyList: more({ self: true }, () => [true]),
+  saveLaundryDays: more({ self: true }, () => [form({ laundry_days: 3 })]), saveAllModes: more({ self: true }, () => [form({ all_modes: "on" })]), saveMaxDayKm: more({ self: true }, () => [form({ max_day_km: 333 })]), saveRideHours: more({ self: true }, () => [form({ max_ride_hours: 7.5 })]), saveTwistyList: more({ self: true }, () => [true]), saveGravelList: more({ self: true }, () => [true]), tellRoad: more({ net: true }, (o) => [o + 1, 10, 20, "tar"]),
   saveListItem: own((o) => ["own", o + 1, item("Taken over")]), setOwnActive: own((o) => [o + 1, false]), deleteDefaultItem: more({ admin: true }, () => [1]), saveCheckTemplate: own((o) => [form({ id: o + 1, text: "Taken over" })]),
   deleteOption: more({ self: true }, (o) => ["activity", `${markOf(o)}-Fishing`]), applyReplan: own((o) => [o + 1, { stops: [{ place: place("Taken over"), nights: 1, accommodation: null, added: true, keep: false }], legs: [{ from: place("A"), to: place("B"), via: [], keepLegId: o + 1 }], choices: [{ key: "home_earlier", start: "2027-05-01" }], delta: 0, destStop: 0 }, "home_earlier"]),
   setFixedDays: own((o) => [o + 1, true]), undoNewTowns: more({ reads: true }, (o) => [o + 1]),
@@ -85,7 +85,7 @@ const ACTIONS = {
   leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
   understood: more({ self: true }, () => []), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
-  judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]),
+  judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
 };
 const LISTED = [["page", pages, PAGES], ["address", apis, APIS], ["action", ACTION_FILES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1])), ACTIONS]];
 for (const [what, inCode, list] of LISTED) {
@@ -361,9 +361,11 @@ if (!appOnly) {
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
   for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
-    const where = t === "tips" ? (id === 4 ? "and type is null" : "and status <> 'approved'") : "";
+    // Shared between riders: approved ones, and for an admin those to check.
+    const shared = t === "tips" || t === "road_fixes";
+    const where = t === "tips" && id === 4 ? "and type is null" : t === "road_fixes" && id === 4 ? "and false" : shared ? "and status <> 'approved'" : "";
     ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t} where rider_id = 2 ${where}`))).length === 0, `database: ${who} reads ${t}`);
-    if (!(id === 4 && t === "tips")) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = rider_id where rider_id = 2`))), `database: ${who} changes ${t}`);
+    if (!(id === 4 && shared)) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = rider_id where rider_id = 2`))), `database: ${who} changes ${t}`);
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
@@ -381,6 +383,12 @@ if (!appOnly) {
   ok((await sql`select status from travel.tips where id = ${OTHER + 4}`)[0].status === "new", "database: a changed tip stays approved");
   await as(4, (tx) => tx`insert into travel.tips (client_id, lat, lon, type, note) values (${uuid(777)}, 1, 1, 'food', 'x')`);
   ok((await sql`select status from travel.tips where client_id = ${uuid(777)}`)[0].status === "approved", "database: an admin's own tip isn't approved at once");
+  await as(3, (tx) => tx`update travel.road_fixes set status = 'approved' where rider_id = 3`);
+  ok((await sql`select 1 from travel.road_fixes where rider_id = 3 and status = 'approved' and id <> ${OTHER + 2}`).length === 0, "database: a rider approves an answer about a road");
+  await as(3, (tx) => tx`update travel.road_fixes set surface = 'tar' where id = ${OTHER + 2}`);
+  ok((await sql`select status from travel.road_fixes where id = ${OTHER + 2}`)[0].status === "new", "database: a changed answer about a road stays approved");
+  await as(4, (tx) => tx`insert into travel.road_fixes (surface, line, place, km) values ('tar', '[]', 'By admin', 5)`);
+  ok((await sql`select status from travel.road_fixes where place = 'By admin'`)[0].status === "approved", "database: an admin's own answer about a road isn't approved at once");
   ok((await as(3, (tx) => tx`select travel.activity(30) as a`))[0].a === null, "database: a rider reads the totals");
   ok((await as(3, (tx) => tx`select travel.remove_rider(2) as g`))[0].g === false, "database: a rider removes a rider");
   // Removing a rider takes everything but approved tips, which stay without an owner.
@@ -388,6 +396,7 @@ if (!appOnly) {
   ok((await as(4, (tx) => tx`select travel.remove_rider(2) as g`))[0].g === true, "database: an admin can't remove a rider");
   ok(Object.values(await snapshot(sql, 2)).flat().length === 0 && (await row(2)) === "[]", "a removed rider left something behind");
   ok((await sql`select 1 from travel.tips where id = ${OWNER + 4} and rider_id is null and status = 'approved'`).length === 1, "an approved tip of a removed rider is gone");
+  ok((await sql`select status from travel.road_fixes where id = ${OWNER + 2} and rider_id is null`)[0]?.status === "approved" && !(await sql`select 1 from travel.road_fixes where id = ${OWNER + 1}`).length, "answers about roads of a removed rider: the approved one is gone, or the other one is left");
   ok((await sql`select count(*)::int as n from travel.legs where from_place::text like '%OLIVE%'`)[0].n === 0, "days of a removed rider are left");
   ok(!diff(rest, await snapshot(sql, 3)).length, "removing a rider changed another one");
   await db.end();

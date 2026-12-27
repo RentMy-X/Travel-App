@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import FindBends from "@/components/FindBends";
-import { measureAgain } from "@/lib/twisty";
+import { loadFixes, roadAgain } from "@/lib/roadsDb";
 import AutoPlan from "@/components/AutoPlan";
 import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
@@ -36,6 +36,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const limitOf = await dayLimits();
   const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
+  const fixes = await loadFixes();
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
@@ -59,7 +60,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
       <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen>
         <TripTotals t={t} limitOf={limitOf} />
-        <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && measureAgain(l.fuel)).map((l) => l.id)} />
+        <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && roadAgain(l.fuel, fixes)).map((l) => l.id)} />
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}

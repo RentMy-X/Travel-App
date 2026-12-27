@@ -11,7 +11,9 @@ export default async function Admin() {
   const me = await admin();
   if (!me) notFound();
   const riders = await listRiders();
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}`;
+  const waiting = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}
+    union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}`;
+  const n = waiting.reduce((x, r) => x + r.n, 0);
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
   const stats: [string, string][] = [

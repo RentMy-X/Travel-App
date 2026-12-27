@@ -1,0 +1,51 @@
+import type { FuelPlan } from "./types";
+
+/** Gravel road on a day (Jesse, Dec 27), for the screens. How it is found: lib/surface.ts. */
+/** From and to in km from the start, and how many km of that are really this kind: a short bit of other road doesn't break a stretch. */
+export type Part = [number, number, number];
+export type Told = { id: number; at: [number, number]; surface: "tar" | "gravel" };
+/** `told`: the rider's own answers about this road. `sig`: which answers of riders were counted. */
+export type Surface = { v: number; sig: string; gravel: Part[]; unknown: Part[]; told: Told[] };
+/** A rider's answer to "What is this road like?" about the road along `line`. */
+export type Fix = { id: number; surface: "tar" | "gravel"; line: [number, number][]; mine: boolean };
+
+/** Change it when the data or the way of measuring changes: every saved day is then measured once more when it is opened. */
+export const SURFACE_V = 1;
+/** Africa south of the equator, as in scripts/surface/build.py: [west, south, east, north]. */
+const AREA = [8, -35, 51, 0];
+/** Only a road that lies in the area as a whole: a day that is half known would look like tar for the other half. */
+export const inArea = (line: [number, number][]) => line.length > 1 && line.every(([lat, lon]) => lon > AREA[0] && lat > AREA[1] && lon < AREA[2] && lat < AREA[3]);
+
+/** Whether an answer can be about this road: some point of it lies within about 2 km of the road, also on the stored line with a point per km. */
+export const touches = (f: Pick<Fix, "line">, line: [number, number][]) =>
+  f.line.some((p, i) => i % 10 === 0 && line.some((q) => Math.abs(p[0] - q[0]) < 0.018 && Math.abs(p[1] - q[1]) < 0.02));
+export const fixSig = (fixes: Pick<Fix, "id">[]) => fixes.map((f) => f.id).sort((a, b) => a - b).join(".");
+
+/** A saved plan whose surface has to be looked up: never done, done another way, or riders have told more (or less) about the road since. */
+export function lookAgain(f: FuelPlan | null | undefined, fixes: Fix[]): boolean {
+  if (!f?.line || !inArea(f.line)) return false;
+  return !f.surface || f.surface.v !== SURFACE_V || f.surface.sig !== fixSig(fixes.filter((x) => touches(x, f.line)));
+}
+
+/** Several days' roads as one, each starting `at` this many km. */
+export function joinSurfaces(all: (Surface | null | undefined)[], at: number[]): Surface {
+  const move = (k: "gravel" | "unknown") => all.flatMap((s, i) => (s?.[k] ?? []).map(([a, b, km]): Part => [a + at[i], b + at[i], km]));
+  return { v: SURFACE_V, sig: "", gravel: move("gravel"), unknown: move("unknown"), told: [] };
+}
+
+const sum = (p: Part[]) => p.reduce((a, x) => a + x[2], 0);
+export const gravelKm = (s: Surface | null | undefined) => (s ? sum(s.gravel) : 0);
+export const unknownKm = (s: Surface | null | undefined) => (s ? sum(s.unknown) : 0);
+
+/** "226 km in 2 stretches, and 16 km with an unknown surface". */
+export function gravelText(s: Surface): string {
+  const g = gravelKm(s), u = unknownKm(s), n = s.gravel.length;
+  const a = g ? `${g} km in ${n === 1 ? "one stretch" : `${n} stretches`}` : "";
+  return a && u ? `${a}, and ${u} km with an unknown surface` : a || (u ? `${u} km with an unknown surface` : "None left after your answer");
+}
+/** "From 97 to 251 km"; "Between" when there is other road in it. */
+export const partText = ([a, b, km]: [number, number, number?]) => (km !== undefined && km < b - a - 1 ? `Between ${a} and ${b} km` : a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`);
+
+/** Beside every list of gravel road (Jesse, Dec 27). */
+export const SURFACE_NOTE = "Road surfaces come from outside map data and may be wrong. Check locally before you ride.";
+export const SURFACE_CREDIT = "Overture Maps Foundation";

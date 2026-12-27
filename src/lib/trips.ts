@@ -271,10 +271,11 @@ export async function maxRideHours(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : RIDE_HOURS;
 }
 
-/** Whether the rider wants to see where each twisty part begins and ends in the list of a day. Off until they ask for it. */
-export async function twistyList(): Promise<boolean> {
-  const [r] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'twisty_list'`;
-  return r?.value === "on";
+/** Whether the rider wants to see where each twisty part and each part with gravel begins and ends in the list of a day. Off until they ask for it. */
+export async function listsShown(): Promise<{ bends: boolean; gravel: boolean }> {
+  const rows = await sql<{ key: string }[]>`select key from travel.settings where rider_id = ${await me()} and key in ('twisty_list', 'gravel_list') and value = 'on'`;
+  const on = (k: string) => rows.some((r) => r.key === k);
+  return { bends: on("twisty_list"), gravel: on("gravel_list") };
 }
 
 export function tripModes(trip: Trip, legs: Leg[]): Mode[] {

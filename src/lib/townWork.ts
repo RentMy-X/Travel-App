@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { nightLookups, routeLine } from "./fuel";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
+import { loadFixes } from "./roadsDb";
 import type { Progress } from "./progress";
 import { maxRideHours } from "./trips";
 import { type NightTown, Pause, type Road, withTowns } from "./suggestStops";
@@ -14,7 +15,7 @@ const WHOLE_MS = 240_000;
 const NIGHT_MS = 200_000;
 const LEASE = "30 seconds";
 /** Change it with the border rule, so that nights found under the old one are not carried on from. */
-const BORDER_RULE = "half, hours, twisty 30, short ferries";
+const BORDER_RULE = "half, hours, twisty 30, short ferries, gravel 40";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
 type TripInfo = Parameters<typeof withTowns>[2];
@@ -49,7 +50,7 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     last = p.catch(() => {});
     return p;
   };
-  const night = nightLookups();
+  const night = nightLookups(), fixes = await loadFixes();
   let since = began, progress: Progress | null = null;
   const alive = () => { if (Date.now() - since > NIGHT_MS) throw new Error("the map services are very slow right now"); };
   // The work stays this request's for as long as it runs. If the server stops, another request can go on soon.
@@ -57,7 +58,7 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
     inTurn(() => sql`update travel.town_work set lease = now() + ${LEASE}::interval where trip_id = ${tripId} and owner = ${owner}`).catch((e) => console.error("Keeping the town work failed", e));
   }, 10_000);
   try {
-    return await withTowns(legs, stays, trip, limit, routeLine,
+    return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes),
       async (line, km) => { alive(); return night.towns(line, km); }, async (t) => { alive(); return night.has(t); }, stretch, {
         hours,
         onProgress: (p) => { progress = p; run.onProgress(p); },

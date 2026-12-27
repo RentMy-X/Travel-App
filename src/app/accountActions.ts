@@ -124,3 +124,12 @@ export async function judgeTip(id: number, seen: string, share: boolean): Promis
   revalidatePath("/", "layout");
   return t ? {} : { error: "This tip changed in the meantime. Look at it again." };
 }
+/** Use a rider's answer about a road for everybody, or leave it with the rider. */
+export async function judgeRoad(id: number, share: boolean): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const by = await me();
+  const [r] = await sql`update travel.road_fixes set status = ${share ? "approved" : "rejected"}, approved_by = ${String(by)}, approved_at = now()
+    where id = ${Number(id)} and rider_id is distinct from ${by} and status = 'new' returning id`;
+  revalidatePath("/", "layout");
+  return r ? {} : { error: "The rider changed or removed this answer. Reload the page." };
+}

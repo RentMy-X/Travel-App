@@ -8,7 +8,9 @@ import { familiar, isMunicipality } from "./names";
 import { closerParts, crossesElsewhere } from "./borders";
 import { shortFerry, shortSail } from "./ferry";
 import { fastNear } from "./hours";
-import { twisty, type Twisty } from "./twisty";
+import { twisty } from "./twisty";
+import type { Fix, Surface } from "./gravel";
+import { surfaceOf } from "./surface";
 import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
 type Station = { name: string; lat: number; lon: number; km: number; offset_m: number; brand?: string; cluster?: number; title?: string; preferred?: boolean };
@@ -157,10 +159,15 @@ async function viaTowns(a: [number, number][], b: [number, number][], ends: Plac
   return names;
 }
 
-/** The twisty road of a planned day, for a plan made before it was stored or measured as it is now. Null when the map service now gives another road. */
-export async function twistyAgain(points: Place[], f: FuelPlan): Promise<Twisty | null> {
+/** The road of a planned day once more, in full detail. Null when the map service now gives another road. */
+export async function roadOf(points: Place[], f: FuelPlan): Promise<Routed | null> {
   const r = f.ferry || f.route_alt ? await route(points, f.route_alt?.chosen ?? null, f.ferry?.chosen ?? null) : await route(points, null, null, true);
-  return Math.abs(r.km - f.route_km) <= 5 ? twisty(r.line, f.route_km) : null;
+  return Math.abs(r.km - f.route_km) <= 5 ? r : null;
+}
+
+/** Surfaces are extra: a day is planned without them when the file can't be read. Undefined: look again later. */
+async function surfaces(r: Routed, fixes: Fix[] = []): Promise<{ surface?: Surface | null }> {
+  try { return { surface: await surfaceOf(r.line, Math.round(r.km), fixes, r.sea) }; } catch (e) { console.error("Road surfaces failed", e); return {}; }
 }
 
 /** Points roughly every `stepKm` along the line, each with its distance from the start. */
@@ -357,6 +364,7 @@ export type FuelOpts = {
   passed?: { lat: number; lon: number }[]; // spots the rider already reached today: look for fuel further on if there is any
   startUsed?: number; // km already ridden on this tank when the day starts (the night's stop had no fuel)
   ferry?: FerryChoice; // the rider's choice between a ferry and the road route
+  fixes?: Fix[]; // what riders said about the surface of roads
 };
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, m: number) => haversineKm([a.lat, a.lon], [b.lat, b.lon]) * 1000 <= m;
 
@@ -523,6 +531,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     ...(r.alt ? { route_alt: r.alt } : {}),
     ...(r.ferry ? { ferry: r.ferry } : {}),
     ...twisty(r.line, r.km),
+    ...(await surfaces(r, opts.fixes)),
     vehicle: vehicle.name,
     refuel_km: vehicle.refuel_km,
     max_km: vehicle.max_km,
@@ -567,9 +576,9 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
-export async function routeLine(points: Place[]): Promise<{ line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][] }> {
+export async function routeLine(points: Place[], fixes: Fix[] = []): Promise<{ line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
   const r = await route(points, null, null, true);
-  return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...twisty(r.line, r.km) };
+  return { line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
 }
 
 /** `off`: extra km from the road to the middle of a city further than 8 km from it. */

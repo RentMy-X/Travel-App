@@ -8,6 +8,7 @@ import { tripWithWeather } from "@/lib/tripview";
 import { vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
 import { rideClock } from "@/lib/hours";
+import { gravelKm, gravelText, partText, SURFACE_CREDIT, SURFACE_NOTE, unknownKm } from "@/lib/gravel";
 import { hoursText, paceKm, slowBorder, twistyCut } from "@/lib/limits";
 import { viaText } from "@/lib/visits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
@@ -210,6 +211,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{l.fuel.dest_note}</Text>}
                   {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
                   {l.mode !== "air" && l.mode !== "car" && twistyCut(l.fuel) && <Text>Twisty road: about {Math.round(twistyCut(l.fuel)!.share * 100)}% of this day, so allow extra time.</Text>}
+                  {l.mode !== "air" && l.mode !== "car" && (gravelKm(f?.surface) > 0 || unknownKm(f?.surface) > 0) && <Text>Gravel road: {gravelText(f!.surface!)}. {[...f!.surface!.gravel.map((p) => partText(p)), ...f!.surface!.unknown.map((p) => `Unknown: ${partText(p).toLowerCase()}`)].join("; ")}.</Text>}
                   {borderOf(l) && <Text>Border crossing: {crossings(l.fuel).map((x) => `${x.from} to ${x.to}, about ${x.km} km from the start`).join("; ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : "Day limit 100 km lower for time at the border."}</Text>}
                   {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>}
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
@@ -218,6 +220,8 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
             );
           });
         })}
+
+        {t.legs.some((l) => l.mode !== "car" && (gravelKm(l.fuel?.surface) || unknownKm(l.fuel?.surface))) && <Text style={st.muted}>{SURFACE_NOTE} Road surfaces: © OpenStreetMap contributors, {SURFACE_CREDIT}.</Text>}
 
         {clothing.lines.length > 0 && <View wrap={false}>
           <Text style={st.h2}>Clothing rules used for this trip</Text>

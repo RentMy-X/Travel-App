@@ -1,3 +1,5 @@
+import type { Surface } from "./gravel";
+
 /** How long the rider stops in a town without sleeping there. */
 export type Visit = "2h" | "half";
 /** `visit` and `go` are only used on the places along a day, and `visit` on where it starts (a visit before leaving). `go`: the rider doesn't want to sleep there, even though the visit is late. `back`: the rider wants to pass here, also when the trip has been there before (lib/newTowns.ts passedAgain). */
@@ -101,6 +103,8 @@ export type FuelPlan = {
   twisty_km?: number;
   /** The longer twisty parts, from and to in km from the start; missing on plans made before Dec 26 (looked up by the day screen). */
   twisty_at?: [number, number][];
+  /** Gravel road and road with an unknown surface (lib/gravel.ts); missing on plans made before Dec 27, null where the app has no data. */
+  surface?: Surface | null;
   /** How it was measured (TWISTY_V in twisty.ts). */
   twisty_v?: number;
 };

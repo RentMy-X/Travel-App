@@ -11,7 +11,7 @@ import { sql } from "@/lib/db";
 import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
-import { nameStops, planFuel, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
+import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
@@ -24,6 +24,8 @@ import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
 import { dayNo, shortKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
+import { loadFixes } from "@/lib/roadsDb";
+import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
 import { restoreDays } from "@/lib/undoTowns";
 import type { ClothingRule, FuelPlan, PackingItem, Place, Vehicle } from "@/lib/types";
@@ -579,7 +581,7 @@ export async function fuelContext(legId: number) {
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations where rider_id = ${await me()}`;
   const startUsed = await tankAtStart(legId);
-  const tips = tipOpts(await loadTips(), leg.day);
+  const tips = { ...tipOpts(await loadTips(), leg.day), fixes: await loadFixes() };
   return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
@@ -836,8 +838,9 @@ export async function balanceTowns(legAId: number, legBId: number): Promise<{ to
   if (!a.fuel || !b.fuel) return { towns: [], error: "Tap Plan this day on that day first." };
   const short = a.fuel.route_km, long = b.fuel.route_km;
   try {
+    const fixes = await loadFixes();
     const lim = (await dayLimits())(a, true), limit = lim.hours?.byKm.km ?? lim.km, { maxHours } = lim;
-    const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place])]);
+    const [near, whole] = await Promise.all([townsNear(b.fuel.line, Math.round((long - short) / 2)), routeLine([a.from_place, ...a.via, ...b.via, b.to_place], fixes)]);
     const towns: EvenTown[] = [];
     for (const t of near) {
       const place: Place = { name: t.name, lat: t.lat, lon: t.lon };
@@ -1399,12 +1402,41 @@ export async function saveRideHours(form: FormData) {
   revalidatePath("/trips", "layout");
 }
 
-/** Show or hide the twisty parts in the list of every day. Only what is shown: the limits don't change. */
-export async function saveTwistyList(on: boolean) {
+/** Show or hide the twisty parts, or the parts with gravel, in the list of every day. Only what is shown: the limits don't change. */
+async function saveShown(key: "twisty_list" | "gravel_list", on: boolean) {
   await me();
-  await sql`insert into travel.settings (key, value) values ('twisty_list', ${on === true ? "on" : "off"})
+  await sql`insert into travel.settings (key, value) values (${key}, ${on === true ? "on" : "off"})
     on conflict (rider_id, key) do update set value = excluded.value`;
   revalidatePath("/trips", "layout");
+}
+export async function saveTwistyList(on: boolean) { await saveShown("twisty_list", on); }
+export async function saveGravelList(on: boolean) { await saveShown("gravel_list", on); }
+
+/**
+ * A rider who knows the road says what it is like (Jesse, Dec 27), for a part of a day, in km from the start. It counts on their own trips
+ * at once, and for others after an admin's check. "unknown" takes back what they said before.
+ */
+export async function tellRoad(legId: number, from: number, to: number, surface: "tar" | "gravel" | "unknown"): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  const c = await fuelContext(legId);
+  if ("error" in c) return { error: c.error };
+  const f = c.fuel;
+  if (!f?.surface) return { error: "This day changed. Go back and look at it again." };
+  if (![from, to].every(Number.isInteger) || from < 0 || to > f.route_km || from >= to || !["tar", "gravel", "unknown"].includes(surface)) return { error: `Give two distances between 0 and ${f.route_km} km, the smaller one first.` };
+  let road: Awaited<ReturnType<typeof roadOf>>;
+  try { road = await roadOf(c.points, f); } catch (e) { console.error("Road for an answer failed", e); return { error: "The map service didn't answer. Try again in a minute." }; }
+  if (!road) return { error: "The map service now gives another road for this day. Look for fuel stops again first, under Change this day." };
+  // An earlier answer goes when the new one covers all of it, or takes it back.
+  const old = f.surface.told.filter((t) => (surface === "unknown" ? t.at[0] < to && t.at[1] > from : t.at[0] >= from - 1 && t.at[1] <= to + 1)).map((t) => t.id);
+  const line = stretchOf(road.line, f.route_km, from, to), name = (p: Place) => p.name.split(",")[0];
+  await sql.begin(async (tx) => {
+    if (old.length) await tx`delete from travel.road_fixes where rider_id = travel.me() and id in ${tx(old)}`;
+    if (surface !== "unknown") await tx`insert into travel.road_fixes (surface, line, place, km) values (${surface}, ${sql.json(line)}, ${`${name(c.points[0])} to ${name(c.points[c.points.length - 1])}`}, ${to - from})`;
+  });
+  const now = await surfaceOf(road.line, f.route_km, await loadFixes(), road.sea);
+  if (now) await sql`update travel.legs set fuel = fuel || ${sql.json({ surface: now })} where id = ${legId} and (fuel->>'route_km')::int = ${f.route_km}`;
+  revalidatePath(`/trips/${c.tripId}`, "layout");
+  return {};
 }
 
 /** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */

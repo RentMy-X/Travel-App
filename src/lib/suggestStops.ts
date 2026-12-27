@@ -2,6 +2,7 @@ import { borderCountries } from "./borders";
 import { addDays, daysBetween } from "./dates";
 import type { TownHas, TownOption } from "./fuel";
 import { haversineKm } from "./geo";
+import type { Surface } from "./gravel";
 import { rideClock } from "./hours";
 import { borderDayKm, HOURS_SLACK } from "./limits";
 import { roadKey, type PlannedLeg, type PlannedStay } from "./newTrip";
@@ -19,7 +20,7 @@ export const MAX_NIGHTS = 40;
 export class TooLong extends Error {}
 /** This part is done and there is more to do: ask again. */
 export class Pause extends Error {}
-export type Road = { line: Pt[]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][] };
+export type Road = { line: Pt[]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
 /** What earlier parts found, by ride, and how to keep what this one finds. */
 export type Work = { roads: Record<string, Road>; nights: Record<string, NightTown[]>; saveRoad: (k: string, r: Road) => Promise<void>; saveNights: (k: string, n: NightTown[]) => Promise<void> };
 /** `hours`: the most riding hours a day. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */
@@ -43,7 +44,7 @@ export type NightTown = TownOption & { visit?: VisitAt };
  * The days are kept about equally long. The rest is worked out again after each town, because towns are never exactly
  * where a day should end. A day that crosses a border is shorter (borderDayKm), and a visit takes its share of the day.
  * On a leisurely trip a day may run `extra` km over, when that saves a night or reaches a good town (Jesse, Dec 26).
- * `hours`: the most riding hours a day; the first of the two limits counts. `road`: the map service's time for the road and where it is twisty.
+ * `hours`: the most riding hours a day; the first of the two limits counts. `road`: the map service's time for the road and where it is twisty or gravel.
  * `start`: nights found before, to carry on from; `onNight` is called after each new one, with the road km it is at.
  * A visit that leaves almost no riding is not slept at by itself: the day goes on a little, and the app asks the rider.
  */

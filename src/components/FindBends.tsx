@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { nudge } from "./Nudge";
 
-/** Plans made before the twisty parts were stored, or while city streets still counted (measureAgain in twisty.ts): measures them once, one after the other, then shows them. */
+/** Plans whose twisty road or gravel has to be looked up (roadAgain in roadsDb.ts): does it once, one after the other, then shows them. */
 export default function FindBends({ legIds }: { legIds: number[] }) {
   const router = useRouter(), ids = legIds.join();
   useEffect(() => {
