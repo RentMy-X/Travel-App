@@ -29,7 +29,7 @@ export default function MakeRest({ legId, here, destination, spareNights, spareL
       {!firstDay && (spareNights >= 2 ? (
         <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => save("keep")}>Keep the end date (one night less in {destination})</button>
       ) : (
-        <p className="muted">Keeping the end date isn&apos;t possible: {spareLater ? "the next stop has no spare night to take away." : "there are no spare nights later on to take away."}</p>
+        <p className="muted">Keeping the end date isn&apos;t possible: {spareLater ? "the next stop has no spare night to take away." : "there aren't any spare nights to take away."}</p>
       ))}
       {note}
     </div>
