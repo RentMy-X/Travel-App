@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { mapPictures } from "./mapPictures";
 import { SCENIC_ICON } from "@/lib/scenic";
 import type { FuelStop } from "@/lib/types";
 
@@ -14,7 +15,7 @@ export default function RouteMap({ line, stops, tips = NONE, other, planFirst = 
   useEffect(() => {
     if (!ref.current || line.length < 2) return;
     const map = L.map(ref.current, { scrollWheelZoom: false });
-    L.tileLayer("/api/tile/{z}/{x}/{y}", { maxZoom: 18, attribution: "© OpenStreetMap contributors, © Geoapify" }).addTo(map);
+    mapPictures().addTo(map);
     const bounds = L.latLngBounds(line);
     if (other && other.length > 1) {
       // Two roads to choose from, in the colours of their buttons: the first orange, the second black. Black is wider and

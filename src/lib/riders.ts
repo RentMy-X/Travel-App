@@ -118,6 +118,28 @@ export async function rider(): Promise<Rider> {
 }
 export const me = async (): Promise<number> => (await rider()).id;
 
+/**
+ * Whether this phone is logged in, for the pictures of the map only: they are the same for everybody. One look at a map asks for
+ * dozens at once, and a trip to the database for each made them wait on one another (Dec 27), so the answer is kept for ten minutes.
+ * Somebody who was logged out can get map pictures for that long, and nothing else. Anything of a rider needs me().
+ */
+const MAP_LOGIN_MS = 10 * 60_000;
+const mapLogins = new Map<string, { until: number; answer: Promise<boolean> }>();
+export async function mayLoadMap(): Promise<boolean> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return false;
+  const key = scramble(token), hit = mapLogins.get(key);
+  if (hit && hit.until > Date.now()) return hit.answer;
+  if (mapLogins.size > 500) mapLogins.clear();
+  const forget = () => { if (mapLogins.get(key) === entry) mapLogins.delete(key); };
+  // A database that doesn't answer must not hold up every later picture too.
+  const late = new Promise<never>((_, no) => setTimeout(() => no(new Error("Login check for the map took too long")), 4000).unref());
+  const entry = { until: Date.now() + MAP_LOGIN_MS, answer: Promise.race([lookUp(token).then((r) => !!r), late]) };
+  mapLogins.set(key, entry);
+  entry.answer.then((yes) => { if (!yes) forget(); }, forget);
+  return entry.answer;
+}
+
 async function startSession(tx: TransactionSql, riderId: number) {
   const token = newToken();
   await tx`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token)}, ${riderId}, ${today()})`;
