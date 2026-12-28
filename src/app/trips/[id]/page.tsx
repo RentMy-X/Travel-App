@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import FindBends from "@/components/FindBends";
 import { loadFixes, roadAgain } from "@/lib/roadsDb";
 import AutoPlan from "@/components/AutoPlan";
+import DeleteTrip from "@/components/DeleteTrip";
 import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
 import MorningCheck from "@/components/MorningCheck";
@@ -40,8 +41,8 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
   const fixes = await loadFixes();
-  const [newest] = await sql<{ id: number; version: number }[]>`
-    select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
+  const [newest] = await sql<{ id: number; version: number; versions: number }[]>`
+    select id, version, count(*) over ()::int as versions from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now);
   const undo = end >= now && !step?.newTowns ? await canUndo(trip.id) : null;
   const undoText = undo === "roads" ? "Undo the other roads" : by === "day" ? "Undo the closer town" : "Undo the new towns";
@@ -138,7 +139,10 @@ export default async function Route({ params, searchParams }: { params: Promise<
           {undo && !was && <UndoTowns tripId={trip.id} text={undoText} />}
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
         </section>}
-        <ReportLink />
+        <div className="flex flex-col items-start">
+          <ReportLink />
+          <DeleteTrip id={trip.id} name={titles.title} dates={fmtRange(start, end)} versions={newest.versions} inside />
+        </div>
       </Screen>
     </>
   );
