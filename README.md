@@ -15,6 +15,7 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 - **Towns, not suburbs:** where the app itself names a place, a suburb goes by its city (`src/lib/cities.ts`). City list: [GeoNames](https://www.geonames.org), CC BY 4.0. Places the rider picks keep their own name.
 - **Tips:** "Add a tip" saves the spot with one tap; details, a photo or another place can be added later. Tips wait on the phone without signal (`src/lib/tipStore.ts`, `public/sw.js`). Fuel tips change the fuel stops (`src/lib/tips.ts`); all others are shown on days that pass the spot. The app asks for missing details only at a standstill of 10 minutes, by GPS speed while it is open (`src/lib/motion.ts`).
 - **Sign-ups:** riders ask to join through a Google Form. A script in the form (made on the Admin page, `formScript` in `src/lib/signups.ts`) sends all answers to `/api/signups` after each one and every hour, with a key of which the app keeps only a scrambled copy. An admin invites from the list; answers deleted there are deleted in the form too.
+- **Page for beta riders:** `/beta` (`src/app/beta`), open without a login, with a button to the Google Form. The Facebook posts link to it.
 - **Before you go:** pre-departure checklist by mode.
 - **Review:** mark unused items, add forgotten ones, write notes. Feeds later trips.
 
