@@ -9,24 +9,24 @@ import Link from "next/link";
 import { addDays, fmtDay, isUndated } from "@/lib/dates";
 import { stopTown } from "@/lib/stopTown";
 import type { FuelStop, Place } from "@/lib/types";
-import { days } from "@/lib/tripSteps";
+import { days, type LaterStay } from "@/lib/tripSteps";
 import Icon from "./Icon";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 
 type Town = { name: string; lat: number; lon: number; km?: number; fuel?: boolean };
-type How = "push" | "keep" | "start" | `take-${number}`;
+type How = "push" | "start" | `take-${number}` | `later-${number}`;
 
 /** Split a day in two with a night on the way: the town, what the two days become, and where the extra day comes from. */
-export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, dayKm, stops, first, spareNights, earlierStays, accommodations, tripStart, tripEnd, today, fixed, canStart: free }: {
+export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, dayKm, stops, first, laterStays, earlierStays, accommodations, tripStart, tripEnd, today, fixed, canStart: free }: {
   legId: number; trip: string; from: string; to: string; dayNumber: number; routeKm: number | null; dayKm: number; stops: FuelStop[]; first: Town | null;
-  spareNights: number; earlierStays: { id: number; name: string; nights: number }[]; accommodations: string[]; tripStart: string; tripEnd: string; today: string;
+  laterStays: LaterStay[]; earlierStays: { id: number; name: string; nights: number }[]; accommodations: string[]; tripStart: string; tripEnd: string; today: string;
   fixed: Fixed | null; canStart: boolean; // a place on fixed days that comes after, and whether leaving earlier moves nothing that is fixed
 }) {
   const router = useRouter();
   const [town, setTown] = useState<Town | null>(first);
   const [acc, setAcc] = useState<string | null>(null);
-  const [how, setHow] = useState<How>(!fixed ? "push" : earlierStays.length ? `take-${earlierStays[0].id}` : free && addDays(tripStart, -1) >= today ? "start" : "push");
+  const [how, setHow] = useState<How>(!fixed ? "push" : earlierStays.length ? `take-${earlierStays[0].id}` : free && addDays(tripStart, -1) >= today ? "start" : laterStays.length ? `later-${laterStays[0].id}` : "push");
   const { pending, run, note } = useChange(() => router.push(trip));
   // A town the rider searched for can lie past this day's end: a night there would make the road turn back (Jesse, Dec 26).
   const [fit, setFit] = useState<{ town: Town; fit: TownFit | null } | null>(null);
@@ -81,15 +81,15 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const later = { k: "push" as How, t: "The trip ends a day later", s: undated ? "One day longer in all" : `On ${end(addDays(tripEnd, 1))}` };
   const opts: { k: How; t: string; s: string }[] = [
     ...(fixed ? [] : [later]),
-    ...(spareNights >= 2 ? [{ k: "keep" as How, t: `One night less in ${to}`, s: `${days(spareNights - 1, "night")} there, ${same}` }] : []),
+    ...laterStays.map((s) => ({ k: `later-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, ${same}` })),
     ...earlierStays.map((s) => ({ k: `take-${s.id}` as How, t: `One night less in ${s.name}`, s: `${days(s.nights - 1, "night")} there, ${same}` })),
     ...(canStart && (fixed || how === "start") ? [{ k: "start" as How, t: "Leave a day earlier", s: `On ${end(addDays(tripStart, -1))}` }] : []),
     // The last choice: it moves the fixed days.
     ...(fixed ? [{ ...later, t: `Move ${fixed.place} to ${fixed.later}`, s: `Currently fixed on ${fixed.days}. The trip ends a day later` }] : []),
   ];
   const place: Place = { name: town.name, lat: town.lat, lon: town.lon };
-  const take = how.startsWith("take-") ? +how.slice(5) : null;
-  const save = () => run((anyway) => addOvernightStop(legId, place, take ? "take" : (how as "push" | "keep" | "start"), acc, 1, true, take, anyway), how === "push");
+  const [kind, stop] = how.split("-") as ["push" | "start" | "take" | "later", string?];
+  const save = () => run((anyway) => addOvernightStop(legId, place, kind, acc, 1, true, stop ? +stop : null, anyway), how === "push");
   const name = town.name.split(",")[0];
   if (off) return (
     <div className="space-y-4">
