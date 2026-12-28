@@ -30,7 +30,7 @@ const pages = globSync("src/app/**/page.tsx").map(route), apis = globSync("src/a
 /** see: what the owner sees there (so the others must not). open: for everybody. list: a page that everybody has, each with their own things. fixed: the same text for everybody, with nothing of a rider in it. */
 const PAGES = {
   "/": { list: true }, "/login": { open: true }, "/unlock": { open: true }, "/offline": { open: true }, "/beta": { open: true }, "/privacy": { open: true }, "/join/[token]": { open: true, url: () => `/join/${"x".repeat(43)}` },
-  "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/beta-test": { list: true }, "/beta-test/[form]": { list: true, url: () => "/beta-test/first" }, "/trips/new": { list: true },
+  "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/beta-test": { list: true }, "/report": { list: true, plain: true }, "/beta-test/[form]": { list: true, url: () => "/beta-test/first" }, "/trips/new": { list: true },
   "/settings": { list: true }, "/settings/account": { list: true }, "/settings/checklist": { list: true }, "/settings/choices": { list: true }, "/settings/clothing": { list: true }, "/settings/level": { list: true, plain: true }, "/settings/more": { list: true, plain: true },
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
@@ -301,7 +301,7 @@ if (!appOnly) {
   const start = await snapshot(sql, nina.id);
   ok(!start.trips.length && !start.vehicles.length && !start.tips.length && start.packing_items.length > 5 && !/OLIVE|OTTO|ADA|By admin own/.test(JSON.stringify([start.trips, start.settings, start.options])), "a new rider starts with something of somebody else");
   for (const p of ["/", "/settings", "/trips/new"]) { const r = await get(n1, p); ok(p !== "/" || /\/welcome/.test(r.to + r.text), `${p}: a new rider doesn't get the Beta notice first`); }
-  ok((await get(n1, "/welcome")).text.includes("errors may occur"), "the Beta notice isn't shown");
+  ok((await get(n1, "/welcome")).text.includes("On the road, you decide"), "the Beta notice isn't shown");
   await does(n1, "understood", [], "/welcome"); ok((await get(n1, "/welcome")).text.includes("What do you ride"), "no bike screen after the Beta notice");
   const bike = [{ name: "CB", icon: "classic", color: "red", max: 400, refuel: 320, day: 400 }];
   await does(n1, "saveFirstBike", bike, "/welcome"); await does(n1, "saveFirstBike", bike, "/welcome");

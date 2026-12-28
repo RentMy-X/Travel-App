@@ -45,6 +45,7 @@ export default function Privacy() {
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
         ["How the app is used", "On which days you opened it, and how many trip PDFs you made. This is shown as a total for all riders together."],
         ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve."],
+        ["Problems you report", "What you write, the screen you were on and your type of phone. You send it yourself, with your own WhatsApp, and it is only used to solve the problem."],
       ]} />
 
       <H>Your location</H>
@@ -81,6 +82,7 @@ export default function Privacy() {
         <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
         <li><b>Your account and trips:</b> kept until you delete them.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
+        <li><b>Backups:</b> a copy of the app&apos;s data is made every day, in case something goes wrong. What you delete can stay in those copies for up to 7 days.</li>
       </List>
 
       <H>Deleting your details</H>
