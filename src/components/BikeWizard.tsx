@@ -2,23 +2,27 @@
 
 import { useState } from "react";
 import { saveFirstBike } from "@/app/accountActions";
+import { type UnitChoice, unitsFor } from "@/lib/units";
 import { useWork } from "@/lib/useWork";
 import BikeIcon, { BIKE_COLORS } from "./BikeIcon";
 import { Field, Problem } from "./Fields";
 import { ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
+import { useUnits } from "./UnitsProvider";
 
 const KINDS = [["adventure", "Adventure"], ["offroad", "Off-road"], ["superbike", "Superbike"], ["classic", "Classic"]] as const;
-const DAYS = [["Take it easy", "Time for stops and photos", 300], ["A normal day", "Most riders on tar roads", 400], ["Long days", "You are used to many hours riding", 500]] as const;
+const DAYS = [["Take it easy", "Time for stops and photos", 300, 200], ["A normal day", "Most riders on tar roads", 400, 250], ["Long days", "You are used to many hours riding", 500, 300]] as const;
+/** The numbers the buttons go up and down in, and how far they go, in the rider's own units. */
+const SIZES = { km: { tank: 10, day: 10, max: [80, 900], refuel: 50, days: [100, 900] }, mi: { tank: 5, day: 10, max: [50, 560], refuel: 30, days: [60, 560] } } as const;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-function Stepper({ what, km, onChange }: { what: string; km: number; onChange: (n: number) => void }) {
+function Stepper({ what, value, by, unit, onChange }: { what: string; value: number; by: number; unit: string; onChange: (n: number) => void }) {
   const b = "size-14 shrink-0 rounded-[14px] border border-[#b9bcbe] text-[26px] leading-none font-semibold active:bg-sand";
   return (
     <div role="group" aria-label={what} className="flex items-center gap-3">
-      <button type="button" aria-label="Less" className={b} onClick={() => onChange(km - 10)}>−</button>
-      <output className="flex-1 text-center text-[34px] leading-tight font-bold">{km} km</output>
-      <button type="button" aria-label="More" className={b} onClick={() => onChange(km + 10)}>+</button>
+      <button type="button" aria-label="Less" className={b} onClick={() => onChange(value - by)}>−</button>
+      <output className="flex-1 text-center text-[34px] leading-tight font-bold">{value} {unit}</output>
+      <button type="button" aria-label="More" className={b} onClick={() => onChange(value + by)}>+</button>
     </div>
   );
 }
@@ -27,25 +31,33 @@ function Stepper({ what, km, onChange }: { what: string; km: number; onChange: (
 export default function BikeWizard() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(""), [icon, setIcon] = useState("adventure"), [color, setColor] = useState("orange");
-  const [max, setMaxKm] = useState(300), [shift, setShift] = useState(0), [day, setDayKm] = useState(400);
+  const { choice } = useUnits(), [dist, setDist] = useState(choice.dist), size = SIZES[dist], u = unitsFor({ ...choice, dist });
+  // All in the units chosen here, so that the numbers stay round; they become km when the bike is saved.
+  const [max, setMaxIn] = useState(300), [shift, setShift] = useState(0), [day, setDayIn] = useState(400);
+  const inUnits = (d: UnitChoice["dist"]) => {
+    if (d === dist) return;
+    const to = unitsFor({ ...choice, dist: d }), s = SIZES[d], of = (n: number) => to.n(u.toKm(n));
+    // The tank down, never up: that distance must be sure.
+    setMaxIn(clamp(Math.floor(of(max) / s.tank) * s.tank, s.max[0], s.max[1])); setDayIn(clamp(Math.round(of(day) / s.day) * s.day, s.days[0], s.days[1])); setShift(0); setLitres(""); setPerLitre(""); setDist(d);
+  };
   const [litres, setLitres] = useState(""), [perLitre, setPerLitre] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
   // Fuel is planned at 80% of the tank, unless the rider wants it sooner or later.
-  const fuelAt = (o: number) => clamp(Math.round((max * 0.8) / 10) * 10 + o, 50, max);
+  const fuelAt = (o: number) => clamp(Math.round((max * 0.8) / size.tank) * size.tank + o, size.refuel, max);
   const refuel = fuelAt(shift);
-  const setMax = (n: number) => { setMaxKm(clamp(n, 80, 900)); setShift(0); };
+  const setMax = (n: number) => { setMaxIn(clamp(n, size.max[0], size.max[1])); setShift(0); };
   const tank = (l: string, k: string) => {
     setLitres(l); setPerLitre(k);
-    const n = Math.floor((Number(l.replace(",", ".")) * Number(k.replace(",", "."))) / 10) * 10; // down: the distance must be sure
-    if (n >= 80 && n <= 900) setMax(n);
+    const n = Math.floor((Number(l.replace(",", ".")) * Number(k.replace(",", "."))) / size.tank) * size.tank; // down: the distance must be sure
+    if (n >= size.max[0] && n <= size.max[1]) setMax(n);
   };
   const go = (n: number) => { setError(null); setStep(n); window.scrollTo(0, 0); };
   const next = () => {
     if (step === 0 && !name.trim()) { setError("Type what you ride first."); return; }
     if (step < 2) { go(step + 1); return; }
     work(async () => {
-      const r = await saveFirstBike({ name, icon, color, max, refuel, day });
+      const r = await saveFirstBike({ name, icon, color, max: u.toKm(max), refuel: u.toKm(refuel), day: u.toKm(day), dist });
       if (r.error) setError(r.error);
     });
   };
@@ -84,37 +96,41 @@ export default function BikeWizard() {
         {step === 1 && (
           <>
             <p className="leading-snug">The distance you are sure of, before the tank is empty. The app never plans further than this without fuel.</p>
-            <Stepper what="Distance on a full tank" km={max} onChange={setMax} />
+            <div role="group" aria-label="Kilometres or miles" className="flex gap-2">
+              {([["km", "Kilometres"], ["mi", "Miles"]] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={dist === k} className={`chip flex-1 justify-center text-center ${dist === k ? "chip-on" : ""}`} onClick={() => inUnits(k)}>{t}</button>)}
+            </div>
+            <Stepper what="Distance on a full tank" value={max} by={size.tank} unit={u.unit} onChange={setMax} />
             <section className="rounded-2xl bg-sand p-4">
               <p className="text-[15px] text-muted">The app will plan fuel about every</p>
-              <p className="text-[26px] leading-tight font-bold">{refuel} km</p>
+              <p className="text-[26px] leading-tight font-bold">{refuel} {u.unit}</p>
               <p className="mt-0.5 mb-2.5 text-[15px] leading-snug text-muted">That leaves some in the tank. Change it if you like to fill up sooner or later.</p>
               <div className="flex gap-2.5">
-                <button type="button" className="btn-ghost flex-1" disabled={fuelAt(shift - 10) === refuel} onClick={() => setShift(shift - 10)}>Sooner</button>
-                <button type="button" className="btn-ghost flex-1" disabled={refuel >= max} onClick={() => setShift(shift + 10)}>Later</button>
+                <button type="button" className="btn-ghost flex-1" disabled={fuelAt(shift - size.tank) === refuel} onClick={() => setShift(shift - size.tank)}>Sooner</button>
+                <button type="button" className="btn-ghost flex-1" disabled={refuel >= max} onClick={() => setShift(shift + size.tank)}>Later</button>
               </div>
             </section>
             <section className="border-t border-line pt-3.5">
               <h2 className="h2">Not sure?</h2>
               <p className="mb-2 text-[15px] text-muted">Fill in both and the app works it out.</p>
               <div className="flex gap-3">
-                <Field className="flex-1 !text-[15px]" label="Tank size, litres" inputMode="decimal" value={litres} onChange={(e) => tank(e.target.value, perLitre)} />
-                <Field className="flex-1 !text-[15px]" label="Km per litre" inputMode="decimal" value={perLitre} onChange={(e) => tank(litres, e.target.value)} />
+                <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Tank size, gallons" : "Tank size, litres"} inputMode="decimal" value={litres} onChange={(e) => tank(e.target.value, perLitre)} />
+                <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Miles per gallon" : "Km per litre"} inputMode="decimal" value={perLitre} onChange={(e) => tank(litres, e.target.value)} />
               </div>
             </section>
+            <p className="text-[15px] leading-snug text-muted">You can change kilometres or miles, and °C or °F, in Settings.</p>
           </>
         )}
         {step === 2 && (
           <>
             <p className="leading-snug">The most you want to ride in a day on this bike. The app warns you when a day gets longer, and suggests a town to sleep in.</p>
-            <Stepper what="Distance in one day" km={day} onChange={(n) => setDayKm(clamp(n, 100, 900))} />
+            <Stepper what="Distance in one day" value={day} by={size.day} unit={u.unit} onChange={(n) => setDayIn(clamp(n, size.days[0], size.days[1]))} />
             <div>
-              {DAYS.map(([t, s, km]) => (
-                <button key={km} type="button" className="row" onClick={() => setDayKm(km)}>
+              {DAYS.map(([t, s, km, miles]) => { const n = dist === "mi" ? miles : km; return (
+                <button key={t} type="button" className="row" onClick={() => setDayIn(n)}>
                   <span className="flex-1"><span className="block text-[17px] leading-snug font-semibold">{t}</span><span className="block text-[15px] leading-snug text-muted">{s}</span></span>
-                  <b className="text-[17px]">{km} km</b>
+                  <b className="text-[17px]">{n} {u.unit}</b>
                 </button>
-              ))}
+              ); })}
             </div>
             <p className="text-[15px] leading-snug text-muted">A guide only. Wind, gravel and mountain roads make a day longer.</p>
           </>

@@ -1,4 +1,5 @@
 import type { Leg } from "./types";
+import type { Units } from "./units";
 
 /** A day may be accepted when it is at most this many km over the daily limit. */
 export const ACCEPT_OVER_KM = 100;
@@ -38,9 +39,9 @@ export const paceKm = (km: number, pace?: string | null, own?: number | null) =>
 export const OWN_LEAST = 50;
 export const OWN_OVER = 0.1;
 export const ownMost = (own: number) => Math.round(own * (1 + OWN_OVER));
-/** What is wrong with a maximum the rider filled in, or null. `most`: the bike's own limit. */
-export const ownWrong = (own: unknown, most: number): string | null =>
-  Number.isInteger(own) && (own as number) >= OWN_LEAST && (own as number) <= Math.max(OWN_LEAST, most) ? null : `Fill in a maximum from ${OWN_LEAST} to ${Math.max(OWN_LEAST, most)} km.`;
+/** What is wrong with a maximum the rider filled in, or null. `most`: the bike's own limit. Compared as the rider sees them: 280 miles is fine where the limit of 450 km shows as 280 miles. */
+export const ownWrong = (own: unknown, most: number, u: Units): string | null =>
+  Number.isInteger(own) && u.n(own as number) >= u.n(OWN_LEAST) && u.n(own as number) <= u.n(Math.max(OWN_LEAST, most)) ? null : `Fill in a maximum from ${u.span(OWN_LEAST, Math.max(OWN_LEAST, most))}.`;
 
 /**
  * A leisurely day may run this many km over to reach a good town (Jesse, Dec 26: 406 km to Bloemfontein on a 360 km pace,

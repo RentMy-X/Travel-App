@@ -10,15 +10,18 @@ import { useWork } from "@/lib/useWork";
 import { Problem } from "./Fields";
 import Option from "./Option";
 import { Busy } from "./Spinner";
+import { useUnits } from "./UnitsProvider";
+import type { Units } from "@/lib/units";
 
 /** "363 km, all tar", "267 km, of which 243 km gravel and 4 km unknown". */
-function surfaceText({ km, gravel, unknown }: RoadChoice): string {
-  const rough = [gravel && `${gravel} km gravel`, unknown && `${unknown} km with an unknown surface`].filter(Boolean);
-  return `${km} km, ${rough.length ? `of which ${rough.join(" and ")}` : "all tar"}`;
+function surfaceText({ km, gravel, unknown }: RoadChoice, u: Units): string {
+  const rough = [gravel && `${u.d(gravel)} gravel`, unknown && `${u.d(unknown)} with an unknown surface`].filter(Boolean);
+  return `${u.d(km)}, ${rough.length ? `of which ${rough.join(" and ")}` : "all tar"}`;
 }
 
 /** The roads of a day, each with its km, gravel and hours. The usual road is only there when it is another one than the two. */
 export default function PickRoad({ legId, back, from, to, now }: { legId: number; back: string; from: string; to: string; now: RoadLike }) {
+  const u = useUnits();
   const router = useRouter();
   const [data, setData] = useState<{ roads: RoadChoice[]; found: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export default function PickRoad({ legId, back, from, to, now }: { legId: number
   const only = data.roads[0];
   if (!others.length) return (
     <>
-      <p className="leading-snug">{data.found ? `There is no better road for tar or gravel between ${from} and ${to} than the usual one` : `The app could not look for other roads between ${from} and ${to}. This is the usual one`}: {surfaceText(only)}, about {only.hours} of riding.</p>
+      <p className="leading-snug">{data.found ? `There is no better road for tar or gravel between ${from} and ${to} than the usual one` : `The app could not look for other roads between ${from} and ${to}. This is the usual one`}: {surfaceText(only, u)}, about {only.hours} of riding.</p>
       <p className="leading-snug text-muted">{SURFACE_NOTE}</p>
     </>
   );
@@ -58,9 +61,9 @@ export default function PickRoad({ legId, back, from, to, now }: { legId: number
       <div className="space-y-2.5" role="group" aria-label="Tar or gravel?">
         {shown.map((r) => (
           <Option key={r.road} on={is === r.road} pick={() => setPick(r.road)} title={ROADS[r.road]} sub={<>
-            <span className="block">{surfaceText(r)}</span>
+            <span className="block">{surfaceText(r, u)}</span>
             {r.hours && <span className="block">About {r.hours} of riding</span>}
-            {r.park > 0 && <span className="block">About {r.park} km through a national park: check that motorcycles are allowed</span>}
+            {r.park > 0 && <span className="block">About {u.d(r.park)} through a national park: check that motorcycles are allowed</span>}
             {r.over && <span className="tag mt-1.5">{r.over}</span>}
           </>} />
         ))}

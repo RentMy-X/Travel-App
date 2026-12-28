@@ -1,3 +1,4 @@
+import UnitsProvider from "@/components/UnitsProvider";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import OpenToday from "@/components/OpenToday";
@@ -18,6 +19,7 @@ import { myTest } from "@/lib/beta";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
 import { redirect } from "next/navigation";
+import { units } from "@/lib/myUnits";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,7 @@ const SHOW_COPY = false;
 const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcycle: "🏍️", moto_support: "🏍️🚙", mixed: "🔀" };
 
 export default async function Home() {
+  const u = await units();
   // A new rider first gets the Beta notice, a first bike and the offer of the tour.
   if ((await rider()).welcome !== "done") redirect("/welcome");
   await fixSavedNames();
@@ -64,7 +67,7 @@ export default async function Home() {
   const limitOf = await dayLimits(), test = await myTest();
   const stepOf = (x: (typeof trips)[number]) => {
     const own = <T extends { trip_id: number }>(rows: T[]) => rows.filter((r) => String(r.trip_id) === String(x.id));
-    return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, t);
+    return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, t, u);
   };
 
   const card = (x: (typeof trips)[number]) => {
@@ -107,7 +110,7 @@ export default async function Home() {
   };
 
   return (
-    <>
+    <UnitsProvider choice={u.choice}>
       <ScreenHead title="My Trips" />
       <Screen className="space-y-5">
         <TipsWaiting />
@@ -138,6 +141,6 @@ export default async function Home() {
           </details>
         )}
       </Screen>
-    </>
+    </UnitsProvider>
   );
 }

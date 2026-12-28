@@ -20,11 +20,13 @@ import { dayLimits, options, riderLevel, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
 import { me } from "@/lib/riders";
+import { units } from "@/lib/myUnits";
 
 const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;
 
 /** Everything about the trip that isn't a day: totals, name, dates, bike, sleeping, weather, clothing, PDF, versions and delete. */
 export default async function Details({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
+  const u = await units();
   const { id } = await params;
   const { edit } = await searchParams;
   const t = await tripWithWeather(+id);
@@ -61,7 +63,7 @@ export default async function Details({ params, searchParams }: { params: Promis
   const shorter = Object.fromEntries(bikes.map((b) => [String(b.id), limitOf({ vehicle_id: b.id, trip_id: trip.id, mode: "motorcycle" }).km] as const).filter(([, km]) => mustReplan(trip, km, today())));
   const seasonal = weather.some((w) => w.source === "seasonal");
   const lows = weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
-  const range = lows.length && highs.length ? `${Math.min(...lows)}–${Math.max(...highs)}°` : "";
+  const range = lows.length && highs.length ? u.temps(Math.min(...lows), Math.max(...highs)) : "";
 
   return (
     <>
@@ -75,7 +77,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
           activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
           month={trip.month ?? null} group={!!trip.is_group} levels={trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null} camping={trip.camping ?? null}
-          newTowns={newTownsStep(t, limitOf, today())} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
+          newTowns={newTownsStep(t, limitOf, today(), u)} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
           roads={bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null}
           pace={bikeLegs.length ? { value: trip.pace ?? "longer", own: trip.own_km ?? null, leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replansBelow: movesTowns(t, today()) ? trip.towns_km! : 0, asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null} shorter={shorter} />
 
@@ -93,8 +95,8 @@ export default async function Details({ params, searchParams }: { params: Promis
                   <li key={`${w.day}-${w.place}`} className="flex items-center gap-3 py-2 text-[15px] leading-snug">
                     <span className="w-8 text-xl">{weatherEmoji(w)}</span>
                     <span className="min-w-0 flex-1"><span className="block font-semibold">{tripDay(start, w.day).replace(" · ", ", ")}</span><span className="block truncate text-muted">{short(w.place)}{w.source === "seasonal" ? ", typical" : ""}</span></span>
-                    <span className="text-right"><span className="block font-semibold">{w.tmin ?? "–"}° / {w.tmax ?? "–"}°</span>
-                      <span className="block text-muted">{w.source === "forecast" ? `${w.precip_mm ?? 0} mm` : `rain ${w.rain_chance ?? "–"}%`}{w.wind_ms != null && w.wind_ms >= 8 ? `, wind ${w.wind_ms} m/s` : ""}</span></span>
+                    <span className="text-right"><span className="block font-semibold">{w.tmin == null ? "–°" : u.t(w.tmin)} / {w.tmax == null ? "–°" : u.t(w.tmax)}</span>
+                      <span className="block text-muted">{w.source === "forecast" ? u.rain(w.precip_mm ?? 0) : `rain ${w.rain_chance ?? "–"}%`}{w.wind_ms != null && w.wind_ms >= 8 ? `, wind ${u.wind(w.wind_ms)}` : ""}</span></span>
                   </li>
                 ))}
               </ul>

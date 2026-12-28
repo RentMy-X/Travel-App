@@ -15,6 +15,7 @@ import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { dayLimits, loadTrip } from "@/lib/trips";
 import { owns } from "@/lib/own";
 import { me } from "@/lib/riders";
+import { units } from "@/lib/myUnits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -53,7 +54,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
   const change = async () => { if (c.bike != null) await setTripBike(+id, c.bike); else if (c.road) await setTripRoads(+id, c.road); else await setPace(+id, c.pace!, c.own); };
   const first = legs.find((l) => l.mode !== "air");
   if (c.pace === "own") {
-    const wrong = ownWrong(c.own, first ? await limitAfter(t, first, { pace: "longer" }) : 0);
+    const wrong = ownWrong(c.own, first ? await limitAfter(t, first, { pace: "longer" }) : 0, await units());
     if (wrong) return no(wrong, 400);
   }
   const limit = first ? await limitAfter(t, first, c) : 0;
@@ -94,7 +95,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
     return r;
   } catch (e) {
     if (e instanceof Pause) return Response.json({ more: true });
-    if (e instanceof TooLong) return Response.json({ final: true, error: `${e.message} Nothing was changed.` }, { status: 422 });
+    if (e instanceof TooLong) return Response.json({ final: true, error: `${(await units()).say(e.message)} Nothing was changed.` }, { status: 422 });
     console.error("Planning again after a change failed", e);
     return no(`Your route could not be planned again, because the map service didn't answer. Nothing was changed. Please try again in a few minutes.${await nightsKept(id)}`, 502);
   }
@@ -128,7 +129,7 @@ async function changeDay(b: Body, id: string): Promise<Response> {
     return Response.json({ ok: true, ...more });
   };
   if (b.own == null) return only(null);
-  const full = await limitAfter(t, leg, { pace: "longer" }), wrong = ownWrong(b.own, full);
+  const full = await limitAfter(t, leg, { pace: "longer" }), wrong = ownWrong(b.own, full, await units());
   if (wrong) return no(wrong, 400);
   const c: Change = { day: leg.id, own: b.own }, sig = tripSig(t, b.own);
   try {

@@ -9,6 +9,7 @@ import PlacePicker from "./PlacePicker";
 import { acceptOverLimit, changeDayEnd, townFit, type TownFit } from "@/app/actions";
 import type { Place } from "@/lib/types";
 import { samePlace, sameTown } from "@/lib/visits";
+import { useUnits } from "./UnitsProvider";
 
 /** A place where a later day ends: picking it skips the days in between. */
 export type LaterEnd = { place: Place; label: string; freed: number; hasStay: boolean; km: number;
@@ -20,6 +21,7 @@ export type LaterEnd = { place: Place; label: string; freed: number; hasStay: bo
 export type NowEnd = { place: Place; day: string; km: number | null; keep: boolean; leisurely: boolean };
 
 export default function ChangeEnd({ legId, later, reach, homeOver, now, finalEnd, pick, onDone }: { /** Chosen already when the screen opens. */ pick?: Place; legId: number; later: LaterEnd[]; reach: number; /** Home is a little further than the limit: by how much. */ homeOver?: string; now: NowEnd; finalEnd?: string; onDone: () => void }) {
+  const u = useUnits();
   const [place, setPlace] = useState<Place | null>(pick ?? null);
   const { pending, run, note } = useChange(onDone);
   const short = (n: string) => n.split(",")[0];
@@ -59,7 +61,7 @@ export default function ChangeEnd({ legId, later, reach, homeOver, now, finalEnd
     <div className="space-y-5">
       {now.keep && (!place || same) && (
         <div className="space-y-1.5">
-          <button type="button" className="btn w-full" disabled={pending} onClick={keep}>{pending ? <Busy>Saving…</Busy> : `Keep ${short(now.place.name)}, ${now.km} km`}</button>
+          <button type="button" className="btn w-full" disabled={pending} onClick={keep}>{pending ? <Busy>Saving…</Busy> : `Keep ${short(now.place.name)}, ${u.d(now.km!)}`}</button>
           <p className="muted">{now.leisurely ? "You ride the longer distance this day. Your other days stay leisurely." : "You ride this long day as it is."}</p>
         </div>
       )}
@@ -68,14 +70,14 @@ export default function ChangeEnd({ legId, later, reach, homeOver, now, finalEnd
           <p className="label">Ride on to a later stop</p>
           <div className="flex flex-wrap gap-2">
             {near.map((l) => (
-              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {l.km} km, currently {l.label.toLowerCase()}</button>
+              <button key={l.place.name} type="button" className="chip" onClick={() => setPlace(l.place)}>{short(l.place.name)}, {u.d(l.km)}, currently {l.label.toLowerCase()}</button>
             ))}
           </div>
         </div>
       )}
       {!place && (
         <div className="space-y-1">
-          <p className="label">Towns on your route{limit ? ` within ${limit} km${borderLimit ? ` (${borderLimit} km once over the border)` : ""}` : ""}</p>
+          <p className="label">Towns on your route{limit ? ` within ${u.d(limit)}${borderLimit ? ` (${u.d(borderLimit)} once over the border)` : ""}` : ""}</p>
           {!towns && !townError && <p className="muted text-sm"><Busy>Finding towns along the route…</Busy></p>}
           {townError && <p className="muted text-sm">{townError} You can still search for a place below.</p>}
           {towns && towns.length === 0 && <p className="muted text-sm">No towns found within reach. Search for a place below.</p>}
@@ -83,7 +85,7 @@ export default function ChangeEnd({ legId, later, reach, homeOver, now, finalEnd
             <div className="flex flex-wrap gap-2">
               {towns.map((t) => (
                 <button key={t.name} type="button" className="chip" onClick={() => setPlace({ name: t.name, lat: t.lat, lon: t.lon } as Place)}>
-                  {t.name}, {t.km} km{t.fuel ? ", fuel" : ""}
+                  {t.name}, {u.d(t.km)}{t.fuel ? ", fuel" : ""}
                 </button>
               ))}
             </div>
@@ -117,7 +119,7 @@ export default function ChangeEnd({ legId, later, reach, homeOver, now, finalEnd
       )}
       {place && hit?.home && hit.freed > 0 && !hit.wait && (
         <div className="space-y-2">
-          <p>{hit.km} km, straight home{homeOver ? `, ${homeOver}` : ""}. The trip ends {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier, and the {hit.freed > 1 ? "nights" : "night"} in between {hit.freed > 1 ? "are" : "is"} dropped.</p>
+          <p>{u.d(hit.km)}, straight home{homeOver ? `, ${homeOver}` : ""}. The trip ends {hit.freed > 1 ? `${hit.freed} days` : "a day"} earlier, and the {hit.freed > 1 ? "nights" : "night"} in between {hit.freed > 1 ? "are" : "is"} dropped.</p>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => save("earlier", "endHere", !!hit.fixed)}>{pending ? <Busy>Saving…</Busy> : `Ride home to ${short(place.name)}`}</button>
         </div>
       )}

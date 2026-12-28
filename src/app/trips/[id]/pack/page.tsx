@@ -9,8 +9,10 @@ import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
 import { me } from "@/lib/riders";
 import type { Leg } from "@/lib/types";
+import { units } from "@/lib/myUnits";
 
 export default async function Pack({ params }: { params: Promise<{ id: string }> }) {
+  const u = await units();
   const { id } = await params;
   const t = await tripWithWeather(+id);
   if (!t) notFound();
@@ -54,7 +56,7 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
           undated={isUndated(t.trip.start_date)}
           support={hasSupport(t.trip, t.legs)}
           items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}
-          clothing={lows.length && highs.length ? `${Math.min(...lows)}–${Math.max(...highs)}°` : undefined}
+          clothing={lows.length && highs.length ? u.temps(Math.min(...lows), Math.max(...highs)) : undefined}
         />
       </Screen>
     </>

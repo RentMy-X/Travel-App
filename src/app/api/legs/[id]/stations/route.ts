@@ -4,6 +4,7 @@ import { fuelContext, nextDayTank } from "@/app/actions";
 import { planFuel, stationsInReach } from "@/lib/fuel";
 import type { FuelPlan } from "@/lib/types";
 import { owns } from "@/lib/own";
+import { units } from "@/lib/myUnits";
 
 // Plain requests, not server actions: looking up stations can take a while and must not hold up other buttons.
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
  * Later stops are worked out again. If skipping leaves a gap beyond the bike's range, nothing changes and it says so.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const u = await units();
   const { id } = await params;
   if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
   const body = (await req.json()) as { action: "skip" | "choose"; stop: number; station: { lat: number; lon: number; label?: string } };
@@ -49,7 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const beyond = (p: FuelPlan | null) => (p?.stops.filter((s) => s.warn).length ?? 0) + (p?.warnings.filter((w) => /^No (fuel station|Refueling Point) found/.test(w)).length ?? 0);
   if (body.action === "skip" && beyond(plan) > beyond(old)) {
-    return Response.json({ error: `There's no other Refueling Point within the ${c.vehicle.max_km} km range here, so ${replaced ? `the stop ${/^(near|\d+ km from) /.test(replaced.name) ? "" : "in "}${replaced.name.split(" · ").pop()}` : "this stop"} stays.` }, { status: 409 });
+    return Response.json({ error: `There's no other Refueling Point within the ${u.d(c.vehicle.max_km)} range here, so ${replaced ? `the stop ${/^(near|\d+ km from) /.test(replaced.name) ? "" : "in "}${u.say(replaced.name.split(" · ").pop()!)}` : "this stop"} stays.` }, { status: 409 });
   }
   if (body.action === "skip") await sql`insert into travel.skipped_stations (lat, lon, label) values (${body.station.lat}, ${body.station.lon}, ${body.station.label ?? "Refueling Point"})`;
   await sql`update travel.legs set fuel = ${sql.json(plan)}, fuel_at = now(), fuel_error = null, fuel_pins = ${sql.json(pins)} where id = ${id}`;

@@ -1,4 +1,5 @@
 import type { FuelPlan } from "./types";
+import type { Units } from "./units";
 
 /** Gravel road on a day (Jesse, Dec 27), for the screens. How it is found: lib/surface.ts. */
 /** From and to in km from the start, and how many km of that are really this kind: a short bit of other road doesn't break a stretch. */
@@ -38,13 +39,13 @@ export const gravelKm = (s: Surface | null | undefined) => (s ? sum(s.gravel) : 
 export const unknownKm = (s: Surface | null | undefined) => (s ? sum(s.unknown) : 0);
 
 /** "226 km in 2 stretches, and 16 km with an unknown surface". */
-export function gravelText(s: Surface): string {
-  const g = gravelKm(s), u = unknownKm(s), n = s.gravel.length;
-  const a = g ? `${g} km in ${n === 1 ? "one stretch" : `${n} stretches`}` : "";
-  return a && u ? `${a}, and ${u} km with an unknown surface` : a || (u ? `${u} km with an unknown surface` : "None left after your answer");
+export function gravelText(s: Surface, u: Units): string {
+  const g = gravelKm(s), x = unknownKm(s), n = s.gravel.length;
+  const a = g ? `${u.d(g)} in ${n === 1 ? "one stretch" : `${n} stretches`}` : "";
+  return a && x ? `${a}, and ${u.d(x)} with an unknown surface` : a || (x ? `${u.d(x)} with an unknown surface` : "None left after your answer");
 }
 /** "From 97 to 251 km"; "Between" when there is other road in it. */
-export const partText = ([a, b, km]: [number, number, number?]) => (km !== undefined && km < b - a - 1 ? `Between ${a} and ${b} km` : a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`);
+export const partText = ([a, b, km]: [number, number, number?], u: Units) => (km !== undefined && km < b - a - 1 && u.n(a) !== u.n(b) ? `Between ${u.span(a, b, "and")}` : u.part(a, b));
 
 /** Beside every list of gravel road (Jesse, Dec 27). */
 export const SURFACE_NOTE = "Road surfaces come from outside map data and may be wrong. Check locally before you ride.";

@@ -14,6 +14,7 @@ import PlacePicker from "./PlacePicker";
 import { ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import type { TipDraft } from "./TipHost";
+import { useUnits } from "./UnitsProvider";
 
 type Station = { lat: number; lon: number; name: string; m: number };
 const FUEL: { s: FuelStatus; sub: string }[] = [
@@ -22,13 +23,13 @@ const FUEL: { s: FuelStatus; sub: string }[] = [
   { s: "closed", sub: "Left out of your trips until you say it's open again" },
   { s: "open", sub: "The app may use it again" },
 ];
-const far = (m: number) => (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m away` : `${(m / 1000).toFixed(1)} km away`);
 
 /**
  * A tip's details, over the whole screen. It is part of every page rather than a page of its own, so it also opens
  * without signal.
  */
 export default function TipForm({ start, waiting, close, save }: { start: TipDraft; waiting?: LocalTip; close: () => void; save: (t: TipInput, done: string) => Promise<void> }) {
+  const u = useUnits();
   const [t, setT] = useState<TipDraft>(start);
   const [picking, setPicking] = useState(start.lat == null);
   const [photo, setPhoto] = useState<string | null | undefined>(waiting?.photo);
@@ -102,7 +103,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
 
   const src = photo ?? (photo === undefined && start.has_photo ? `/api/tips/${start.id}/photo` : null);
   const when = [fmtDay(tipDay(t)).replace(",", ""), start.source === "gps" ? tipTime(t) : ""].filter(Boolean).join(", ");
-  const where = t.place ? t.place[0].toUpperCase() + t.place.slice(1) : t.source === "gps" ? "Where you tapped" : "The spot you chose";
+  const where = t.place ? u.say(t.place[0].toUpperCase() + t.place.slice(1)) : t.source === "gps" ? "Where you tapped" : "The spot you chose";
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[1600] overflow-y-auto overscroll-contain bg-paper">
       <ScreenHead title={title} onBack={leave} sub={when} />
@@ -157,7 +158,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
               <div role="radiogroup" aria-label="Which Refueling Point?">
                 {stations.map((s) => {
                   const on = !!t.station && t.lat === s.lat && t.lon === s.lon;
-                  return <StationRow key={`${s.lat},${s.lon}`} on={on} title={s.name} sub={far(s.m)} pick={() => set({ lat: s.lat, lon: s.lon, radius_m: 150, station: true, noStation: false })} />;
+                  return <StationRow key={`${s.lat},${s.lon}`} on={on} title={s.name} sub={u.near(s.m)} pick={() => set({ lat: s.lat, lon: s.lon, radius_m: 150, station: true, noStation: false })} />;
                 })}
                 <StationRow on={!!t.noStation} title="Not in this list" sub="The tip goes with the spot itself" pick={() => set({ lat: spot!.lat, lon: spot!.lon, radius_m: 150, station: true, noStation: true })} />
               </div>
@@ -167,7 +168,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
 
         <section>
           <label className="h2 mb-2 block" htmlFor="tip-note">What should riders know?</label>
-          <textarea id="tip-note" className="input min-h-28" maxLength={2000} value={t.note} onChange={(e) => set({ note: e.target.value })} placeholder={t.type === "food" ? "Great coffee, opens at 7" : t.type === "road" ? "Potholes for the next 20 km" : t.type === "scenic" ? "Follows the river for about 15 km" : "A few words are enough"} />
+          <textarea id="tip-note" className="input min-h-28" maxLength={2000} value={t.note} onChange={(e) => set({ note: e.target.value })} placeholder={t.type === "food" ? "Great coffee, opens at 7" : t.type === "road" ? `Potholes for the next ${u.d(20)}` : t.type === "scenic" ? `Follows the river for about ${u.d(15)}` : "A few words are enough"} />
           {src && (
             <div className="mt-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}

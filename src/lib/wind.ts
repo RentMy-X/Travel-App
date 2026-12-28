@@ -2,6 +2,7 @@ import { fetchJson } from "./http";
 import { daysBetween } from "./dates";
 import { haversineKm } from "./geo";
 import type { Leg } from "./types";
+import type { Units } from "./units";
 
 /**
  * Headwind warnings (Jesse, Dec 22): only for riding days in the next few days, only wind from the front or
@@ -127,11 +128,11 @@ export async function checkWind(leg: Leg): Promise<WindResult> {
   return { day: leg.day, route_km: leg.fuel?.route_km ?? 0, warnings: warningsFrom(leg, samples, readings), checked_at: new Date().toISOString() };
 }
 
-export function windText(w: WindWarning): string {
+export function windText(w: WindWarning, u: Units): string {
   const where = w.from === w.to ? `around ${w.from}` : `between ${w.from} and ${w.to}`;
   const kind = w.angled ? "Strong wind from the front at an angle" : "Strong headwind";
-  const gust = w.gust_kmh && w.gust_kmh >= w.kmh + 10 ? `, gusts up to ${w.gust_kmh} km/h` : "";
-  return `${kind} expected ${where}, about ${w.kmh} km/h${gust}. You may use more fuel and take longer.`;
+  const gust = w.gust_kmh && w.gust_kmh >= w.kmh + 10 ? `, gusts up to ${u.speed(w.gust_kmh)}` : "";
+  return `${kind} expected ${where}, about ${u.speed(w.kmh)}${gust}. You may use more fuel and take longer.`;
 }
 
 /** A saved check is still good for 3 hours, for the same day and route. */
