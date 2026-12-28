@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { actionIds } from "./actionIds.mjs";
 import { seed } from "./seed.mjs";
 
-const NAME = "beta", PORT = 3213, PG = "127.0.0.1:5544", SHOTS = process.env.SHOTS, bad = [];
+const NAME = "beta", PORT = 3214, PG = "127.0.0.1:5544", SHOTS = process.env.SHOTS, bad = [];
 let checks = 0;
 const ok = (yes, what) => { checks++; if (!yes) { bad.push(what); console.log("  FAIL", what); } };
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
@@ -42,9 +42,10 @@ let server;
 const stop = () => { try { process.kill(-server.pid); } catch { /* gone */ } };
 process.on("exit", stop);
 async function at(clock, needsApp = true) {
-  if (server) { stop(); await new Promise((r) => server.once("exit", r)); }
+  if (server) { stop(); if (server.exitCode === null && !server.signalCode) await new Promise((r) => server.once("exit", r)); }
   if (!needsApp) return;
   server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT)], { env: { ...process.env, CLOCK: clock, NODE_OPTIONS: `--import ${process.cwd()}/test/clock.mjs`, DATABASE_URL: `postgres://travel_app@${PG}/${NAME}`, GEOAPIFY_KEY: "", GEOAPIFY_API_KEY: "" }, stdio: ["ignore", "ignore", process.env.SHOW ? "inherit" : "ignore"], detached: true });
+  server.once("exit", (code) => { if (code) { console.log(`The app stopped by itself (${code}). Run with SHOW=1.`); process.exit(1); } });
   for (let i = 0; ; i++) { try { if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break; } catch { /* not yet */ } if (i > 80) throw new Error("The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
 }
 const get = async (who, url, init = {}) => { const r = await fetch(`http://localhost:${PORT}${url}`, { redirect: "manual", ...init, headers: { cookie: `travel_rider=${token(who)}`, ...init.headers } }); return { status: r.status, text: (await r.text()).replaceAll("<!-- -->", "").replaceAll("&#x27;", "'") }; };
