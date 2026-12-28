@@ -22,12 +22,12 @@ const YEAR = 365 * DAY;
 /** Wrong passwords within a quarter of an hour, before the app makes someone wait: for one login on one connection, and for all logins from one connection. */
 const TRIES = 8, TRIES_IP = 30, WAIT_MIN = 15;
 
-const door = <T>(work: (tx: TransactionSql) => Promise<T>) => raw.begin(async (tx) => {
+export const door = <T>(work: (tx: TransactionSql) => Promise<T>) => raw.begin(async (tx) => {
   await tx`select set_config('travel.door', 'open', true)`;
   return work(tx);
 }) as Promise<T>;
-const scramble = (token: string) => createHash("sha256").update(token).digest("hex");
-const newToken = () => randomBytes(32).toString("base64url");
+export const scramble = (token: string) => createHash("sha256").update(token).digest("hex");
+export const newToken = () => randomBytes(32).toString("base64url");
 
 // ---------- Passwords ----------
 export const MIN_PASSWORD = 10;
@@ -336,7 +336,7 @@ export async function admin(): Promise<Rider | null> {
   const r = await rider();
   return r.is_admin ? r : null;
 }
-async function adminDoor<T>(work: (tx: TransactionSql, me: Rider) => Promise<T>): Promise<T> {
+export async function adminDoor<T>(work: (tx: TransactionSql, me: Rider) => Promise<T>): Promise<T> {
   const r = await admin();
   if (!r) throw new Error("Only an admin can do this.");
   return door((tx) => work(tx, r));
@@ -349,7 +349,7 @@ export async function listRiders(): Promise<RiderRow[]> {
     .map(({ kind, expires, ...r }) => ({ ...r, id: Number(r.id), link: kind && expires ? { kind, expires } : null })));
 }
 
-async function makeLink(tx: TransactionSql, by: number, who: number, kind: "invite" | "reset") {
+export async function makeLink(tx: TransactionSql, by: number, who: number, kind: "invite" | "reset") {
   const token = newToken();
   await tx`delete from travel.links where rider_id = ${who}`;
   await tx`insert into travel.links (token, rider_id, kind, made_by, expires_at) values (${scramble(token)}, ${who}, ${kind}, ${by}, now() + make_interval(hours => ${kind === "invite" ? INVITE_DAYS * 24 : RESET_HOURS}))`;

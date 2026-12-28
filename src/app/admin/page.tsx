@@ -5,6 +5,7 @@ import { fmtDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { townList } from "@/lib/names";
 import { admin, listRiders } from "@/lib/riders";
+import { listSignups } from "@/lib/signups";
 
 type Totals = { trips: number; km: number; ridden: number; tripDays: number | null; activeDays: number; riders: number; pdfs: number; tips: number };
 
@@ -15,6 +16,7 @@ export default async function Admin() {
   const waiting = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}
     union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}`;
   const n = waiting.reduce((x, r) => x + r.n, 0);
+  const signups = await listSignups(), fresh = signups?.filter((s) => s.state === "new").length ?? 0;
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
   const stats: [string, string][] = [
@@ -28,6 +30,7 @@ export default async function Admin() {
       <ScreenHead back="/settings" title="Admin page" sub="Only admins see this" />
       <Screen className="space-y-6 !pb-16">
         <section>
+          {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={fresh ? "Riders who want to join the test" : "Nobody new"} right={fresh ? <span className="tag">{fresh} new</span> : undefined} />}
           <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
           {townList().version > 0 && <RowLink href="/admin/names" icon="map" title="Town names" sub="New and old names, for all riders" />}
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />

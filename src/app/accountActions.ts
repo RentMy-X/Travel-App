@@ -8,6 +8,7 @@ import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/admin";
 import { near } from "@/lib/names";
 import { namesChanged } from "@/lib/townNames";
+import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
 import {
   changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
 } from "@/lib/riders";
@@ -170,4 +171,31 @@ export async function removeTownName(id: number): Promise<{ error?: string }> {
   namesChanged();
   revalidatePath("/", "layout");
   return r ? {} : { error: "This town is no longer on the list. Reload the page." };
+}
+
+// ---------- Sign-ups for the beta test ----------
+export async function judgeSignup(id: number, status: "waiting" | "declined"): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const ok = (status === "waiting" || status === "declined") && await setSignup(Number(id), status);
+  revalidatePath("/", "layout");
+  return ok ? {} : { error: "This rider was invited or deleted in the meantime. Reload the page." };
+}
+export async function inviteFromSignup(id: number): Promise<{ url: string } | { error: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const r = await inviteSignup(Number(id));
+  revalidatePath("/", "layout");
+  return "token" in r && r.token ? { url: await linkUrl(r.token) } : { error: r.error ?? "This didn't work." };
+}
+export async function removeSignup(id: number): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  await deleteSignup(Number(id));
+  revalidatePath("/", "layout");
+  redirect("/admin/signups");
+}
+/** The script for the Google Form, with a new key in it. Shown once, like an invitation. */
+export async function connectForm(): Promise<{ script: string } | { error: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const key = await newKey(), url = (await linkUrl("")).replace(/\/join\/$/, "/api/signups");
+  revalidatePath("/admin", "layout");
+  return { script: formScript(url, key) };
 }

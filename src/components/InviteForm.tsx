@@ -9,7 +9,7 @@ import Icon from "./Icon";
 import { Busy } from "./Spinner";
 
 /** A link that lets somebody in, to send on. It is shown only now: the app itself keeps no readable copy. */
-export function LinkReady({ name, url, kind }: { name: string; url: string; kind: "invite" | "reset" }) {
+export function LinkReady({ name, url, kind, phone = "" }: { name: string; url: string; kind: "invite" | "reset"; phone?: string }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const text = kind === "invite" ? `Hi ${name}, here is your invitation to plan motorcycle trips with my app. The link works once, for 7 days: ${url}` : `Hi ${name}, choose a new password for the trips app here. The link works once, for 24 hours: ${url}`;
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied("yes"); } catch { setCopied("no"); } };
@@ -19,7 +19,7 @@ export function LinkReady({ name, url, kind }: { name: string; url: string; kind
         <h2 className="text-[17px] font-bold">{name}&apos;s link is ready</h2>
         <p className="mt-1 text-[15px] leading-snug">It works once, for {kind === "invite" ? "7 days" : "24 hours"}. Send it only to {name}: whoever opens it first gets the login. You see the link only now. If it gets lost, make a new one.</p>
       </section>
-      <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Send with WhatsApp</a>
+      <a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Send with WhatsApp</a>
       <button type="button" className="btn-ghost w-full !border-[#b9bcbe] !text-[17px]" onClick={copy}><Icon name={copied === "yes" ? "check" : "copy"} size={20} />{copied === "yes" ? "Copied" : "Copy the link"}</button>
       {copied === "no" && <p className="rounded-xl border border-line p-3 text-[15px] break-all select-all">{url}</p>}
     </>
