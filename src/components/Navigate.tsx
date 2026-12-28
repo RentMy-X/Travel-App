@@ -7,9 +7,14 @@ import { geoLink, googleParts, googleTo, wazeTo, type NavPoint } from "@/lib/nav
 /**
  * Navigation buttons (Jesse, Dec 22): the phone decides which app opens. On Android a geo: link brings up the phone's
  * own choice (Google Maps, Waze or the default). iPhones don't offer that for geo: links, so there we show both apps.
+ * A computer does nothing at all with a geo: link, so everything else gets Google Maps in a new tab (Jesse, Dec 28).
  */
-const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
-const useApple = () => useSyncExternalStore(() => () => {}, isApple, () => false);
+type Device = "android" | "apple" | "other";
+const device = (): Device => /Android/.test(navigator.userAgent) ? "android"
+  : /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document ? "apple" : "other";
+const useDevice = () => useSyncExternalStore<Device>(() => () => {}, device, () => "other");
+/** Where the one button goes, on everything but an iPhone. */
+const oneLink = (d: Device, { place, label }: To) => (d === "android" ? { href: geoLink(place, label) } : { href: googleTo(place), target: "_blank", rel: "noreferrer" });
 
 /** A riding day with its stops: Google Maps directions (in parts of at most 3 stops, which is what a phone accepts). */
 export function NavigateDay({ points, timing = false }: { points: NavPoint[]; timing?: boolean }) {
@@ -42,23 +47,23 @@ export const StretchIcon = ({ url, label }: { url: string | null; label: string 
 
 /** Navigate to one place, as a small square button in a list. On an iPhone both apps are offered. */
 export function NavigateIcon({ place, label }: To) {
-  const apple = useApple();
-  return apple ? (
+  const on = useDevice();
+  return on === "apple" ? (
     <span className="flex gap-1.5">
       <a href={googleTo(place)} target="_blank" rel="noreferrer" aria-label={`Google Maps to ${label}`} className={box}>Google</a>
       <a href={wazeTo(place)} target="_blank" rel="noreferrer" aria-label={`Waze to ${label}`} className={box}>Waze</a>
     </span>
-  ) : <a href={geoLink(place, label)} aria-label={`Navigate to ${label}`} className={box}><Icon name="nav" size={20} /></a>;
+  ) : <a {...oneLink(on, { place, label })} aria-label={`Navigate to ${label}`} className={box}><Icon name="nav" size={20} /></a>;
 }
 
 /** The big Navigate button of a screen. `url`: Google Maps past spots on the way, for a road that no app would take by itself. */
 export function NavigateBig({ place, label, className = "btn w-full", url }: To & { className?: string; url?: string | null }) {
-  const apple = useApple();
+  const on = useDevice();
   if (url) return <a href={url} target="_blank" rel="noreferrer" className={className}><Icon name="nav" size={24} />Navigate</a>;
-  return apple ? (
+  return on === "apple" ? (
     <span className="grid grid-cols-2 gap-2">
       <a href={googleTo(place)} target="_blank" rel="noreferrer" className={className}>Google Maps</a>
       <a href={wazeTo(place)} target="_blank" rel="noreferrer" className={className}>Waze</a>
     </span>
-  ) : <a href={geoLink(place, label)} className={className}><Icon name="nav" size={24} />Navigate</a>;
+  ) : <a {...oneLink(on, { place, label })} className={className}><Icon name="nav" size={24} />Navigate</a>;
 }
