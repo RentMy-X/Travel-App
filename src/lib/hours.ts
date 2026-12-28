@@ -82,6 +82,14 @@ function twistyShare({ route_km, twisty_km = 0, twisty_at = [] }: Road): (km: nu
   return (km) => (twisty_at.some(([x, y]) => km >= x && km <= y) ? on : off);
 }
 
+/** Twisty km between two points of a road, in km from the start. */
+export function twistyKm(road: Omit<Road, "line">, from: number, to: number): number {
+  const share = twistyShare({ ...road, line: [] }), step = 2;
+  let sum = 0;
+  for (let k = from; k < to; k += step) { const d = Math.min(step, to - k); sum += share(k + d / 2) * d; }
+  return sum;
+}
+
 /** The share of a piece of road, from and to in km, that counts as gravel. */
 function gravelShare(s: Surface | null | undefined): (from: number, to: number) => number {
   const parts = s ? [...s.gravel, ...s.unknown] : [];

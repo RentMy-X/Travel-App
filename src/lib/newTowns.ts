@@ -97,7 +97,7 @@ function direct(t: T): (l: Leg) => boolean {
 }
 
 /** A visit after which the rider rode on: with other days, that is a new question. */
-const asked = (p: Place): Place => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.visit ? { visit: p.visit } : {}), ...(p.back ? { back: true } : {}) });
+const asked = (p: Place): Place => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.visit ? { visit: p.visit } : {}), ...(p.back ? { back: true } : {}), ...(p.scenic ? { scenic: true } : {}) });
 
 /**
  * The trip without the app's own towns, ready to be split into days again. `fixed` rides are left as they are.
@@ -115,6 +115,8 @@ export function withoutTowns(t: T, limit: number, today: string, auto = false, d
   }
   const gone = only ? new Set([...all].filter((l) => only.has(l))) : all;
   const viaOf = (l: Leg) => (drop ? l.via.filter((v) => !drop.includes(v)) : l.via);
+  // A scenic road (lib/scenicRoads.ts) goes with the towns: the app looks for one again.
+  const own = (r: PlannedLeg): PlannedLeg => (r.fixed ? r : { ...r, via: r.via.filter((v) => !v.scenic) });
   const splits = auto ? direct(t) : () => true;
   const legs: PlannedLeg[] = [];
   let open: PlannedLeg | null = null;
@@ -124,8 +126,8 @@ export function withoutTowns(t: T, limit: number, today: string, auto = false, d
     const ride: PlannedLeg = joined
       ? { ...joined, day: l.day, to: l.to_place, via: [...joined.via, ...(l.from_place.visit ? [l.from_place] : []), ...viaOf(l)].map(asked) }
       : { day: l.day, from: l.from_place, to: l.to_place, via: viaOf(l), fixed: only ? !only.has(l) : l.mode === "air" || l.day <= today || !!l.own_km || limitState(l, limit) === "accepted" || !splits(l) };
-    if (gone.has(l)) open = { ...ride, fixed: false };
-    else { legs.push(ride); open = null; }
+    if (gone.has(l)) open = own({ ...ride, fixed: false });
+    else { legs.push(own(ride)); open = null; }
   }
   const dropped = new Set([...gone].map((l) => nightAfter(t.stays, l)));
   return { legs, stays: t.stays.filter((s) => !dropped.has(s)).map((s) => ({ place: s.place, check_in: s.check_in, check_out: s.check_out, added: s.added, ...(s.fixed ? { fixed: s.check_in } : {}) })) };
@@ -139,7 +141,7 @@ export function passedAgain({ trip, legs }: Pick<T, "trip" | "legs">, today: str
   if (trip.direction !== "return" || trip.towns_km == null || trip.suggest_stops) return [];
   const been: Place[] = [], again: Place[] = [];
   for (const l of legs) {
-    if (l.mode !== "air" && l.day > today) again.push(...l.via.filter((v) => !v.back && been.some((b) => samePlace(b, v))));
+    if (l.mode !== "air" && l.day > today) again.push(...l.via.filter((v) => !v.back && !v.scenic && been.some((b) => samePlace(b, v))));
     been.push(...l.via, l.to_place);
   }
   return again;

@@ -8,6 +8,7 @@ import { ownWrong } from "@/lib/limits";
 import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
 import { setOwnDay, shortenDay } from "@/lib/ownDay";
 import { isRoad } from "@/lib/roads";
+import { scenicTrip } from "@/lib/scenicRoads";
 import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
@@ -25,7 +26,7 @@ const moved = "The trip was changed in the meantime, so nothing was saved. Pleas
 const no = (error: string, status: number) => Response.json({ error }, { status });
 
 /**
- * Another bike, pace or kind of road for a trip. When the app's towns are too far apart for it, new towns are chosen without asking, and
+ * Another bike, pace or kind of road for a trip, or the direct road instead of the scenic ones. When the app's towns are too far apart for it, new towns are chosen without asking, and
  * the change is only saved together with them: if that fails, the trip stays as it was. If a trip with dates gets longer, the
  * answer is a question first (`ask`), and the rider's choice comes back with the same plan. So it is when a place on fixed days
  * can't be reached in time any more (`fixAsk`).
@@ -39,8 +40,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 async function changeTrip(req: Request, id: string, run: Run): Promise<Response> {
   const b = (await req.json().catch(() => ({}))) as Body;
   if (b.day != null) return changeDay(b, id);
-  const c: Change = b.bike != null ? { bike: Number(b.bike) } : b.road != null ? { road: b.road } : b.pace === "own" ? { pace: "own", own: b.own } : { pace: b.pace };
-  if (c.bike != null) {
+  const c: Change = b.scenic === false ? { scenic: false } : b.bike != null ? { bike: Number(b.bike) } : b.road != null ? { road: b.road } : b.pace === "own" ? { pace: "own", own: b.own } : { pace: b.pace };
+  if (c.scenic === false) { /* nothing to check */ } else if (c.bike != null) {
     const [v] = Number.isInteger(c.bike) ? await sql`select id from travel.vehicles where rider_id = ${await me()} and id = ${c.bike} and kind = 'motorcycle'` : [];
     if (!v) return no("That motorcycle no longer exists. Reload the page.", 400);
   } else if (c.road != null) {
@@ -57,8 +58,12 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
     if (wrong) return no(wrong, 400);
   }
   const limit = first ? await limitAfter(t, first, c) : 0;
+  if (c.scenic === false) {
+    if (!scenicTrip(legs) || !first) return Response.json({ ok: true }); // already done, for example in another tab
+    for (const l of legs) if (l.day > today()) l.from_place = { ...l.from_place, ride: "direct" };
+  }
   // Other roads take other hours, so the towns the app chose are chosen again.
-  if (!first || !(c.road ? movesTowns(t, today()) : mustReplan(trip, limit, today()))) {
+  if (!first || !(c.road || c.scenic === false ? movesTowns(t, today()) : mustReplan(trip, limit, today()))) {
     const before = first ? await limitAfter(t, first) : 0;
     await change();
     if (first && !c.road) await noteBigger(t, before, limit);
@@ -76,7 +81,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
       const nights = (s: { added: boolean; keep?: boolean }[]) => s.filter((x) => x.added).length;
       // Hardly any towns found along the road: the towns there were are better. Days that are too long say so.
       const less = nights(p.stays) - nights(t.stays);
-      if (p.gaps && (c.pace === "own" ? less < 0 : less <= 0)) {
+      if (p.gaps && c.scenic !== false && (c.pace === "own" ? less < 0 : less <= 0)) {
         await change();
         await clearTownWork(id);
         await sql`update travel.trips set towns_km = ${limit} where id = ${id}`;
@@ -85,7 +90,7 @@ async function changeTrip(req: Request, id: string, run: Run): Promise<Response>
       }
       plan = { legs: p.legs, stays: p.stays, end: p.end };
     }
-    const r = await settleAndSave(t, first, plan, sig, limit, c, b, !!c.road);
+    const r = await settleAndSave(t, first, plan, sig, limit, c, b, !!c.road || c.scenic === false);
     if (r.ok && (await r.clone().json()).ok) await clearTownWork(id);
     return r;
   } catch (e) {

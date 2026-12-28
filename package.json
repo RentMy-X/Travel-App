@@ -12,6 +12,7 @@
     "test:names": "node --experimental-strip-types test/names.mjs",
     "test:sort": "node test/sort.mjs",
     "test:units": "node --experimental-strip-types test/units.mjs",
+    "test:scenic": "node test/scenic.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

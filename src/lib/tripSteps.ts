@@ -81,8 +81,8 @@ export function whyNight(t: T, l: Leg, limitOf: LimitOf, u: Units): string | nul
   const km = l.fuel.route_km + next.fuel.route_km;
   const inKm = lim.hours?.byKm.km ?? lim.km, total = (lim.hours?.total ?? 0) + (limitOf(next, true).hours?.total ?? 0);
   if (km <= inKm + stretchKm(inKm, pace)) return total <= lim.maxHours + HOURS_SLACK ? null
-    : `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it about ${hoursText(total)} of riding, and your limit is ${hoursText(lim.maxHours)} a day.`;
-  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${u.d(km)}, and ${lim.own === inKm ? "your own maximum is" : lim.leisurely ? "your leisurely pace is" : "your limit is"} ${u.d(inKm)} a day.`;
+    : `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it about ${hoursText(total)} of riding, and your maximum for this day is ${hoursText(lim.maxHours)}.`;
+  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${u.d(km)}, and your maximum for this day is ${u.d(inKm)}.`;
 }
 
 /** The yellow tag on a day in the list. */

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { acceptOverLimit, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { acceptOverLimit, directDay, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
 import { ferryName } from "@/lib/ferry";
 import { borderDayKm, hoursText, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
@@ -40,8 +40,11 @@ export default function DayNotes({ leg, limit, base, night, shortDay }: { leg: L
   });
   if (pref?.park_km) notes.push({ key: "park", icon: "ask", warn: true, text: `About ${u.d(pref.park_km)} goes through a national park. Many parks don't allow motorcycles, so check before you go.` });
   const mine = !!limit.own && (limit.km === limit.own || !!limit.longer); // what counts is the rider's own maximum, not what comes off for a border or a ferry
-  if (leg.own_km) notes.push({ key: "own", icon: "check", text: `Your own maximum for this day is ${u.d(leg.own_km)}.`, action: <Link href={`${base}/change?do=max`} className="lnk">Change</Link> });
-  if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, send the day to Beeline. By itself, a navigation app may take the motorway." });
+  if (leg.own_km) notes.push({ key: "own", icon: "check", text: `Your maximum for this day is ${u.d(leg.own_km)}.`, action: <Link href={`${base}/change?do=max`} className="lnk">Change</Link> });
+  const scenic = leg.via.filter((v) => v.scenic).map((v) => short(v.name));
+  if (scenic.length) notes.push({ key: "scenic", icon: "scenic", text: `You ride through ${scenic.length > 1 ? `${scenic.slice(0, -1).join(", ")} and ` : ""}${scenic[scenic.length - 1]}, on scenic roads${f.calm && !pref?.guide ? " and off motorways" : ""}. To keep to this road, send the day to Beeline. By itself, a navigation app may take another road.`,
+    action: change("scenic", "Take the direct road this day", () => directDay(leg.id)) });
+  else if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, send the day to Beeline. By itself, a navigation app may take the motorway." });
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${u.d(f.route_km)}, ${u.gap(f.route_km, limit.km)} over your ${u.d(limit.km)} limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
@@ -49,7 +52,7 @@ export default function DayNotes({ leg, limit, base, night, shortDay }: { leg: L
   if (shortDay === "accepted") notes.push({ key: "short", icon: "check", text: `You accepted this short day: ${u.d(f.route_km)}.`, action: change("short", "Undo", () => keepShortDay(leg.id, false)) });
   if (night) notes.push({ key: "night", icon: "bed", text: night });
   if (limit.longer?.auto) notes.push({ key: "ok", icon: "check", text: `A slightly longer day: ${u.d(f.route_km)}, where your leisurely pace is up to ${u.d(limit.longer.leisurelyKm)}.`, action: <Link href={`${base}/sleep`} className="lnk">Add a night on the way</Link> });
-  else if (limit.longer && limit.own) notes.push({ key: "ok", icon: "check", text: `You ride on to ${short(leg.to_place.name)} this day: ${u.d(f.route_km)}, where your own maximum is ${u.d(limit.own)}.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
+  else if (limit.longer && limit.own) notes.push({ key: "ok", icon: "check", text: `You ride on to ${short(leg.to_place.name)} this day: ${u.d(f.route_km)}, and your maximum for this day is ${u.d(limit.own)}.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   else if (limit.longer) notes.push({ key: "ok", icon: "check", text: `You chose a longer day: ${u.d(f.route_km)}, where your leisurely pace is up to ${u.d(limit.longer.leisurelyKm)}. Your other days stay leisurely.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
   if (limit.border) notes.push({ key: "border", icon: "border", text: mine ? `Border crossing (${limit.border.join(", ")}). Allow for time at the border.` : `Border crossing (${limit.border.join(", ")}). ${limit.fullKm ? `The limit drops from ${u.span(limit.fullKm, borderDayKm(limit.fullKm, limit.border))}` : `The limit is ${u.d(limit.km)}`}, ${slowBorder(limit.border) ? "so that a long wait doesn't have you riding after dark" : "for time at the border"}.` });
   // Always the same two choices, the ferry first (Jesse, Dec 27), with the one the day has now marked.
