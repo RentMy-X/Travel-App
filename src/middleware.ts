@@ -9,7 +9,12 @@ const OPEN = /^\/(login|unlock|offline|beta|privacy|api\/health|api\/signups|joi
  * and address itself (lib/riders.ts), because that needs the database.
  */
 export async function middleware(request: NextRequest) {
-  if (OPEN.test(request.nextUrl.pathname) || request.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
+  if (OPEN.test(request.nextUrl.pathname) || request.cookies.get(SESSION_COOKIE)?.value) {
+    // The screen that is asked for, so that a rider gets back to it after the safety warning (rider() in lib/riders.ts).
+    const headers = new Headers(request.headers);
+    headers.set("x-path", request.nextUrl.pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   const url = request.nextUrl.clone();
   url.pathname = "/login";
   url.search = "";

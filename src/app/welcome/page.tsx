@@ -4,17 +4,20 @@ import BetaNotice from "@/components/BetaNotice";
 import BikeIcon from "@/components/BikeIcon";
 import Door from "@/components/Door";
 import TourOffer from "@/components/TourOffer";
-import { rider } from "@/lib/riders";
+import { currentRider } from "@/lib/riders";
 import { vehicles } from "@/lib/trips";
 
 export const dynamic = "force-dynamic";
 
-/** A new rider's first screens, one after the other: the Beta notice, the first bike, and the offer of the Welcome Tour. */
-export default async function Welcome() {
-  const r = await rider();
-  if (r.welcome === "beta") return <BetaNotice />;
+/**
+ * A new rider's first screens, one after the other: the safety warning, the first bike, and the offer of the Welcome Tour.
+ * A rider who already uses the app only gets the warning, when it is new or changed, and then goes on to the screen they wanted (`to`).
+ */
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ to?: string | string[] }> }) {
+  const r = (await currentRider()) ?? redirect("/login"), { to } = await searchParams;
+  if (!r.agreed || r.welcome === "beta") return <BetaNotice again={r.welcome === "done"} />;
   if (r.welcome === "bike") return <BikeWizard />;
-  if (r.welcome === "done") redirect("/");
+  if (r.welcome === "done") redirect(typeof to === "string" && /^\/[\w-][\w/-]*$/.test(to) ? to : "/");
   const bike = (await vehicles()).find((v) => v.kind === "motorcycle");
   return (
     <Door title="Your bike is ready">

@@ -12,7 +12,7 @@ import { near } from "@/lib/names";
 import { namesChanged } from "@/lib/townNames";
 import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
 import {
-  changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
+  accept, changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
 } from "@/lib/riders";
 
 type TownRow = { id: number; map_name: string; name: string; old_name: string | null; also: string[]; lat: number; lon: number; active: boolean };
@@ -56,9 +56,9 @@ export async function deleteMyAccount(password: string): Promise<{ error?: strin
 }
 
 // ---------- A new rider ----------
-/** The rider read the Beta notice. */
-export async function understood() {
-  if ((await currentRider())?.welcome === "beta") await setWelcome("bike");
+/** The rider accepts the safety warning, in the version that was on the screen. */
+export async function understood(version: number) {
+  await accept(Number(version));
   revalidatePath("/", "layout");
 }
 /** The tour was seen, stopped or skipped. */

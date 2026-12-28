@@ -4,15 +4,16 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { TransactionSql } from "postgres";
 import { SESSION_COOKIE } from "./auth";
-import { today } from "./dates";
+import { fmtDay, today } from "./dates";
+import { NOTICE, noticeText } from "./notice";
 import { raw } from "./rawDb";
 import { freshNames } from "./townNames";
 
 /**
- * Riders and their logins: the only code that reads or writes the tables riders, sessions, links, tries and usage. The
+ * Riders and their logins: the only code that reads or writes the tables riders, sessions, links, tries, usage and agreements. The
  * database refuses those tables to all other code (the "door" below, db/0026_riders_lock.sql).
  */
-export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done" };
+export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean };
 /** What an admin may see of a rider: never their trips, bikes or activity. */
 export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
 
@@ -88,7 +89,8 @@ async function lookUp(token: string): Promise<Rider | null> {
   if (!/^[\w-]{43}$/.test(token)) return null;
   const key = scramble(token), now = today();
   return door(async (tx) => {
-    const [r] = await tx<(Rider & { seen: string })[]>`select r.id, r.name, r.email, r.is_admin, r.welcome, s.seen_on::text as seen
+    const [r] = await tx<(Rider & { seen: string })[]>`select r.id, r.name, r.email, r.is_admin, r.welcome, s.seen_on::text as seen,
+        exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version >= ${NOTICE.version}) as agreed
       from travel.sessions s join travel.riders r on r.id = s.rider_id
       where s.token = ${key} and not r.blocked and s.created_at > now() - interval '1 year'`;
     if (!r) return null;
@@ -113,9 +115,17 @@ export async function currentRider(): Promise<Rider | null> {
   }
   return hit;
 }
-/** The rider who is logged in; anybody else goes to the login screen. */
+/**
+ * The rider who is logged in; anybody else goes to the login screen, and a rider who hasn't accepted the safety warning goes there
+ * first, then back to the screen they wanted. Only for screens and what is tapped on them: addresses that send data (/api, the PDF)
+ * go on, so that spoken alerts and tips that wait for signal aren't lost during a ride. The path comes from src/middleware.ts.
+ */
 export async function rider(): Promise<Rider> {
   const r = (await currentRider()) ?? redirect("/login");
+  if (!r.agreed) {
+    const path = (await headers()).get("x-path") ?? "/";
+    if (!/^\/api\/|\/pdf$/.test(path)) redirect(r.welcome === "done" && path !== "/" ? `/welcome?to=${encodeURIComponent(path)}` : "/welcome");
+  }
   await freshNames(raw);
   return r;
 }
@@ -242,6 +252,18 @@ export async function setWelcome(step: Rider["welcome"]) {
   r.welcome = step;
 }
 
+/** The rider accepts the safety warning. Not saved when they saw an older version than the current one: the screen then shows the new one. */
+export async function accept(version: number) {
+  const r = (await currentRider()) ?? redirect("/login");
+  if (version !== NOTICE.version) return;
+  const next = r.welcome === "beta" ? "bike" : r.welcome;
+  await door(async (tx) => {
+    await tx`insert into travel.agreements (rider_id, version, wording) values (${r.id}, ${version}, ${noticeText()}) on conflict do nothing`;
+    if (next !== r.welcome) await tx`update travel.riders set welcome = ${next} where id = ${r.id}`;
+  });
+  r.agreed = true; r.welcome = next;
+}
+
 /** Count a trip PDF, for the totals on the admin page. */
 export async function countPdf() {
   const id = await me();
@@ -348,6 +370,19 @@ export async function listRiders(): Promise<RiderRow[]> {
     from travel.riders r left join travel.links l on l.rider_id = r.id and l.expires_at > now() order by r.joined_at nulls last, r.id`)
     .map(({ kind, expires, ...r }) => ({ ...r, id: Number(r.id), link: kind && expires ? { kind, expires } : null })));
 }
+
+/** Per rider who joined: the last version of the safety warning they accepted, and when ("2026-12-28 16:20", South African time). */
+export type Agreement = { id: number; name: string; version: number | null; at: string | null };
+export const listAgreements = () => adminDoor(async (tx) => (await tx<Agreement[]>`
+  select r.id, r.name, a.version, to_char(a.accepted_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD HH24:MI') as at from travel.riders r
+  left join lateral (select version, accepted_at from travel.agreements where rider_id = r.id order by version desc limit 1) a on true
+  where r.joined_at is not null order by a.accepted_at desc nulls last, r.id`).map((r) => ({ ...r, id: Number(r.id) })));
+export const hasAccepted = (a: Agreement) => (a.version ?? 0) >= NOTICE.version;
+export const acceptedAt = (a: Agreement) => {
+  if (!a.at) return "Asked the next time they open the app";
+  const when = `${fmtDay(a.at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" })} at ${a.at.slice(11)}`;
+  return hasAccepted(a) ? `Accepted on ${when}, version ${a.version}` : `Accepted version ${a.version} on ${when}, not the current one yet`;
+};
 
 export async function makeLink(tx: TransactionSql, by: number, who: number, kind: "invite" | "reset") {
   const token = newToken();
