@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import { dayLimits, isCalm, loadTrip, ridingLevels } from "@/lib/trips";
 import { nightLookups, routeLine, townsNear, type TownOption } from "@/lib/fuel";
+import { cityOf } from "@/lib/cities";
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
 import { borderDayKm, HOURS_SLACK } from "@/lib/limits";
@@ -64,11 +65,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const inTime = clock.total <= dayHours ? Infinity : Math.round(clock.reach(0, dayHours));
     const reach = Math.min(limit, inTime, km) / scale;
     const borderLimit = over(borderCountries(line));
+    // Not the city the trip ends in: a night there, a few km before home, is no use, and home itself is offered (Jesse, Dec 27).
+    const endCity = cityOf(legs[legs.length - 1].to_place)?.name;
     const seen = new Map<string, TownOption>();
     for (const f of [0.55, 0.7, 0.85, 0.97]) {
       for (const town of await townsNear(line, reach * f)) {
         const off = town.off ?? 0;
-        if (seen.has(town.name) || town.km * scale + off > limit + 5) continue;
+        if (seen.has(town.name) || town.name === endCity || town.km * scale + off > limit + 5) continue;
         if (clock.at(town.km * scale + off) > hoursAt(town.km * scale) + HOURS_SLACK) continue;
         if (limit > borderLimit && town.km * scale + off > borderLimit + 5 && town.km * scale + off > over(bordersBefore(line, town.km)) + 5) continue;
         if (costs && town.km * scale + off > limit - spent(town.km * scale) + 5) continue;

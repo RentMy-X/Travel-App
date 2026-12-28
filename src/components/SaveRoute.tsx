@@ -37,7 +37,7 @@ export function SaveDay({ legId, auto, children }: { legId: number; auto: boolea
   return (
     <>
       <div role="status" className="empty:hidden">
-        {state === "busy" && <p className="rounded-xl bg-[#f4f4f3] px-3.5 py-3 text-[17px] font-semibold"><Busy>Making the route file…</Busy></p>}
+        {state === "busy" && <p className="rounded-xl bg-[#f4f4f3] px-3.5 py-3 text-[17px] font-semibold"><Busy>Generating the route file…</Busy></p>}
         {state === "done" && <p className="flex items-center gap-2.5 rounded-xl bg-[#dcfce7] px-3.5 py-3 text-[17px] font-semibold text-[#14532d]"><Icon name="check" />The route is saved on your phone</p>}
       </div>
       <Problem>{error}</Problem>
@@ -66,9 +66,9 @@ export function SavePart({ legId, part, sub }: { legId: number; part: 1 | 2; sub
 }
 
 /** The button on the day's screen. It shows at once that the file is on its way (Jesse, Dec 27); the next screen goes on from there. */
-export function SendToBeeline({ href }: { href: string }) {
-  return <Link href={href} className="btn-ghost w-full !border-[#b9bcbe] text-[18px]"><SendLabel /></Link>;
+export function SendToBeeline({ href, main }: { href: string; main: boolean }) {
+  return <Link href={href} className={main ? "btn w-full" : "btn-ghost w-full !border-[#b9bcbe] text-[18px]"}><SendLabel /></Link>;
 }
 function SendLabel() {
-  return useLinkStatus().pending ? <Busy>Making the route file…</Busy> : <><Icon name="send" />Send to Beeline</>;
+  return useLinkStatus().pending ? <Busy>Generating the route file…</Busy> : <><Icon name="send" />Send to Beeline</>;
 }

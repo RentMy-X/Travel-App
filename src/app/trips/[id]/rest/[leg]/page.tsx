@@ -5,6 +5,7 @@ import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { iso, tripDay } from "@/lib/dates";
 import { dayNo, days, laterEnds, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { stayDays } from "@/lib/fixedDays";
+import { homeReach, reachOf } from "@/lib/limits";
 import { dayLimits, loadTrip } from "@/lib/trips";
 
 /** The rest days before a ride: stay, or ride on one of them after all. */
@@ -16,7 +17,7 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
   const start = iso(t.trip.start_date);
   const j = t.legs.findIndex((l) => l.id === run.next.id);
   // As far as the bike goes in a day at its normal pace. Riding on takes another road, so twisty road on the present one doesn't count.
-  const { fuel } = run.next, lim = (await dayLimits())({ ...run.next, fuel: fuel && { ...fuel, twisty_km: 0 } }), reach = lim.longKm ?? lim.km;
+  const { fuel } = run.next, lim = (await dayLimits())({ ...run.next, fuel: fuel && { ...fuel, twisty_km: 0 } }), reach = reachOf(lim), homeTo = homeReach(lim);
   const place = short(run.after.to_place.name);
   const stay = t.stays.find((s) => s.check_in === run.after.day && s.place.name === run.after.to_place.name);
   return (
@@ -30,7 +31,7 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
             <p className="muted">No riding, or local riding only.</p>
             {run.next.mode !== "air" && (
               <RestDay legId={run.next.id} day={d} dayLabel={dayNo(start, d).toLowerCase()}
-                stops={laterEnds(t, j, d, true).filter((x) => x.place.name === run.next.to_place.name || x.km <= reach)} />
+                stops={laterEnds(t, j, d, true).filter((x) => x.place.name === run.next.to_place.name || x.km <= (x.home ? homeTo : reach))} />
             )}
           </section>
         ))}
