@@ -16,6 +16,8 @@ import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
 import BetaBox, { BetaRow } from "@/components/BetaBox";
 import { myTest } from "@/lib/beta";
+import SortTrips from "@/components/SortTrips";
+import { isTripSort, sortTrips } from "@/lib/sortTrips";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
 import { redirect } from "next/navigation";
@@ -34,11 +36,14 @@ export default async function Home() {
   if ((await rider()).welcome !== "done") redirect("/welcome");
   await fixSavedNames();
   const all = await allModesOn();
-  const trips = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number })[]>`
+  const rows = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number; planned_at: Date; km: number | null })[]>`
     select t.*,
            (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
            exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support,
-           (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions
+           (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions,
+           (select min(n.created_at) from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as planned_at,
+           -- The trip's distance, once every riding day has its route.
+           (select case when bool_and(l.fuel->>'route_km' is not null) then sum((l.fuel->>'route_km')::numeric)::float8 end from travel.legs l where l.trip_id = t.id and l.mode <> 'air') as km
     from travel.trips t
     where t.rider_id = ${await me()} and not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
       and (${all} or t.mode in ('motorcycle', 'moto_support')
@@ -46,7 +51,10 @@ export default async function Home() {
     order by t.start_date desc`).map((t) => ({ ...t, start_date: iso(t.start_date), end_date: iso(t.end_date) }));
   const legRows = await sql<{ trip_id: number; from_place: Place; to_place: Place }[]>`
     select trip_id, from_place, to_place from travel.legs where rider_id = ${await me()} order by trip_id, seq`;
-  const titles = new Map(trips.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
+  const titles = new Map(rows.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
+  const trips = rows.map((x) => ({ ...x, title: titles.get(String(x.id))!.title }));
+  const [saved] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'trip_sort'`;
+  const by = isTripSort(saved?.value) ? saved.value : "date";
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
   const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");
@@ -56,8 +64,10 @@ export default async function Home() {
     return parts.join(" ");
   };
   const now = trips.filter((x) => x.start_date <= t && x.end_date >= t).reverse();
-  const upcoming = trips.filter((x) => x.start_date > t).reverse();
-  const past = trips.filter((x) => x.end_date < t);
+  const upcoming = sortTrips(trips.filter((x) => x.start_date > t), by);
+  // By leaving date, the trips without dates have their own heading.
+  const coming = by === "date" ? upcoming.filter((x) => !isUndated(x.start_date)) : upcoming, undated = upcoming.slice(coming.length);
+  const past = sortTrips(trips.filter((x) => x.end_date < t), by, true);
   const toReview = past.filter((x) => x.status !== "reviewed").length;
 
   // The next step on each card needs the whole plan of the trips still to come (past trips only need the review).
@@ -93,6 +103,7 @@ export default async function Home() {
               <b className="block pr-9 text-xl leading-tight break-words">{title}</b>
               {route && <span className="mt-0.5 block leading-snug">{route}</span>}
               <span className="block text-[15px] leading-snug text-muted">{fmtRangeDays(x.start_date, x.end_date, x.suggest_stops)}</span>
+              {by === "distance" && x.km !== null && <span className="block text-[15px] leading-snug font-bold">{u.d(Math.round(x.km), true)}</span>}
               {extra(x) && <span className="block text-[15px] leading-snug text-muted">{extra(x).replace(/^w/, "W")}</span>}
             </span>
           </Link>
@@ -122,14 +133,17 @@ export default async function Home() {
             <ul className="space-y-3.5">{now.map(card)}</ul>
           </section>
         )}
+        {(upcoming.length > 1 || past.length > 1) && <SortTrips now={by} />}
         <section className="space-y-2.5">
-          {now.length > 0 && <h2 className="h2">Coming up</h2>}
+          {now.length > 0 && (coming.length > 0 || !upcoming.length) && <h2 className="h2">Coming up</h2>}
           {!trips.length ? (
             <Link href="/trips/new" className="block rounded-[18px] bg-sand p-[18px]">
               <h2 className="text-[22px] leading-tight font-bold">Where do you want to go first?</h2>
               <p className="mt-1 leading-snug">You need a start and a destination. Dates can wait.</p>
             </Link>
-          ) : upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : <ul className="space-y-3.5">{upcoming.map(card)}</ul>}
+          ) : upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : coming.length > 0 && <ul className="space-y-3.5">{coming.map(card)}</ul>}
+          {undated.length > 0 && <h2 className={`h2 ${coming.length ? "pt-2.5" : ""}`}>No dates yet</h2>}
+          {undated.length > 0 && <ul className="space-y-3.5">{undated.map(card)}</ul>}
         </section>
         {test && <BetaRow test={test} />}
         {past.length > 0 && (
