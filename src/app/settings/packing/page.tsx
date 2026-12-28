@@ -19,7 +19,7 @@ export default async function MyList() {
   return (
     <>
       {(await isAdmin()) && <ListTabs on="own" />}
-      <p className="text-[15px] leading-snug text-muted">This list is used for all your future trips. Only you see it.</p>
+      <p className="text-[15px] leading-snug text-muted">This list is used for all your future trips. A new item also goes onto trips you have planned, except those you have started packing for. Only you see it.</p>
       <h2 className="text-[22px] leading-tight font-bold">Your own items</h2>
       {byCategory(on.filter((i) => !i.default_id), order).map(([c, l]) => (
         <section key={c}><h3 className="h2 mb-1.5">{c}</h3><ItemRows items={l} base="/settings/packing/item" /></section>

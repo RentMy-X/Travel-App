@@ -43,6 +43,8 @@ export default function ItemForm({ target, categories, activities = [], admin = 
     </label>
   );
   const picked = [d.border, d.camping, d.support, d.activities.length > 0].filter(Boolean).length;
+  const planned = "Also added to trips you have planned, except those you have started packing for";
+  const isNew = onTrip || (target.on === "own" && !target.id);
   const list = target.on === "default" ? "the Default list" : "your own list";
 
   return (
@@ -66,8 +68,8 @@ export default function ItemForm({ target, categories, activities = [], admin = 
 
       <fieldset>
         <legend className="h2 mb-1">Pack it for</legend>
-        {radio("when", d.when === "all", "Every trip", () => set({ when: "all" }), onTrip ? "It stays on your own list from now on" : undefined)}
-        {radio("when", d.when === "some", "Only some trips", () => set({ when: "some" }))}
+        {radio("when", d.when === "all", "Every trip", () => set({ when: "all" }), isNew ? planned : undefined)}
+        {radio("when", d.when === "some", "Only some trips", () => set({ when: "some" }), isNew && d.when === "some" ? planned : undefined)}
         {d.when === "some" && (
           <div className="pb-2">
             <div className="flex flex-wrap gap-2">

@@ -3,6 +3,13 @@ import type { ItemConditions } from "./types";
 /** The packing list's own groups, in the order they are shown. A rider can add more; those come last. */
 export const CATEGORIES = ["Documents", "Electronics", "Clothing", "Toiletries and health", "Shoes and extras", "Tools", "Camping"];
 
+/**
+ * Sleepwear and washing things, by name: not needed on a day trip (Jesse, Dec 28). Medication, sunscreen, lip balm, toilet paper and the
+ * first-aid kit do come along, and so does anything a rider adds under another name.
+ */
+const OVERNIGHT = new Set(["sleepwear", "toiletry bag", "toothbrush & toothpaste", "deodorant", "shower gel/soap", "shampoo", "hairbrush", "facecloth & bag"]);
+export const onlyOvernight = (name: string) => OVERNIGHT.has(name.trim().toLowerCase());
+
 /** When an item comes along, in words. Empty: every trip. */
 export function whenText(i: ItemConditions): string {
   const on = [
@@ -15,8 +22,8 @@ export function whenText(i: ItemConditions): string {
 }
 
 /** The grey line under an item in Settings. */
-export const itemText = (i: ItemConditions & { default_location: string }) =>
-  [whenText(i), i.bike_ok && i.default_location === "bike" && "Stays on the bike"].filter(Boolean).join(". ");
+export const itemText = (i: ItemConditions & { name: string; default_location: string }) =>
+  [whenText(i), onlyOvernight(i.name) && "Not on day trips", i.bike_ok && i.default_location === "bike" && "Stays on the bike"].filter(Boolean).join(". ");
 
 /** "3 for 2 days" for amounts that are less than a day per item. */
 export function lastsText(days: number): string {
@@ -28,7 +35,7 @@ export function lastsText(days: number): string {
   return `1 for every ${days} days`;
 }
 
-type Rule = { days_per_item: number | null; fixed: number; max_qty: number | null; cond: string; cond_value: string | null };
+type Rule = { name: string; days_per_item: number | null; fixed: number; max_qty: number | null; cond: string; cond_value: string | null };
 /** A clothing rule in one line. */
 export function ruleText(r: Rule): string {
   const v = r.cond_value ?? "";
@@ -41,7 +48,7 @@ export function ruleText(r: Rule): string {
     : r.cond === "activity" ? ` if you plan: ${v.toLowerCase()}`
     : r.cond === "kind" ? ` on ${v.toLowerCase()} trips` : r.cond === "mode" ? " on some ways of travelling"
     : byDays ? "" : " for the whole trip";
-  return `${n}${when}${byDays && r.max_qty != null ? `, at most ${r.max_qty}` : ""}`;
+  return `${n}${when}${byDays && r.max_qty != null ? `, at most ${r.max_qty}` : ""}${onlyOvernight(r.name) ? ", not on day trips" : ""}`;
 }
 
 /** How many to pack for a number of days. The small margin keeps 7 days at 0.67 from rounding up on a hair. */
