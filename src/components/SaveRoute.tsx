@@ -31,7 +31,8 @@ export function SaveDay({ legId, auto, children }: { legId: number; auto: boolea
   useEffect(() => {
     if (!auto || begun.current) return;
     begun.current = true;
-    window.history.replaceState(null, "", window.location.pathname);
+    const q = new URLSearchParams(window.location.search); q.delete("save"); // where "back" goes stays
+    window.history.replaceState(null, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
     void save();
   }, [auto, save]);
   return (
@@ -65,9 +66,9 @@ export function SavePart({ legId, part, sub }: { legId: number; part: 1 | 2; sub
   );
 }
 
-/** The button on the day's screen. It shows at once that the file is on its way (Jesse, Dec 27); the next screen goes on from there. */
-export function SendToBeeline({ href, main }: { href: string; main: boolean }) {
-  return <Link href={href} className={main ? "btn w-full" : "btn-ghost w-full !border-[#b9bcbe] text-[18px]"}><SendLabel /></Link>;
+/** The button on the day's screen and on today's ride. It shows at once that the file is on its way (Jesse, Dec 27); the next screen goes on from there. */
+export function SendToBeeline({ href, main, className }: { href: string; main: boolean; className?: string }) {
+  return <Link href={href} className={className ?? (main ? "btn w-full" : "btn-ghost w-full !border-[#b9bcbe] text-[18px]")}><SendLabel /></Link>;
 }
 function SendLabel() {
   return useLinkStatus().pending ? <Busy>Generating the route file…</Busy> : <><Icon name="send" />Send to Beeline</>;

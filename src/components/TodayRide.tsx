@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { dayPoints, googleParts, onOwnRoad } from "@/lib/nav";
-import { short, stopName } from "@/lib/tripSteps";
+import { dayPoints, googleParts, onOwnRoad, OTHER_APPS } from "@/lib/nav";
+import { hasBeeline, short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
 import { inSpot, type Spot } from "@/lib/tips";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
@@ -12,8 +12,11 @@ import { BendList } from "./BendList";
 import { bendRows, BendSummary, BorderRow, gravelRows, GravelSummary, StopRow, SurfaceNote } from "./DayStops";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
+import { SendToBeeline } from "./SaveRoute";
 
-/** Today's ride: the next fuel stop big, with Navigate. "I have filled up" moves on to the next one (kept on this phone). */
+const BIG = "flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#facc15] text-[21px] font-bold text-ink";
+
+/** Today's ride: the next fuel stop big, and the day to Beeline (Jesse, Dec 28). "I have filled up" moves on to the next one (kept on this phone). */
 export default function TodayRide({ leg, stay, trip, blocked = [], borders = [], show }: { show: { bends: boolean; gravel: boolean }; borders?: Crossing[]; leg: Leg; stay?: Stay; trip: string; blocked?: Spot[] }) {
   const f = leg.fuel!;
   // How far the rider got with fuel, in km: it still fits when the stops further on change (a tip about a closed one).
@@ -40,7 +43,8 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
               : `${f.stops.length ? `${f.route_km - f.stops[f.stops.length - 1].km} km to go` : `${f.route_km} km, no fuel stop needed`}. ${arrive}`}
           </p>
         </div>
-        <NavigateBig url={onOwnRoad(f, done ? f.stops[done - 1].km : 0, next ?? leg.to_place, next?.km ?? f.route_km)} place={next ?? leg.to_place} label={next ? `Fuel: ${town}` : to} className="flex min-h-[68px] w-full items-center justify-center gap-3 rounded-2xl bg-[#facc15] text-[21px] font-bold text-ink" />
+        {OTHER_APPS ? <NavigateBig url={onOwnRoad(f, done ? f.stops[done - 1].km : 0, next ?? leg.to_place, next?.km ?? f.route_km)} place={next ?? leg.to_place} label={next ? `Fuel: ${town}` : to} className={BIG} />
+          : hasBeeline(leg) && <SendToBeeline main href={`${trip}/day/${leg.id}/beeline?save=1&back=today`} className={BIG} />}
         {next ? <button type="button" className="min-h-11 w-full text-[17px] font-semibold" onClick={() => move(done + 1)}>I have filled up</button>
           : done > 0 && <button type="button" className="min-h-11 w-full text-[17px] font-semibold" onClick={() => move(done - 1)}>Back to the last fuel stop</button>}
         {next && done > 0 && <button type="button" className="min-h-11 w-full text-base text-white/80" onClick={() => move(done - 1)}>Not yet, go back one stop</button>}

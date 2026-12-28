@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import Icon from "./Icon";
-import { geoLink, googleParts, googleTo, wazeTo, type NavPoint } from "@/lib/nav";
+import { geoLink, googleParts, googleTo, OTHER_APPS, wazeTo, type NavPoint } from "@/lib/nav";
 
 /**
  * Navigation buttons (Jesse, Dec 22): the phone decides which app opens. On Android a geo: link brings up the phone's
@@ -18,6 +18,7 @@ const oneLink = (d: Device, { place, label }: To) => (d === "android" ? { href: 
 
 /** A riding day with its stops: Google Maps directions (in parts of at most 3 stops, which is what a phone accepts). */
 export function NavigateDay({ points, timing = false }: { points: NavPoint[]; timing?: boolean }) {
+  if (!OTHER_APPS) return timing && <p className="muted">Riding times are an estimate.</p>;
   const parts = googleParts(points);
   // On a screen with riding times, the link says why to look there (Jesse, Dec 27). It opens the same day in Google Maps.
   if (timing && parts.length === 1) return (
@@ -43,11 +44,12 @@ type To = { place: { lat: number; lon: number }; label: string };
 const box = "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-white px-2 text-sm font-semibold active:bg-sand";
 
 /** Opens a part of the road on Google Maps, from its beginning to its end. Always Google Maps: Waze and geo: links take only one point. */
-export const StretchIcon = ({ url, label }: { url: string | null; label: string }) => url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Google Maps: ${label}`} className={box}><Icon name="nav" size={20} /></a>;
+export const StretchIcon = ({ url, label }: { url: string | null; label: string }) => OTHER_APPS && url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Google Maps: ${label}`} className={box}><Icon name="nav" size={20} /></a>;
 
 /** Navigate to one place, as a small square button in a list. On an iPhone both apps are offered. */
 export function NavigateIcon({ place, label }: To) {
   const on = useDevice();
+  if (!OTHER_APPS) return null;
   return on === "apple" ? (
     <span className="flex gap-1.5">
       <a href={googleTo(place)} target="_blank" rel="noreferrer" aria-label={`Google Maps to ${label}`} className={box}>Google</a>
@@ -59,6 +61,7 @@ export function NavigateIcon({ place, label }: To) {
 /** The big Navigate button of a screen. `url`: Google Maps past spots on the way, for a road that no app would take by itself. */
 export function NavigateBig({ place, label, className = "btn w-full", url }: To & { className?: string; url?: string | null }) {
   const on = useDevice();
+  if (!OTHER_APPS) return null;
   if (url) return <a href={url} target="_blank" rel="noreferrer" className={className}><Icon name="nav" size={24} />Navigate</a>;
   return on === "apple" ? (
     <span className="grid grid-cols-2 gap-2">

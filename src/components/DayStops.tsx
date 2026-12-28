@@ -3,7 +3,7 @@ import Link from "next/link";
 import { mapsLink } from "@/lib/geo";
 import type { FuelPlan, Leg, Stay } from "@/lib/types";
 import type { Crossing } from "@/lib/borders";
-import { stretchLink } from "@/lib/nav";
+import { OTHER_APPS, stretchLink } from "@/lib/nav";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
@@ -99,7 +99,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <>
     <BendList show={show}>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
-      <StopRow icon="flag" title={<a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a>}>
+      <StopRow icon="flag" title={OTHER_APPS ? <a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a> : `Start in ${from}`}>
         {f.start_used ? `No fuel in ${from}: you leave with about ${f.start_used} km already on this tank` : f.start_long_km ? null : "Full tank"}
         {f.start_long_km && <LongStretch km={f.start_long_km} start />}
       </StopRow>
