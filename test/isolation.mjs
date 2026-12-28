@@ -35,7 +35,7 @@ const PAGES = {
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
   "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
-  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Wait and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
+  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Wait and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
     "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
     "/day/[leg]": "/day/LEG", "/day/[leg]/beeline": "/day/LEG/beeline", "/day/[leg]/beeline/parts": "/day/LEG/beeline/parts", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/roads": "/day/LEG/roads", "/day/[leg]/stretch": "/day/LEG/stretch?from=10&to=20&is=gravel", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
@@ -87,7 +87,7 @@ const ACTIONS = {
   renameTrip: own((o) => [o + 1, "Taken over"]),
   login: more({ door: true }, () => ["nobody@example.com", "wrong password"]), join: more({ door: true }, () => ["x".repeat(43), "a@example.com", "a long password"]), spareKey: more({ door: true }, () => ["wrong", "a@example.com", "a long password"]),
   leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
-  understood: more({ self: true }, () => []), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
+  understood: more({ self: true }, () => [1]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
@@ -103,7 +103,7 @@ for (const f of globSync("src/**/*.{ts,tsx}")) {
   const s = readFileSync(f, "utf8");
   if (/from "(@\/lib|\.)\/rawDb"/.test(s)) ok(["src/lib/db.ts", "src/lib/riders.ts"].includes(f), `${f} uses the database without a rider`);
   if (/^\s*"use server"/m.test(s)) ok(ACTION_FILES.includes(f), `${f} has actions that aren't checked`);
-  if (/travel\.(riders|sessions|links|tries|usage)\b/.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""))) ok(["src/lib/riders.ts", "src/lib/signups.ts"].includes(f), `${f} reads logins`);
+  if (/travel\.(riders|sessions|links|tries|usage|agreements)\b/.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""))) ok(["src/lib/riders.ts", "src/lib/signups.ts"].includes(f), `${f} reads logins`);
   if (/travel\.signup/.test(s)) ok(f === "src/lib/signups.ts", `${f} reads sign-ups`);
 }
 if (bad.length) process.exit(1);
@@ -130,6 +130,7 @@ async function people() {
   await sql`delete from travel.riders where id > 1`;
   for (const [id, name, admin, blocked] of [[2, "Olive", false, false], [3, "Otto", false, false], [4, "Ada", true, false], [5, "Bob", false, true]]) {
     await sql`insert into travel.riders (id, name, email, password, is_admin, blocked, welcome, joined_at) values (${id}, ${name}, ${`${name}@example.com`}, ${PASSWORD}, ${admin}, ${blocked}, 'done', now())`;
+    await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
     await login(id);
   }
 }
@@ -302,11 +303,34 @@ if (!appOnly) {
   ok(!start.trips.length && !start.vehicles.length && !start.tips.length && start.packing_items.length > 5 && !/OLIVE|OTTO|ADA|By admin own/.test(JSON.stringify([start.trips, start.settings, start.options])), "a new rider starts with something of somebody else");
   for (const p of ["/", "/settings", "/trips/new"]) { const r = await get(n1, p); ok(p !== "/" || /\/welcome/.test(r.to + r.text), `${p}: a new rider doesn't get the Beta notice first`); }
   ok((await get(n1, "/welcome")).text.includes("On the road, you decide"), "the Beta notice isn't shown");
-  await does(n1, "understood", [], "/welcome"); ok((await get(n1, "/welcome")).text.includes("What do you ride"), "no bike screen after the Beta notice");
+  await does(n1, "understood", [0], "/welcome"); ok((await get(n1, "/welcome")).text.includes("On the road, you decide"), "accepting an older version of the warning counts");
+  await does(n1, "understood", [1], "/welcome"); ok((await get(n1, "/welcome")).text.includes("What do you ride"), "no bike screen after the Beta notice");
   const bike = [{ name: "CB", icon: "classic", color: "red", max: 400, refuel: 320, day: 400 }];
   await does(n1, "saveFirstBike", bike, "/welcome"); await does(n1, "saveFirstBike", bike, "/welcome");
   ok((await snapshot(sql, nina.id)).vehicles.length === 1, "the first bike is saved twice");
   await does(n1, "tourDone", [], "/welcome"); ok(!/\/welcome"/.test((await get(n1, "/")).to), "the welcome never ends");
+
+  // The safety warning: a rider who uses the app already has to accept it first, keeps everything, and gets back to the screen they wanted.
+  const [said] = await sql`select version, wording, accepted_at > now() - interval '1 minute' as fresh from travel.agreements where rider_id = ${nina.id}`;
+  ok(said?.version === 1 && said.fresh && said.wording.includes("[I understand and accept]") && said.wording.includes("Refueling Point"), "what the rider accepted isn't saved");
+  await sql`delete from travel.agreements where rider_id = 2`;
+  before = await state();
+  const toWarning = (r) => /\/welcome/.test(r.to) || /NEXT_REDIRECT;[a-z]+;\/welcome/.test(r.text) || /url=\/welcome/.test(r.text), o = token(2);
+  for (const [p, c] of Object.entries(PAGES)) if (!c.open && !c.admin && !c.fixed && p !== "/welcome") { const r = await get(o, (c.url ?? (() => p))(OWNER)); ok(toWarning(r) && !leaks(r), `page ${p}: opens without accepting the warning (${r.status} ${r.to})`); }
+  ok((await act(o, "renameTrip", [OWNER + 1, "Sneaked past"], `/trips/${OWNER + 1}`)).text.includes("Sneaked") === false && !diff(before, await state()).length, "a change goes through without accepting the warning");
+  ok((await get(o, "/api/alerts")).status === 200 && (await get(o, `/trips/${OWNER + 1}/pdf`)).type.includes("pdf"), "the spoken alerts or the PDF stop until the warning is accepted");
+  before = await state(); // the PDF was counted
+  const day = `/trips/${OWNER + 1}/day/${OWNER + 1}`, sent = await get(o, day);
+  ok(decodeURIComponent(sent.to + sent.text).includes(`/welcome?to=${day}`), `the way back to the day is lost (${sent.to})`);
+  ok((await get(o, `/welcome?to=${day}`)).text.includes("Your trips stay as they are"), "a rider who uses the app doesn't get the warning");
+  ok((await get(token(4), "/admin/warning")).text.includes("Asked the next time they open the app"), "the admin doesn't see who hasn't accepted");
+  await does(o, "understood", [1], `/welcome?to=${day}`);
+  const back = await get(o, `/welcome?to=${day}`); ok(back.to === day || back.text.includes(`;${day};`), `not back at the day after accepting (${back.to})`);
+  for (const evil of ["//evil.example", "https://evil.example", "/\\evil.example"]) { const r = await get(o, `/welcome?to=${encodeURIComponent(evil)}`); ok(!/evil/.test(r.to) && !/NEXT_REDIRECT;[a-z]+;[^;]*evil/.test(r.text), `sent to another website: ${evil}`); }
+  ok(!diff(before, await state()).length && leaks(await get(o, day)), "accepting the warning changes the rider's trips or place");
+  const asApp = postgres(`postgres://travel_app@${PG}/${NAME}`, { onnotice() {}, max: 1 });
+  for (const q of ["update travel.agreements set version = 2", "delete from travel.agreements"]) ok(await asApp.begin(async (tx) => { await tx`select set_config('travel.door', 'open', true)`; await tx.unsafe(q); }).then(() => false, (e) => e.code === "42501"), `the app can do: ${q}`);
+  await asApp.end();
 
   // Password links: 24 hours, once, and they end the other logins. A new link ends the old one.
   const r1 = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`)), r2 = linkOf(await does(token(4), "freshLink", [nina.id], `/admin/rider/${nina.id}`));
@@ -357,6 +381,8 @@ if (!appOnly) {
   // The spare key: only with the passcode, only the first rider's login.
   ok((await does(null, "spareKey", ["wrong", "jesse@example.com", pass])).says?.includes("not right") && (await sql`select email from travel.riders where id = 1`)[0].email === null, "the spare key works with a wrong passcode");
   const j = (await does(null, "spareKey", ["test-passcode", "jesse@example.com", pass])).token;
+  ok(toWarning(await get(j, "/admin")), "the first rider, an admin, doesn't have to accept the warning");
+  await does(j, "understood", [1], "/welcome?to=/admin");
   ok((await inside(j)) && (await get(j, "/admin")).text.includes("Activity in the app"), "the spare key doesn't work");
   ok(!diff(before, await state()).filter((t) => t !== "defaults").length, "the logins of others changed the owner");
   console.log(`logins, ${checks} checks`);

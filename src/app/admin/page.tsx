@@ -5,7 +5,7 @@ import { finished, testers } from "@/lib/beta";
 import { fmtDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { townList } from "@/lib/names";
-import { admin, listRiders } from "@/lib/riders";
+import { admin, hasAccepted, listAgreements, listRiders } from "@/lib/riders";
 import { listSignups } from "@/lib/signups";
 
 type Totals = { trips: number; km: number; ridden: number; tripDays: number | null; activeDays: number; riders: number; pdfs: number; tips: number };
@@ -18,7 +18,7 @@ export default async function Admin() {
     union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}`;
   const n = waiting.reduce((x, r) => x + r.n, 0);
   const signups = await listSignups(), fresh = signups?.filter((s) => s.state === "new").length ?? 0;
-  const test = await testers();
+  const test = await testers(), warned = await listAgreements();
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
   const stats: [string, string][] = [
@@ -34,6 +34,7 @@ export default async function Admin() {
         <section>
           {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={fresh ? "Riders who want to join the test" : "Nobody new"} right={fresh ? <span className="tag">{fresh} new</span> : undefined} />}
           {test && <RowLink href="/admin/beta" icon="flag" title="Beta test" sub={test.length ? `${test.filter(finished).length} of ${test.length} ${s(test.length, "rider")} finished` : "No riders yet"} />}
+          <RowLink href="/admin/warning" icon="check" title="Safety warning" sub={`${warned.filter(hasAccepted).length} of ${warned.length} ${s(warned.length, "rider")} accepted it`} />
           <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
           {townList().version > 0 && <RowLink href="/admin/names" icon="map" title="Town names" sub="New and old names, for all riders" />}
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />

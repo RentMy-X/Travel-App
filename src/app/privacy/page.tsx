@@ -41,6 +41,7 @@ export default function Privacy() {
       <H>When you use the app</H>
       <Rows rows={[
         ["Your login", "Your name, email address and password. The email address is only for logging in: the app sends no email. The password is stored scrambled, so nobody can read it."],
+        ["The safety warning", "When you accepted it, and the exact wording you accepted. It shows that you knew what the app can't do."],
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
         ["How the app is used", "On which days you opened it, and how many trip PDFs you made. This is shown as a total for all riders together."],
@@ -60,7 +61,7 @@ export default function Privacy() {
       <H>Who can see what</H>
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
-        <li><b>Admins</b> see your sign-up answers, your name and when you joined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates.</li>
+        <li><b>Admins</b> see your sign-up answers, your name, when you joined and when you accepted the safety warning. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
 
@@ -81,6 +82,7 @@ export default function Privacy() {
         <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
         <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
         <li><b>Your account and trips:</b> kept until you delete them.</li>
+        <li><b>Your acceptance of the safety warning:</b> kept with your account, and deleted with it.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
         <li><b>Backups:</b> a copy of the app&apos;s data is made every day, in case something goes wrong. What you delete can stay in those copies for up to 7 days.</li>
       </List>
