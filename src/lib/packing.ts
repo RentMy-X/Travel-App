@@ -1,4 +1,5 @@
 import type { ItemConditions } from "./types";
+import type { Units } from "./units";
 
 /** The packing list's own groups, in the order they are shown. A rider can add more; those come last. */
 export const CATEGORIES = ["Documents", "Electronics", "Clothing", "Toiletries and health", "Shoes and extras", "Tools", "Camping"];
@@ -37,13 +38,13 @@ export function lastsText(days: number): string {
 
 type Rule = { name: string; days_per_item: number | null; fixed: number; max_qty: number | null; cond: string; cond_value: string | null };
 /** A clothing rule in one line. */
-export function ruleText(r: Rule): string {
+export function ruleText(r: Rule, u: Units): string {
   const v = r.cond_value ?? "";
   const byDays = r.days_per_item != null;
   const n = byDays ? `${lastsText(Number(r.days_per_item))}${r.fixed ? `, plus ${r.fixed}` : ""}` : `${r.fixed}`;
   const on = byDays && Number(r.days_per_item) > 1 ? "" : " on days"; // "1 for every 3 days below 15°"
-  const when = r.cond === "cold" ? (byDays ? `${on} below ${v}°` : ` if it goes below ${v}°`)
-    : r.cond === "hot" ? (byDays ? `${on} above ${v}°` : ` if it goes above ${v}°`)
+  const when = r.cond === "cold" ? (byDays ? `${on} below ${u.t(v)}` : ` if it goes below ${u.t(v)}`)
+    : r.cond === "hot" ? (byDays ? `${on} above ${u.t(v)}` : ` if it goes above ${u.t(v)}`)
     : r.cond === "rain" ? (byDays ? `${on} when rain is likely` : " if rain is likely")
     : r.cond === "activity" ? ` if you plan: ${v.toLowerCase()}`
     : r.cond === "kind" ? ` on ${v.toLowerCase()} trips` : r.cond === "mode" ? " on some ways of travelling"

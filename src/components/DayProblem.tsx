@@ -16,11 +16,13 @@ import LongDay, { sleepHref } from "./LongDay";
 import { lateVisit, VISIT_TEXT } from "@/lib/visits";
 import { Busy } from "./Spinner";
 import { limitState } from "@/lib/limits";
+import { useUnits } from "./UnitsProvider";
 
 export const FERRY_TIMES = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
 
 /** The one thing to decide on this day, as a yellow box with one main button. */
 export default function DayProblem({ problem, leg, limit, base, balance, canMove = false }: { problem: Problem; leg: Leg; limit: DayLimit; base: string; balance?: Balance; canMove?: boolean }) {
+  const u = useUnits();
   const router = useRouter();
   const [pending, start] = useWork();
   const [doing, setDoing] = useState("");
@@ -47,8 +49,8 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
         <div>
           <H>Sleep in {name}?</H>
           <p className="mt-1 leading-snug">{late.morning
-            ? `It is ${late.km} km to ${name}, so you only get there at the end of the day. Sleep there, and visit it the next morning. That day then gets less riding.`
-            : `After ${late.km} km and ${VISIT_TEXT[late.place.visit!]} in ${name}, there is little time left to ride on. ${to} is still ${f.route_km - late.km} km further.`}</p>
+            ? `It is ${u.d(late.km)} to ${name}, so you only get there at the end of the day. Sleep there, and visit it the next morning. That day then gets less riding.`
+            : `After ${u.d(late.km)} and ${VISIT_TEXT[late.place.visit!]} in ${name}, there is little time left to ride on. ${to} is still ${u.gap(f.route_km, late.km)} further.`}</p>
         </div>
         {canMove
           ? <button type="button" className="btn w-full" disabled={pending} onClick={() => run("sleep", () => sleepAtVisit(leg.id))}>{label("sleep", yes, "Saving…")}</button>
@@ -78,10 +80,10 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       <div>
         <H>{planning ? "Planning this day" : "This day is not planned yet"}</H>
         <p className="mt-1 leading-snug">{planning ? "The app looks up the route and the fuel stops. This can take a minute."
-          : leg.fuel_error ? `Planning failed: ${leg.fuel_error.replace(/^Could not plan fuel stops: /, "")}` : "The app plans it by itself in a moment."}</p>
+          : leg.fuel_error ? `Planning failed: ${u.say(leg.fuel_error.replace(/^Could not plan fuel stops: /, ""))}` : "The app plans it by itself in a moment."}</p>
       </div>
       <button type="button" className="btn w-full" disabled={planning}
-        onClick={async () => { setError(null); const r = await planLeg(leg.id); if (r.error) setError(`${r.error} Try again in a minute.`); router.refresh(); nudge(); }}>
+        onClick={async () => { setError(null); const r = await planLeg(leg.id); if (r.error) setError(`${u.say(r.error)} Try again in a minute.`); router.refresh(); nudge(); }}>
         {planning ? <Busy>Planning…</Busy> : "Plan this day"}
       </button>
       {err}
@@ -95,10 +97,10 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       <section className="problem">
         <div>
           <H>Ferry or road?</H>
-          <p className="mt-1 leading-snug">{ferryName(fe.text) ? `${ferryName(fe.text)}: ` : "The ferry is "}about {fe.sea_km} km at sea, {sail} sailing plus waiting. With the ferry you ride {fe.ride_km} km. The road route without it is {fe.road_km} km.</p>
+          <p className="mt-1 leading-snug">{ferryName(fe.text) ? `${ferryName(fe.text)}: ` : "The ferry is "}about {u.d(fe.sea_km)} at sea, {sail} sailing plus waiting. With the ferry you ride {u.d(fe.ride_km)}. The road route without it is {u.d(fe.road_km!)}.</p>
         </div>
-        <button type="button" className="btn w-full" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Keep the road (${fe.road_km} km)`)}</button>
-        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("ferry", () => setFerryChoice(leg.id, "ferry"))}>{label("ferry", `Take the ferry (${fe.ride_km} km riding)`)}</button>
+        <button type="button" className="btn w-full" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Keep the road (${u.d(fe.road_km!)})`)}</button>
+        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("ferry", () => setFerryChoice(leg.id, "ferry"))}>{label("ferry", `Take the ferry (${u.d(fe.ride_km)} riding)`)}</button>
         {err}
       </section>
     );
@@ -111,18 +113,18 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       const via = (t?: string[], d = "") => (t?.length ? `Via ${t.join(" and ")}` : d);
       return (
         <section className="problem">
-          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {a.long_km - a.short_km} km shorter. The shorter road may include {a.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}.</p></div>
-          <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${a.short_km} km`)}</button>
-          <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${a.long_km} km`)}</button>
+          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {u.gap(a.long_km, a.short_km)} shorter. The shorter road may include {a.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}.</p></div>
+          <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${u.d(a.short_km)}`)}</button>
+          <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${u.d(a.long_km)}`)}</button>
           {err}
         </section>
       );
     }
     return (
       <section className="problem">
-        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {a.long_km} km. A shorter one of {a.short_km} km may include gravel or dirt road riding, or a smaller border post.</p></div>
-        <button type="button" className="btn w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `Keep the usual route (${a.long_km} km)`)}</button>
-        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${a.short_km} km)`)}</button>
+        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {u.d(a.long_km)}. A shorter one of {u.d(a.short_km)} may include gravel or dirt road riding, or a smaller border post.</p></div>
+        <button type="button" className="btn w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `Keep the usual route (${u.d(a.long_km)})`)}</button>
+        <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${u.d(a.short_km)})`)}</button>
         {err}
       </section>
     );
@@ -133,8 +135,8 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       <div>
         <H>How much of the day does the ferry take?</H>
         <p className="mt-1 leading-snug">
-          {f?.ferry?.only && `${f.ferry.unsure ? "This road has a ferry" : "There is no road route without a ferry"}${ferryName(f.ferry.text) ? ` (${ferryName(f.ferry.text)})` : ""}. You ride ${f.ferry.ride_km} km. `}
-          Count the waiting too. The app can&apos;t look up ferry times, so check them first.{limit.own === limit.km ? "" : ` Your limit is ${limit.ferry?.beforeKm} km before the ferry is taken off.`}
+          {f?.ferry?.only && `${f.ferry.unsure ? "This road has a ferry" : "There is no road route without a ferry"}${ferryName(f.ferry.text) ? ` (${ferryName(f.ferry.text)})` : ""}. You ride ${u.d(f.ferry.ride_km)}. `}
+          Count the waiting too. The app can&apos;t look up ferry times, so check them first.{limit.own === limit.km ? "" : ` Your limit is ${u.d(limit.ferry!.beforeKm)} before the ferry is taken off.`}
         </p>
       </div>
       <div className="grid gap-2">
@@ -142,7 +144,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
           <button key={k} type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run(k, () => setFerryTime(leg.id, k))}>{label(k, text, "Saving…")}</button>
         ))}
       </div>
-      {f?.ferry && !f.ferry.only && <button type="button" className="lnk" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Take the road instead (${f.ferry.road_km} km)`)}</button>}
+      {f?.ferry && !f.ferry.only && <button type="button" className="lnk" disabled={pending} onClick={() => run("road", () => setFerryChoice(leg.id, "road"))}>{label("road", `Take the road instead (${u.d(f.ferry.road_km!)})`)}</button>}
       {err}
     </section>
   );

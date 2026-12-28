@@ -9,8 +9,10 @@ import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
 import { levelName } from "@/lib/levels";
 import { allModesOn, maxDayKm, maxRideHours, riderLevel, vehicles } from "@/lib/trips";
+import { units } from "@/lib/myUnits";
 
 export default async function Settings() {
+  const u = await units();
   const rider = await loggedIn();
   // Only motorcycles: a support vehicle is a yes or no on the trip (Jesse, Dec 27). Cars come back with the air and car trips.
   const allModes = await allModesOn();
@@ -41,7 +43,7 @@ export default async function Settings() {
         {vs.map((v) => (
           <RowLink key={v.id} href={`/settings/vehicle/${v.id}`} title={v.name}
             icon={v.kind === "motorcycle" ? <BikeIcon kind={v.icon} color={v.icon_color} className="h-8 w-[52px] shrink-0" /> : <VanIcon className="h-8 w-[52px] shrink-0" />}
-            sub={`${v.kind === "motorcycle" ? `${v.max_day_km ?? dayKm} km a day, fuel every ${v.refuel_km} km` : `Car, fuel every ${v.refuel_km} km`}${v.active ? "" : ", hidden"}`} />
+            sub={`${v.kind === "motorcycle" ? `${u.d(v.max_day_km ?? dayKm)} a day, fuel every ${u.d(v.refuel_km)}` : `Car, fuel every ${u.d(v.refuel_km)}`}${v.active ? "" : ", hidden"}`} />
         ))}
         <RowLink href="/settings/more#ride-hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
         <div className="border-t border-line"><Link href="/settings/vehicle/new" className="lnk">{allModes ? "Add a vehicle" : "Add a motorcycle"}</Link></div>
@@ -58,6 +60,7 @@ export default async function Settings() {
         <h2 className="h2 mb-2">You</h2>
         <RowLink href="/settings/account" title="Your account" sub={rider.email ?? undefined} />
         <RowLink href="/settings/level" title="Riding level on gravel" sub={chosen ? levelName(level) : `${levelName(level)}, until you choose`} />
+        <RowLink href="/settings/units" title="Units" sub={`${u.choice.dist === "mi" ? "Miles" : "Kilometres"} and ${u.degree}`} />
         <RowLink href="/report" title="Report a problem" sub="Something is wrong or unclear" />
         <RowLink href="/welcome/tour" title="Welcome Tour" sub="See it again" />
         <div className="border-t border-line"><Link href="/settings/more" className="lnk">More settings</Link></div>

@@ -1,4 +1,5 @@
 import { eachDay } from "@/lib/dates";
+import type { Units } from "@/lib/units";
 
 /**
  * The trip's distance line, as parts to join with ", ":
@@ -10,6 +11,7 @@ export function distanceParts(
   stays: { check_in: string; check_out: string }[],
   start: string,
   end: string,
+  u: Units,
 ): string[] {
   const road = legs.filter((l) => l.mode !== "air");
   const nights = eachDay(start, end).slice(0, -1);
@@ -19,10 +21,10 @@ export function distanceParts(
   const perDay = new Map<string, number>();
   for (const l of road) perDay.set(l.day, (perDay.get(l.day) ?? 0) + Number(l.km));
   const days = perDay.size;
-  const n = (v: number) => Math.round(v).toLocaleString("en-US");
+  const d = (km: number) => u.d(Math.round(km), true);
   return [
-    `${n(km)} km over ${days} riding day${days === 1 ? "" : "s"}`,
-    `average ${n(km / days)} km per riding day`,
-    `longest day ${n(Math.max(...perDay.values()))} km`,
+    `${d(km)} over ${days} riding day${days === 1 ? "" : "s"}`,
+    `average ${d(km / days)} per riding day`,
+    `longest day ${d(Math.max(...perDay.values()))}`,
   ];
 }

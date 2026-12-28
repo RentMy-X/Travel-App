@@ -9,6 +9,8 @@ import { isAdmin } from "@/lib/admin";
 import { myTest, openForm, saveFeedback, saveRide } from "@/lib/beta";
 import { isForm, readAnswers } from "@/lib/betaForms";
 import { near } from "@/lib/names";
+import { keepUnits, units } from "@/lib/myUnits";
+import type { UnitChoice } from "@/lib/units";
 import { namesChanged } from "@/lib/townNames";
 import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
 import {
@@ -67,7 +69,8 @@ export async function tourDone() {
   if ((await currentRider())?.welcome === "tour") await setWelcome("done");
   revalidatePath("/", "layout");
 }
-export type FirstBike = { name: string; icon: string; color: string; max: number; refuel: number; day: number };
+/** The distances in km. `dist`: the units the rider chose while adding the bike. */
+export type FirstBike = { name: string; icon: string; color: string; max: number; refuel: number; day: number; dist?: UnitChoice["dist"] };
 export async function saveFirstBike(b: FirstBike): Promise<{ error?: string }> {
   await me();
   const name = String(b.name ?? "").trim().slice(0, 80);
@@ -79,6 +82,7 @@ export async function saveFirstBike(b: FirstBike): Promise<{ error?: string }> {
   // Sent twice (a second tap): one bike.
   if ((await currentRider())?.welcome !== "bike") return {};
   await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, 'motorcycle', ${refuel}, ${max}, ${day}, ${icon}, ${color})`;
+  if (b.dist === "mi" || b.dist === "km") await keepUnits({ ...(await units()).choice, dist: b.dist });
   await setWelcome("tour");
   revalidatePath("/", "layout");
   return {};

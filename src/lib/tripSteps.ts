@@ -8,6 +8,7 @@ import type { DayLimit, dayLimits } from "./trips";
 import type { Leg, Stay, Trip } from "./types";
 import type { Balance } from "@/components/BalanceDays";
 import type { LaterEnd } from "@/components/ChangeEnd";
+import type { Units } from "./units";
 
 /** What the rider still has to decide on a riding day, worked out in one place so every screen says the same. */
 export type Problem = "bike" | "unplanned" | "ferry" | "route" | "ferryTime" | "visit" | "long" | "balance";
@@ -17,8 +18,8 @@ type T = { trip: Trip; legs: Leg[]; stays: Stay[] };
 export const short = (n: string) => n.split(",")[0];
 /** What a day without a ride to another town is called (Jesse, Dec 26). */
 export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${short(town)}` : ""}`;
-/** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". */
-export const stopName = (name: string) => { const n = name.split(" · ").pop()!; return n[0].toUpperCase() + n.slice(1); };
+/** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". With `u` for the screen, a distance in it ("22 km from Parys") is in the rider's units. */
+export const stopName = (name: string, u?: Units) => { const p = name.split(" · ").pop()!, n = u ? u.say(p) : p; return n[0].toUpperCase() + n.slice(1); };
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
 /** Whether a day's road can go to Beeline: planned, and ridden on a motorcycle. */
 export const hasBeeline = (l: Pick<Leg, "mode" | "fuel">) => !!l.fuel && l.fuel.line.length > 1 && l.mode !== "air" && l.mode !== "car";
@@ -74,18 +75,18 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
 }
 
 /** Why the app put a night here: riding on to the next stop would be too long for one day. Null for nights the rider chose. */
-export function whyNight(t: T, l: Leg, limitOf: LimitOf): string | null {
+export function whyNight(t: T, l: Leg, limitOf: LimitOf, u: Units): string | null {
   const next = t.legs[t.legs.indexOf(l) + 1], lim = limitOf(l, true), pace = lim.own ? "own" : lim.leisurely ? "leisurely" : null;
   if (l.day < today() || !l.fuel || !next?.fuel || !appNight(t, l)) return null;
   const km = l.fuel.route_km + next.fuel.route_km;
   const inKm = lim.hours?.byKm.km ?? lim.km, total = (lim.hours?.total ?? 0) + (limitOf(next, true).hours?.total ?? 0);
   if (km <= inKm + stretchKm(inKm, pace)) return total <= lim.maxHours + HOURS_SLACK ? null
     : `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it about ${hoursText(total)} of riding, and your maximum for this day is ${hoursText(lim.maxHours)}.`;
-  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${km} km, and your maximum for this day is ${inKm} km.`;
+  return `The app chose the night in ${short(l.to_place.name)}. Riding on to ${short(next.to_place.name)} would make it ${u.d(km)}, and your maximum for this day is ${u.d(inKm)}.`;
 }
 
 /** The yellow tag on a day in the list. */
-export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
+export function problemTag(p: Problem, l: Leg, lim: DayLimit, u: Units): string {
   switch (p) {
     case "bike": return l.mode === "car" ? "Choose a vehicle" : "Choose a bike";
     case "unplanned": return l.fuel_error ? "Not planned yet" : "Being planned";
@@ -93,17 +94,17 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit): string {
     case "route": return "Choose a route";
     case "ferryTime": return "Check the ferry times";
     case "visit": return `Sleep in ${short(lateVisit(l, lim)?.place.name ?? "")}?`;
-    case "long": return lim.hours?.binds ? `About ${hoursText(lim.hours.total - lim.hours.max)} too long` : `${l.fuel!.route_km - lim.km} km too long`;
-    case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${l.fuel!.route_km} km` : "Short, then long";
+    case "long": return lim.hours?.binds ? `About ${hoursText(lim.hours.total - lim.hours.max)} too long` : `${u.gap(l.fuel!.route_km, lim.km)} too long`;
+    case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${u.d(l.fuel!.route_km)}` : "Short, then long";
   }
 }
 
 /** The grey line under a day's destination: km, fuel stops and anything special that is already settled. */
-export function dayFacts(l: Leg, lim: DayLimit, long: boolean, shortOk: boolean, places = true): string {
+export function dayFacts(l: Leg, lim: DayLimit, long: boolean, shortOk: boolean, u: Units, places = true): string {
   if (l.mode === "air") return "Flight";
   const f = l.fuel;
   if (!f) return "";
-  const parts = [`${f.route_km} km`, ...(lim.hours ? [`about ${hoursText(lim.hours.total)} of riding`] : [])];
+  const parts = [u.d(f.route_km), ...(lim.hours ? [`about ${hoursText(lim.hours.total)} of riding`] : [])];
   if (isShort(l, lim)) parts.push(shortOk ? "short day accepted" : "short day");
   if (limitState(l, lim.km) === "accepted") parts.push("long day accepted");
   if (lim.longer) parts.push("longer day");
@@ -131,7 +132,7 @@ export type Step = { head?: string; title: string; sub: string; button?: string;
 const NEXT = "Next step";
 
 /** "Suggest new towns?" after a bike or pace change, or null when there is nothing to ask. */
-export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null {
+export function newTownsStep(t: T, limitOf: LimitOf, today: string, u: Units): Step | null {
   const l = t.legs.find((x) => x.mode !== "air");
   if (!l) return null;
   const { km: limit, bike, leisurely, own } = limitOf({ vehicle_id: l.vehicle_id, trip_id: t.trip.id, mode: l.mode });
@@ -143,7 +144,7 @@ export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null
     const fixed = t.stays.filter((s) => s.fixed && s.check_in > today).map((s) => `${short(s.place.name)} (${stayDays(t.trip.start_date, s.check_in, s.check_out)})`);
     const stay = [...(fixed.length ? [`The fixed days in ${fixed.join(" and ")}`] : []), ...(st && !st.fixed ? [short(dest.name)] : []), fixed.length || st ? "your rest days" : "Your rest days"];
     return {
-      head: NEXT, title: `New towns${who}?`, sub: `${own ? `Your own maximum is ${limit} km a day` : `You can ride up to ${limit} km a day now`}, so you may need fewer riding days.`,
+      head: NEXT, title: `New towns${who}?`, sub: `${own ? `Your own maximum is ${u.d(limit)} a day` : `You can ride up to ${u.d(limit)} a day now`}, so you may need fewer riding days.`,
       after: `${stay.length > 1 ? `${stay.slice(0, -1).join(", ")} and ${stay[stay.length - 1]}` : stay[0]} stay. Other towns you sleep in for one night can change, also the ones you picked. You can undo it.`,
       line: "Next: new towns, or keep yours?", todo: true, newTowns: "all",
       pin: dated && st && !st.fixed ? { stayId: st.id, place: short(dest.name), days: stayDays(t.trip.start_date, st.check_in, st.check_out) } : undefined,
@@ -152,7 +153,7 @@ export function newTownsStep(t: T, limitOf: LimitOf, today: string): Step | null
   const then = dated ? "you may be home later" : "the trip may get longer";
   return {
     head: NEXT, title: `Suggest new towns${who}?`,
-    sub: `${own ? `Your own maximum is ${limit} km a day` : `You can ride up to ${limit} km a day now`}. Your towns were chosen for ${t.trip.towns_km} km a day. With new towns, ${then}.`,
+    sub: `${own ? `Your own maximum is ${u.d(limit)} a day` : `You can ride up to ${u.d(limit)} a day now`}. Your towns were chosen for ${u.d(t.trip.towns_km!)} a day. With new towns, ${then}.`,
     after: "Your destination, rest days and towns you chose yourself stay.",
     line: "Next: new towns, or keep yours?", todo: true, newTowns: "all",
   };
@@ -175,7 +176,7 @@ function backStep(t: T, today: string): Step | null {
  * The one thing to do next on a trip, or null (no box). Only things a rider could easily miss or not know how to do
  * (Jesse, Dec 25): the main functions, such as the packing list, setting dates and the trip summary, are never a step.
  */
-export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
+export function nextStep(t: T, limitOf: LimitOf, today: string, u: Units): Step | null {
   const { trip, legs } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date), base = `/trips/${trip.id}`;
   const road = legs.filter((l) => l.mode !== "air");
@@ -192,11 +193,11 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
     const ride = legs.find((l) => l.day === today);
     const next = legs.find((l) => l.day > today);
     return ride
-      ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false, keptShort(legs, ride.id))}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
+      ? { head: "Today", title: `${short(ride.from_place.name)} to ${short(ride.to_place.name)}`, sub: ride.fuel ? `${dayFacts(ride, limitOf(ride), false, keptShort(legs, ride.id), u)}.` : "", button: "Open today's ride", href: `${base}/today`, line: `Today: ride to ${short(ride.to_place.name)}`, todo: true }
       : { head: "Today", title: restTitle(t.stays.find((s) => s.check_in <= today && today < s.check_out)?.place.name), sub: next ? `Next ride: ${short(next.to_place.name)} on ${fmtDay(next.day)}.` : "", button: next ? "See the next ride" : undefined, href: next ? `${base}/day/${next.id}` : undefined, line: "Today: rest / local riding", todo: false };
   }
 
-  const ask = newTownsStep(t, limitOf, today);
+  const ask = newTownsStep(t, limitOf, today, u);
   if (ask) return ask;
   const again = backStep(t, today);
   if (again) return again;
@@ -233,10 +234,10 @@ export function nextStep(t: T, limitOf: LimitOf, today: string): Step | null {
         const byHours = same.every((x) => limitOf(x.l).hours?.binds);
         const limits = new Set(same.map((x) => limitOf(x.l).km));
         const owns = same.every((x) => limitOf(x.l).own === lim.own && limitOf(x.l).km === lim.own);
-        const why = owns ? `your own maximum of ${lim.own} km` : byHours && same.every((x) => { const m = limitOf(x.l); return !m.visits && !m.ferry; }) ? `your ${hoursText(lim.maxHours)} of riding a day` : limits.size === 1 && !same.some((x) => { const m = limitOf(x.l); return m.hours?.binds || m.visits || m.border || m.ferry || (m.twisty && !m.twisty.kept); }) ? `the ${lim.km} km ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
+        const why = owns ? `your own maximum of ${u.d(lim.own!)}` : byHours && same.every((x) => { const m = limitOf(x.l); return !m.visits && !m.ferry; }) ? `your ${hoursText(lim.maxHours)} of riding a day` : limits.size === 1 && !same.some((x) => { const m = limitOf(x.l); return m.hours?.binds || m.visits || m.border || m.ferry || (m.twisty && !m.twisty.kept); }) ? `the ${u.d(lim.km)} ${lim.leisurely ? "of your leisurely pace" : lim.bike ? `you set for the ${lim.bike.name}` : "limit you set"}` : `${each ? "their" : "its"} limit for the day`;
         return step(`Fix ${days(same.length, "long day")}`, `${daysText} ${each ? "are" : "is"} longer than ${why}.`, `Fix ${nameOf(l)}`, `fix ${days(same.length, "long day")}`);
       }
-      case "balance": if (balanceFor(t, l.id, limitOf)?.skip) return step(`Only ${l.fuel!.route_km} km on ${nameOf(l)}`, "You can ride on to the next stop the same day.", `Open ${nameOf(l)}`, `look at ${nameOf(l)}`);
+      case "balance": if (balanceFor(t, l.id, limitOf)?.skip) return step(`Only ${u.d(l.fuel!.route_km)} on ${nameOf(l)}`, "You can ride on to the next stop the same day.", `Open ${nameOf(l)}`, `look at ${nameOf(l)}`);
         return step(`Even out ${nameOf(l)}`, "A short day is followed by a long one. Sleeping further on makes both easier.", `Open ${nameOf(l)}`, "even out two days");
     }
   };

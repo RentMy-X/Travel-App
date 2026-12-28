@@ -33,6 +33,8 @@ const st = StyleSheet.create({
 });
 
 import { restTitle, stopName } from "@/lib/tripSteps";
+import { units } from "@/lib/myUnits";
+import type { Units } from "@/lib/units";
 
 const short = (n: string) => n.split(",")[0];
 const thin = (line: [number, number][], max = 400) => line.filter((_, i) => i % Math.ceil(line.length / max) === 0 || i === line.length - 1);
@@ -62,19 +64,19 @@ function MapBox({ m, w, h, lines, dots, labels = [] }: { m: StaticMap | null; w:
   );
 }
 
-function weatherText(w: WeatherDay | undefined): string {
+function weatherText(w: WeatherDay | undefined, u: Units): string {
   if (!w) return "Weather: not available yet.";
   const parts = [
-    w.tmin != null && w.tmax != null ? `${Math.round(w.tmin)}–${Math.round(w.tmax)} °C` : null,
+    w.tmin != null && w.tmax != null ? u.temps(Math.round(w.tmin), Math.round(w.tmax), "–", true) : null,
     w.rain_chance != null ? `rain chance ${Math.round(w.rain_chance)}%` : null,
-    w.precip_mm != null ? `${Math.round(w.precip_mm * 10) / 10} mm` : null,
-    w.wind_ms != null ? `wind ${Math.round(w.wind_ms * 3.6)} km/h` : null,
+    w.precip_mm != null ? u.rain(Math.round(w.precip_mm * 10) / 10) : null,
+    w.wind_ms != null ? `wind ${u.speed(Math.round(w.wind_ms * 3.6))}` : null,
   ].filter(Boolean);
   return `${w.source === "seasonal" ? "Typical weather (past years)" : "Forecast"} for ${short(w.place)}: ${parts.join(", ")}.`;
 }
 
-function stopLine(s: FuelStop): string {
-  return `km ${Math.round(s.km)}: ${stopName(s.name)}${s.warn ? ` (${s.warn})` : s.long_km ? ` (fill up: your next fuel is ${s.long_km} km further)` : ""}`;
+function stopLine(s: FuelStop, u: Units): string {
+  return `${u.choice.dist === "mi" ? "mile" : "km"} ${u.n(Math.round(s.km))}: ${stopName(s.name, u)}${s.warn ? ` (${u.say(s.warn)})` : s.long_km ? ` (fill up: your next fuel is ${u.d(s.long_km)} further)` : ""}`;
 }
 
 async function safeMap(pts: [number, number][], w: number, h: number, withTiles = true): Promise<StaticMap | null> {
@@ -112,6 +114,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
 }
 
 async function makePdf(id: string, withTiles: boolean): Promise<Response> {
+  const u = await units();
   const t = await tripWithWeather(+id);
   if (!t) return new Response("Trip not found", { status: 404 });
   const { trip, legs, stays, weather, clothing } = t;
@@ -133,7 +136,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
     if (!windFresh(r, l)) {
       try { r = await checkWind(l); await sql`update travel.legs set wind = ${sql.json(r)} where id = ${l.id}`; } catch { r = null; }
     }
-    if (r) winds.set(String(l.id), r.warnings.map(windText));
+    if (r) winds.set(String(l.id), r.warnings.map((x) => windText(x, u)));
   }
 
   const lineOf = (l: (typeof legs)[number]): [number, number][] =>
@@ -156,9 +159,9 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
         <Text style={{ fontSize: 11, marginTop: 2 }}>{isUndated(start) ? fmtRangeDays(start, end) : `${fmtRange(start, end)} · ${days.length} days`}</Text>
         <View style={{ marginTop: 8, gap: 2 }}>
           {bike && (
-            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ? paceKm(bike.max_day_km, trip.pace, trip.own_km) : "—"} km per day{trip.pace === "leisurely" ? " (leisurely pace)" : trip.pace === "own" ? " (own maximum)" : ""} · refuel every ~{bike.refuel_km} km, max {bike.max_km} km</Text>
+            <Text><Text style={st.bold}>Bike: </Text>{bike.name} · max {bike.max_day_km ? u.d(paceKm(bike.max_day_km, trip.pace, trip.own_km)) : `— ${u.unit}`} per day{trip.pace === "leisurely" ? " (leisurely pace)" : trip.pace === "own" ? " (own maximum)" : ""} · refuel every ~{u.d(bike.refuel_km)}, max {u.d(bike.max_km)}</Text>
           )}
-          <Text><Text style={st.bold}>Total riding: </Text>{Math.round(total)} km over {road.length} riding days{unplanned ? ` (${unplanned} day${unplanned > 1 ? "s" : ""} not planned yet)` : ""}</Text>
+          <Text><Text style={st.bold}>Total riding: </Text>{u.d(Math.round(total))} over {road.length} riding days{unplanned ? ` (${unplanned} day${unplanned > 1 ? "s" : ""} not planned yet)` : ""}</Text>
           <Text><Text style={st.bold}>Overnight stops: </Text>{stays.map((s) => `${short(s.place.name)} (${daysBetween(s.check_in, s.check_out)})`).join(", ") || "none"}</Text>
         </View>
         <View style={{ marginTop: 10 }}>
@@ -176,7 +179,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
               <View key={d} style={st.day} wrap={false}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={st.bold}>{tripDay(start, d)}: {restTitle(here?.place.name)}</Text>
-                  {isUndated(d) ? null : <Text style={st.muted}>{weatherText(w)}</Text>}
+                  {isUndated(d) ? null : <Text style={st.muted}>{weatherText(w, u)}</Text>}
                 </View>
               </View>
             );
@@ -194,27 +197,27 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                     ]} />
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${f.route_km} km${l.mode !== "car" && f.line?.length ? `, about ${hoursText(rideClock(f, level).total)} of riding` : ""}` : ""}</Text>
+                  <Text style={st.bold}>{tripDay(start, d)}: {short(l.from_place.name)} to {short(l.to_place.name)}{f ? ` · ${u.d(f.route_km)}${l.mode !== "car" && f.line?.length ? `, about ${hoursText(rideClock(f, level).total)} of riding` : ""}` : ""}</Text>
                   {l.via.length > 0 && <Text style={st.muted}>via {l.via.map(viaText).join(", ")}</Text>}
                   {l.from_place.visit && <Text>Visiting: {viaText(l.from_place)}, before you leave.</Text>}
                   {f ? (
                     <>
                       <Text style={{ marginTop: 3 }}>{f.stops.length ? "Fuel stops:" : "No fuel stop needed."}</Text>
-                      {f.start_long_km && <Text>  Leave with a full tank: your next fuel is {f.start_long_km} km further.</Text>}
-                      {f.stops.map((s, i) => <Text key={i}>  {stopLine(s)}</Text>)}
-                      {f.stops.length > 0 && <Text style={st.muted}>Last {Math.round(f.final_gap_km)} km to {short(l.to_place.name)} after the last stop.</Text>}
-                      {f.warnings.map((x, i) => <Text key={i} style={{ color: "#b42318" }}>{x}</Text>)}
+                      {f.start_long_km && <Text>  Leave with a full tank: your next fuel is {u.d(f.start_long_km)} further.</Text>}
+                      {f.stops.map((s, i) => <Text key={i}>  {stopLine(s, u)}</Text>)}
+                      {f.stops.length > 0 && <Text style={st.muted}>Last {u.d(Math.round(f.final_gap_km))} to {short(l.to_place.name)} after the last stop.</Text>}
+                      {f.warnings.map((x, i) => <Text key={i} style={{ color: "#b42318" }}>{u.say(x)}</Text>)}
                     </>
                   ) : (
                     l.mode !== "air" && <Text style={{ color: "#b42318", marginTop: 3 }}>Not planned yet: open the Route planning tab to plan this day.</Text>
                   )}
-                  {l.fuel?.ferry?.chosen === "ferry" && <Text>Ferry{ferryName(l.fuel.ferry.text) ? ` (${ferryName(l.fuel.ferry.text)})` : ""}: about {l.fuel.ferry.sea_km} km at sea, {l.fuel.ferry.sail_min} min sailing plus waiting. Check the ferry times.</Text>}
-                  {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{l.fuel.dest_note}</Text>}
-                  {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_note}</Text>}
+                  {l.fuel?.ferry?.chosen === "ferry" && <Text>Ferry{ferryName(l.fuel.ferry.text) ? ` (${ferryName(l.fuel.ferry.text)})` : ""}: about {u.d(l.fuel.ferry.sea_km)} at sea, {l.fuel.ferry.sail_min} min sailing plus waiting. Check the ferry times.</Text>}
+                  {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{u.say(l.fuel.dest_note)}</Text>}
+                  {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{u.say(l.fuel.route_note)}</Text>}
                   {l.mode !== "air" && l.mode !== "car" && twistyCut(l.fuel) && <Text>Twisty road: about {Math.round(twistyCut(l.fuel)!.share * 100)}% of this day, so allow extra time.</Text>}
-                  {l.mode !== "air" && l.mode !== "car" && (gravelKm(f?.surface) > 0 || unknownKm(f?.surface) > 0) && <Text>Gravel road: {gravelText(f!.surface!)}. {[...f!.surface!.gravel.map((p) => partText(p)), ...f!.surface!.unknown.map((p) => `Unknown: ${partText(p).toLowerCase()}`)].join("; ")}.</Text>}
-                  {borderOf(l) && <Text>Border crossing: {crossings(l.fuel).map((x) => `${x.from} to ${x.to}, about ${x.km} km from the start`).join("; ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : "Day limit 100 km lower for time at the border."}</Text>}
-                  {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w)}</Text>}
+                  {l.mode !== "air" && l.mode !== "car" && (gravelKm(f?.surface) > 0 || unknownKm(f?.surface) > 0) && <Text>Gravel road: {gravelText(f!.surface!, u)}. {[...f!.surface!.gravel.map((p) => partText(p, u)), ...f!.surface!.unknown.map((p) => `Unknown: ${partText(p, u).toLowerCase()}`)].join("; ")}.</Text>}
+                  {borderOf(l) && <Text>Border crossing: {crossings(l.fuel).map((x) => `${x.from} to ${x.to}, about ${u.d(x.km)} from the start`).join("; ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : `Day limit ${u.d(100)} lower for time at the border.`}</Text>}
+                  {isUndated(d) ? null : <Text style={[st.muted, { marginTop: 3 }]}>{weatherText(w, u)}</Text>}
                   {(winds.get(String(l.id)) ?? []).map((x, i) => <Text key={i} style={{ color: "#b45309" }}>{x}</Text>)}
                 </View>
               </View>

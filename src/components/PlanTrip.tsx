@@ -17,6 +17,7 @@ import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import StopFor, { type StopKind } from "./StopFor";
 import { visitShare } from "@/lib/visits";
+import { useUnits } from "./UnitsProvider";
 
 const TITLES = ["Where are you riding?", "How far, and when?", "Who and what comes along?"];
 const SHAPES: [TripPlan["shape"], string][] = [["return", "Return"], ["loop", "Loop"], ["oneway", "One way"]];
@@ -70,6 +71,7 @@ function Stops({ id, list, recent, min = 0, onChange }: { id: string; list: Plan
 export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   bikes: Vehicle[]; dayKm: Record<string, number>; maxHours: number; recent: Place[]; home: Place | null;
 }) {
+  const u = useUnits();
   const [step, setStep] = useState(0);
   const [fresh] = useState<Omit<TripPlan, "via">>({
     shape: "return", start: home, destination: null, suggest: true, there: [emptyStop()], back: [], loop: [emptyStop()],
@@ -117,7 +119,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
 
   const bike = bikes.find((b) => b.id === p.bikeId) ?? null;
   const full = dayKm[String(p.bikeId)] ?? 400;
-  const noOwn = p.pace === "own" ? ownWrong(p.ownKm, full) : null; // nothing usable filled in yet
+  const noOwn = p.pace === "own" ? ownWrong(p.ownKm, full, u) : null; // nothing usable filled in yet
   const limit = paceKm(full, p.pace, noOwn ? null : p.ownKm);
   // What a visit takes: a share of the day, or with the rider's own maximum only what the bike's day has no room for.
   const visitKm = (l: Parameters<typeof visitShare>[0], day: number, pace: Pace) => (pace === "own" ? Math.max(0, day - full * (1 - visitShare(l))) : visitShare(l) * day);
@@ -160,7 +162,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   const ownDays = calm && !noOwn ? ridingDays(limit, "own") : null;
   const paceSub = (km: number, pace: Pace = "longer") => {
     const n = ridingDays(km, pace);
-    return `Up to ${km} km or ${hoursText(maxHours)} of riding a day${n ? `. About ${plural(n, "riding day")}${p.shape === "return" ? " there and back" : ""}` : ""}`;
+    return `Up to ${u.d(km)} or ${hoursText(maxHours)} of riding a day${n ? `. About ${plural(n, "riding day")}${p.shape === "return" ? " there and back" : ""}` : ""}`;
   };
 
   /** What the dates mean for the trip, or what doesn't fit. */
@@ -174,7 +176,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
       if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit, day: limit }, day = Math.min(d.day, dayOn(l, limit)); perDay.set(l.day, { km: d.km + list[i], day, max: d.max - (d.day - day) - visitKm(l, day, p.pace) }); });
       const over = [...perDay.values()].filter((x) => x.km > x.max + (x.day < limit ? 0 : stretchKm(limit, p.pace)));
       const visiting = over.some((x) => x.max < x.day), slow = over.some((x) => x.day < limit);
-      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : slow ? `longer than ${limit} km or ${hoursText(maxHours)} of riding` : `longer than ${limit} km`} (the longest is ${Math.max(...over.map((x) => x.km))} km). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
+      if (over.length) return { warn: true, text: `${over.length === 1 ? "One riding day is" : `${over.length} riding days are`} ${visiting ? "too long with your visits" : slow ? `longer than ${u.d(limit)} or ${hoursText(maxHours)} of riding` : `longer than ${u.d(limit)}`} (the longest is ${u.d(Math.max(...over.map((x) => x.km)))}). You can go on; the app then suggests where to split ${over.length === 1 ? "it" : "them"}.` };
       const rides = new Set(built.legs.map((l) => l.day)).size;
       const later = p.dated && p.endDate && built.end > p.endDate ? ` With these nights, the trip ends on ${fmtDay(built.end)}.` : "";
       return { warn: !!later, text: built.direction === "sameday" ? "A day trip: out and back on the same day." : `${plural(total, "day")}: ${plural(rides, "riding day")} and ${plural(Math.max(0, total - rides), "day")} to rest.${later}` };
@@ -320,13 +322,13 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               {bikes.length ? (
                 <button type="button" className="row !border-t-0" aria-expanded={pickBike} disabled={bikes.length < 2} onClick={() => setPickBike(!pickBike)}>
                   <BikeIcon kind={bike?.icon} color={bike?.icon_color ?? "orange"} className="h-[33px] w-[52px] shrink-0" />
-                  <span className="min-w-0 flex-1"><span className="block text-[17px] leading-snug font-semibold">{bike?.name}</span><span className="block text-[15px] text-muted">{full} km a day at most</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-[17px] leading-snug font-semibold">{bike?.name}</span><span className="block text-[15px] text-muted">{u.d(full)} a day at most</span></span>
                   {bikes.length > 1 && <span className="font-semibold text-sea-dark">{pickBike ? "Close" : "Change"}</span>}
                 </button>
               ) : <p className="py-3">You have no motorcycle in the app yet. <Link href="/settings" className="font-semibold text-sea-dark">Add one in Settings</Link>.</p>}
               {pickBike && (
                 <div className="space-y-2.5 pb-4">
-                  {bikes.map((b) => <Option key={b.id} on={b.id === p.bikeId} pick={() => { set({ bikeId: b.id }); setPickBike(false); }} title={b.name} sub={`${dayKm[String(b.id)]} km a day at most`} />)}
+                  {bikes.map((b) => <Option key={b.id} on={b.id === p.bikeId} pick={() => { set({ bikeId: b.id }); setPickBike(false); }} title={b.name} sub={`${u.d(dayKm[String(b.id)])} a day at most`} />)}
                 </div>
               )}
             </section>
@@ -334,7 +336,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               <h2 className="h2">How do you like to ride?</h2>
               <Option on={p.pace === "leisurely"} pick={() => set({ pace: "leisurely" })} title="Leisurely" sub={paceSub(paceKm(full, "leisurely"), "leisurely")} />
               <Option on={p.pace === "longer"} pick={() => set({ pace: "longer" })} title="Longer days" sub={paceSub(full)} />
-              <OwnOption on={calm} pick={() => set({ pace: "own" })} value={p.ownKm == null ? "" : String(p.ownKm)} onChange={(v) => set({ ownKm: kmOf(v) })}
+              <OwnOption on={calm} pick={() => set({ pace: "own" })} value={p.ownKm == null ? "" : String(u.n(p.ownKm))} onChange={(v) => set({ ownKm: kmOf(v, u) })}
                 note={<>{ownDays ? `About ${plural(ownDays, "riding day")}${p.shape === "return" ? " there and back" : ""}. ` : ""}Where towns are further apart than this, the app warns you. The app avoids motorways. You can also set this for a single day later.</>} />
               {ownDays != null && ownDays > MAX_NIGHTS && <p className="rounded-[14px] bg-sun-light px-3.5 py-3 leading-snug">The app finds towns for up to {MAX_NIGHTS} nights on one trip, and this takes about {ownDays} riding days. Choose a higher maximum, or a shorter trip.</p>}
               {p.suggest && roads.length > 0 && (failed ? <p className="muted">The distance could not be looked up just now. You can go on without it.</p> : roads.some((l) => !(keyOf(l) in kms)) && <p className="muted"><Busy>Working out the distance…</Busy></p>)}

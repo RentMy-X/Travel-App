@@ -6,12 +6,14 @@ import { applyReplan } from "@/app/actions";
 import { fmtRange } from "@/lib/dates";
 import { Busy } from "./Spinner";
 import type { Replan as Plan } from "@/lib/replan";
+import { useUnits } from "./UnitsProvider";
 
 /**
  * "Plan the stops again": works out new overnight stops for the trip's bike, shows the old and new plan side by side,
  * and changes nothing until the rider picks what to do with the days saved or needed. "Keep the old plan" is always there.
  */
 export default function Replan({ tripId, bikeName, onClose }: { tripId: number; bikeName: string; onClose: () => void }) {
+  const u = useUnits();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [keep, setKeep] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,24 +65,24 @@ export default function Replan({ tripId, bikeName, onClose }: { tripId: number; 
         </>
       ) : (
         <>
-          <p className="font-semibold">New plan for the {bikeName} ({plan.limit} km a day)</p>
+          <p className="font-semibold">New plan for the {bikeName} ({u.d(plan.limit)} a day)</p>
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">Currently</p><p><b>{plan.old.ridingDays}</b> riding days</p><p>longest {plan.old.longest.toLocaleString("en-US")} km</p></div>
-            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">New</p><p><b>{plan.next.ridingDays}</b> riding days</p><p>longest {plan.next.longest.toLocaleString("en-US")} km</p></div>
+            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">Currently</p><p><b>{plan.old.ridingDays}</b> riding days</p><p>longest {u.d(plan.old.longest, true)}</p></div>
+            <div className="rounded-lg bg-paper p-2"><p className="muted text-xs">New</p><p><b>{plan.next.ridingDays}</b> riding days</p><p>longest {u.d(plan.next.longest, true)}</p></div>
           </div>
           {!plan.changed ? (
-            <p>Your stops already fit the {bikeName}&apos;s {plan.limit} km a day. Nothing needs to change.</p>
+            <p>Your stops already fit the {bikeName}&apos;s {u.d(plan.limit)} a day. Nothing needs to change.</p>
           ) : (
             <ol className="space-y-1">
               {plan.next.days.map((d, i) => (
                 <li key={i} className={d.isNew ? "" : "muted"}>
-                  {d.from} → <b className={d.isNew ? "" : "font-normal"}>{d.to}</b> · {d.km.toLocaleString("en-US")} km{d.isNew ? " · new" : ""}
-                  {d.warn && <span className="font-bold text-alert"> · {d.warn}</span>}
+                  {d.from} → <b className={d.isNew ? "" : "font-normal"}>{d.to}</b> · {u.d(d.km, true)}{d.isNew ? " · new" : ""}
+                  {d.warn && <span className="font-bold text-alert"> · {u.say(d.warn)}</span>}
                 </li>
               ))}
             </ol>
           )}
-          {plan.warnings.map((w, i) => <p key={i} className="font-bold text-alert">{w}</p>)}
+          {plan.warnings.map((w, i) => <p key={i} className="font-bold text-alert">{u.say(w)}</p>)}
           <p className="muted text-xs">{plan.destination}, stops of 2 or more nights and the start and end stay where they are. Days that don&apos;t change keep their route and fuel stops.</p>
           {plan.movable.length > 0 && (
             <div className="space-y-1">

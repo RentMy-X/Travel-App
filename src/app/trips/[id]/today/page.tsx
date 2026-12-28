@@ -16,9 +16,11 @@ import TipsWaiting, { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
 import { dayLimits, listsShown, loadTrip, morningItems } from "@/lib/trips";
+import { units } from "@/lib/myUnits";
 
 /** Today's ride, for on the road. The app opens here during a trip. */
 export default async function Today({ params }: { params: Promise<{ id: string }> }) {
+  const u = await units();
   const { id } = await params;
   const t = await loadTrip(+id);
   const now = today();
@@ -36,7 +38,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
   const from = rides[0]?.from_place.name, to = rides[rides.length - 1]?.to_place.name;
   return (
     <>
-      <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${rides.reduce((a, l) => a + l.fuel!.route_km, 0)} km` : ""}` : "Rest day"} />
+      <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${u.d(rides.reduce((a, l) => a + l.fuel!.route_km, 0))}` : ""}` : "Rest day"} />
       <Screen className="space-y-4 !pb-24">
         <TipsWaiting />
         <BetaBox onlyToday />
@@ -65,7 +67,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
             <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight">{restTitle(t.stays.find((x) => x.check_in <= now && now < x.check_out)?.place.name)}</h2>
           </section>
         )}
-        {next && <RowLink href={next.mode === "air" ? trip : `${trip}/day/${next.id}`} icon="cal" title={`Next: ${short(next.to_place.name)}`} sub={`${fmtDay(next.day).replace(",", "")}${next.fuel ? `, ${dayFacts(next, limitOf(next), false, keptShort(t.legs, next.id))}` : ""}`} />}
+        {next && <RowLink href={next.mode === "air" ? trip : `${trip}/day/${next.id}`} icon="cal" title={`Next: ${short(next.to_place.name)}`} sub={`${fmtDay(next.day).replace(",", "")}${next.fuel ? `, ${dayFacts(next, limitOf(next), false, keptShort(t.legs, next.id), u)}` : ""}`} />}
       </Screen>
     </>
   );
