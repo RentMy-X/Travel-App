@@ -245,11 +245,12 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
   redirect(`/trips/${newId}`);
 }
 
-/** Delete every version of a trip (from My Trips). */
-export async function removeTripFamily(id: number) {
+/** Delete every version of a trip, from My Trips or (`inside`) from the trip itself, which then goes to My Trips. */
+export async function removeTripFamily(id: number, inside = false) {
   if (!(await owns("trips", id))) return;
   await sql`delete from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${id})`;
   revalidatePath("/");
+  if (inside === true) redirect("/");
 }
 
 /** Delete one version of a trip (from its Overview); the newest remaining version is then shown. */

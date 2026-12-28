@@ -31,7 +31,7 @@ Every record belongs to a rider (`rider_id`). Two locks keep riders apart: the a
 
 Tests, on a throwaway Postgres 16 on your own computer (never the live database):
 
-    npm run build
+    npm run build         # also checks that every page can open (test/build.mjs); don't change files while it runs, or delete .next afterwards
     npm run test:riders   # another rider tries every page, address and action; fails if a new one has no check yet
     npm run test:beta     # the beta test from the first ride to the 6 free months, on several days between January and March
     npm run test:switch   # the change of the database and the way back, without losing a row

@@ -69,7 +69,7 @@ const form = (o) => ({ form: o });
 const own = (...tries) => ({ own: true, tries }), more = (x, ...tries) => ({ ...x, tries });
 const ACTIONS = {
   searchPlaces: more({ net: true }, () => ["Li"]), createTrip: more({ bikes: true }, (o) => [draft(o)]), createPlannedTrip: more({ bikes: true }, (o) => [plan(o)]),
-  copyTrip: own((o) => [o + 1]), resetTrip: own((o) => [o + 1]), removeTripFamily: own((o) => [o + 1], (o) => [o + 3]), deleteTripVersion: own((o) => [o + 1]), deleteTrip: own((o) => [o + 1]), removeTrip: own((o) => [o + 2]),
+  copyTrip: own((o) => [o + 1]), resetTrip: own((o) => [o + 1]), removeTripFamily: own((o) => [o + 1], (o) => [o + 3], (o) => [o + 1, true]), deleteTripVersion: own((o) => [o + 1]), deleteTrip: own((o) => [o + 1]), removeTrip: own((o) => [o + 2]),
   refreshWeather: more({ net: true }, (o) => [o + 1]), moveTrip: own((o) => [o + 1, "2027-06-01"]), saveSleepAndPlans: own((o) => [o + 1, [{ id: o + 1, accommodation: "Hotel" }], ["Taken over"]]),
   setSupportVehicle: own((o) => [o + 1, true]), setPace: own((o) => [o + 1, "leisurely"]), setGroup: own((o) => [o + 1, true]), setGroupLevel: own((o) => [o + 1, "experienced"]), setCamping: own((o) => [o + 1, true]), addTripItem: own((o) => [o + 1, item("Taken over"), "added"]),
   setItem: own((o) => [o + 1, { packed: true, qty: 7 }]), takeOffItem: own((o) => [o + 1, true, false]), checkItem: own((o) => [o + 1, true]), haveEverything: own((o) => [o + 1]), setCheck: own((o) => [o + 1, true]), addCheck: own((o) => [o + 1, "Taken over", true]),
