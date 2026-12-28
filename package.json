@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:riders": "node test/isolation.mjs && node test/isolation.mjs app-only",
+    "test:names": "node --experimental-strip-types test/names.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

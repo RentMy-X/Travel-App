@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import PlanTrip from "@/components/PlanTrip";
 import Wizard from "@/components/Wizard";
 import { sql } from "@/lib/db";
+import { fixSavedNames } from "@/lib/savedNames";
 import { allModesOn, dayLimits, options, vehicles } from "@/lib/trips";
 import type { Place } from "@/lib/types";
 import { rider as loggedIn } from "@/lib/riders";
@@ -14,6 +15,7 @@ export default async function NewTrip() {
   // Queries run one after another: parallel queries on one pooled connection can stall Supabase's pooler.
   const { id: rider, welcome } = await loggedIn();
   if (welcome === "beta" || welcome === "bike") redirect("/welcome"); // a first bike is needed to plan with
+  await fixSavedNames();
   const kinds = await options("kind");
   const activities = await options("activity");
   const accommodation = await options("accommodation");

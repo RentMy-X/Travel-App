@@ -3,7 +3,7 @@ import type { TransactionSql } from "postgres";
 import { sql } from "./db";
 
 /** The days as they are, without what the app works out by itself (fuel, weather). Anything the rider changes makes it different. */
-async function daysSig(q: typeof sql | TransactionSql, tripId: number | string): Promise<string> {
+export async function daysSig(q: typeof sql | TransactionSql, tripId: number | string): Promise<string> {
   const [r] = await (q as TransactionSql)<{ s: string }[]>`
     select jsonb_build_array(t.start_date, t.end_date, t.pace, t.towns_km,
       (select jsonb_agg(jsonb_build_array(l.day, l.mode, l.vehicle_id, l.support_vehicle_id, l.from_place, l.to_place, l.via) order by l.seq) from travel.legs l where l.trip_id = t.id),

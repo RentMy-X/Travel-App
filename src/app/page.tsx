@@ -7,6 +7,7 @@ import CopyTrip from "@/components/CopyTrip";
 import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import DeleteTrip from "@/components/DeleteTrip";
 import { sql } from "@/lib/db";
+import { fixSavedNames } from "@/lib/savedNames";
 import { allModesOn, dayLimits, vehicles } from "@/lib/trips";
 import { daysBetween, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/lib/dates";
 import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/types";
@@ -26,6 +27,7 @@ const MODE_ICON: Record<string, string> = { air: "✈️", car: "🚙", motorcyc
 export default async function Home() {
   // A new rider first gets the Beta notice, a first bike and the offer of the tour.
   if ((await rider()).welcome !== "done") redirect("/welcome");
+  await fixSavedNames();
   const all = await allModesOn();
   const trips = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number })[]>`
     select t.*,

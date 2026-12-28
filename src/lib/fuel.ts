@@ -4,7 +4,7 @@ import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { type City, cityOf, nearestTown, stopTown, townsOnly } from "./cities";
-import { familiar, isMunicipality } from "./names";
+import { familiar, isMunicipality, parseOwn } from "./names";
 import { closerParts, crossesElsewhere } from "./borders";
 import { shortFerry, shortSail } from "./ferry";
 import { fastNear } from "./hours";
@@ -260,7 +260,7 @@ async function overpass(endpoint: string, q: string, signal: AbortSignal, timeou
   });
   const text = await res.text();
   try {
-    const j = JSON.parse(text) as { elements: OverpassEl[]; remark?: string };
+    const j = parseOwn(text) as { elements: OverpassEl[]; remark?: string };
     if (j.remark && /error|timed out/i.test(j.remark) && !j.elements.length) throw new Error(j.remark);
     return j.elements;
   } catch (e) {

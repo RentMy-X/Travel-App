@@ -12,6 +12,35 @@ const RENAMED: Record<string, string> = {
 };
 const FAMILIAR_TO_NEW = Object.fromEntries(Object.entries(RENAMED).map(([n, f]) => [f.toLowerCase(), n]));
 
+/**
+ * Names the app never shows, with the one it shows instead (Jesse, Dec 28), and nothing in brackets: [on the map, in the app].
+ * The names are long and unmistakable, so they are replaced wherever they stand in a text. A list that riders or an admin can add
+ * to needs more care: "George" is also a street.
+ */
+export const OWN_NAMES: [string, string][] = [
+  ["Robert Sobukwe Town", "Graaff-Reinet"],
+  ["Graaff-Reinet (Dr Beyers Naudé)", "Graaff-Reinet"], // from before Dec 28; the municipality was sometimes given as the town
+];
+/** Any text with the app's own names in it. */
+export const ownNames = (text: string): string => OWN_NAMES.reduce((t, [map, own]) => t.replaceAll(map, own), text);
+/** An answer from a map service (JSON), with the app's own names in it. */
+export const parseOwn = (json: string): unknown =>
+  OWN_NAMES.some(([map]) => json.includes(map)) ? JSON.parse(json, (_, v) => (typeof v === "string" ? ownNames(v) : v)) : JSON.parse(json);
+
+/** The same search under the other name of a town in OWN_NAMES ("graaff reinet", "Robert Sobukwe"; also half typed): map services may know only one. */
+export function otherName(q: string): string | null {
+  const plain = (s: string) => s.toLowerCase().replace(/[-\s]+/g, " ").trim();
+  const typed = plain(q);
+  for (const [map, own] of OWN_NAMES) {
+    if (map.includes(own)) continue;
+    for (const [from, to] of [[plain(own), map], [plain(map), own]]) {
+      if (typed.includes(from)) return typed.replace(from, to);
+      if (typed.length >= 5 && from.startsWith(typed)) return to;
+    }
+  }
+  return null;
+}
+
 /** "Gqeberha" → "Port Elizabeth (Gqeberha)". Works on the first part of a longer label too ("Gqeberha, Eastern Cape"). */
 export function familiar(name: string): string {
   if (!name) return name;
@@ -20,9 +49,9 @@ export function familiar(name: string): string {
   const from = head.match(/^(\d+ km from )(.+)$/);
   const town = (near ? near[1] : from ? from[2] : head).trim();
   const old = RENAMED[town];
-  if (!old || town.includes("(")) return name;
+  if (!old || town.includes("(")) return ownNames(name);
   const shown = `${old} (${town})`;
-  return [near ? `near ${shown}${near[2] ?? ""}` : from ? `${from[1]}${shown}` : shown, ...rest].join(",");
+  return ownNames([near ? `near ${shown}${near[2] ?? ""}` : from ? `${from[1]}${shown}` : shown, ...rest].join(","));
 }
 
 /** The current official name for a familiar old one ("port elizabeth" → "Gqeberha"), for searching. */

@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { today } from "./dates";
 import { haversineKm } from "./geo";
+import { ownNames } from "./names";
 import { blockedOn, blocks, goodStops, inSpot, SCENIC_RADIUS, tipDay, TIP_KM, type Tip } from "./tips";
 import type { FuelPlan } from "./types";
 import { me } from "./riders";
@@ -16,7 +17,7 @@ export async function loadTips(): Promise<Tip[]> {
       exists (select 1 from travel.tip_photos p where p.tip_id = t.id) as has_photo,
       t.rider_id is not distinct from ${rider} as mine, t.status
     from travel.tips t where t.rider_id = ${rider} or t.status = 'approved' order by spotted_at desc, id desc`;
-  return rows.map((r) => ({ ...r, spotted_at: r.spotted_at.toISOString() }));
+  return rows.map((r) => ({ ...r, place: r.place && ownNames(r.place), spotted_at: r.spotted_at.toISOString() }));
 }
 
 /** What planning a day's fuel takes from the tips: stations that are out, good ones, and how far the rider already is. */
