@@ -88,6 +88,12 @@ ok(t.s === "2028-03-01" && t.e === "2028-03-10", `a trip with dates got other on
 ok(l.every((x, i) => !i || x.from_place.name === l[i - 1].to_place.name), "the days don't follow each other");
 for (const id of [own, slow, back]) for (const x of await legs(id)) ok(!x.via.some((v) => [x.from_place.name, x.to_place.name].includes(v.name)), "a day rides through the town it starts or ends in");
 
+// ---------- The South African list (Jesse, Dec 28) ----------
+const east = await trip(P("Ladybrand, South Africa", -29.1927, 27.4576), P("Harrismith, South Africa", -28.2728, 29.1295), { pace: "leisurely" });
+l = await legs(east); console.log("Free State:", show(l)); ok(scenic(l).includes("Clarens") && scenic(l).includes("Golden Gate"), "not through Clarens and Golden Gate"); ok(!l.some((x) => x.to_place.name === "Golden Gate"), "a night in Golden Gate, which is no town");
+const karoo = await trip(P("Oudtshoorn, South Africa", -33.5903, 22.2042), P("Beaufort West, South Africa", -32.3567, 22.583), { pace: "leisurely" });
+l = await legs(karoo); ok(!scenic(l).includes("Klaarstroom"), "a scenic road through Meiringspoort, which is closed");
+
 // ---------- The screens ----------
 const box = "the app chose scenic roads and well-known towns";
 let r = await get(RIDER, `/trips/${own}`); ok(r.text.includes(box) && r.text.includes("Take the direct road"), "the trip doesn't say that it takes scenic roads");

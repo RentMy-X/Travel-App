@@ -17,10 +17,12 @@ import { cumulative, nearestKm, samePlace } from "./visits";
  * `scenic`, so the road, the fuel stops, the map and Beeline follow by themselves. "Take the direct road" leaves them out again.
  *
  * src/data/known-towns.json: [name, lat, lon, value, good for a night, country] (scripts/towns/known.py).
- * src/data/scenic-roads.json: roads worth riding for the road itself, as the towns along them, all tar.
+ * src/data/scenic-roads.json: roads worth riding for the road itself, as the towns along them, all tar; 0 after a place that is no town. `closed`: a spot on the part that
+ * is closed, and `why`. The app then never picks a road through that spot. Take both out when it opens again.
  */
 const KNOWN = raw as unknown as [string, number, number, number, 0 | 1, string][];
-const ROADS = roadsRaw as { name: string; towns: [string, number, number][] }[];
+const ALL = roadsRaw as unknown as { name: string; towns: [string, number, number, 0?][]; closed?: [number, number] }[];
+const ROADS = ALL.filter((r) => !r.closed), CLOSED = ALL.flatMap((r) => (r.closed ? [r.closed] : []));
 
 /** `most`: how much longer than the direct road. `gap`: km between towns; two that are closer count less. */
 const RULES = { own: { most: 1.2, gap: 25 }, leisurely: { most: 1.25, gap: 70 } } as const;
@@ -30,6 +32,8 @@ const FIRST = 0.97;
 const ENDS_KM = 25;
 /** Riding into a town and out again on the same road, as a share of the day's limit. */
 const SPUR = 0.08;
+/** This close to a closed spot, a road goes through it. */
+const CLOSED_KM = 1.5;
 /** More gravel than the direct road has. */
 const GRAVEL_KM = 3;
 /** What a longer road costs, and what a scenic road is worth, for every `gap` km. */
@@ -99,11 +103,13 @@ function around(a: Place, b: Place, ratio: number, budget: number, gap: number, 
 /** The towns that are worth the most together, within `budget` km of road. `ratio`: road km for every km in a straight line. */
 function choose(a: Place, b: Place, ratio: number, budget: number, gap: number, towns: Town[]): Town[] {
   const all: Town[] = [{ ...a, v: 0, night: false }, ...towns, { ...b, v: 0, night: false }], last = all.length - 1, n = Math.floor(budget / STEP) + 1;
+  // Two places that follow each other on a scenic road. The ride can start or end on one too.
+  const onRoad = (p: Town, road: number, n: number) => (p.road !== undefined ? p.road === road && Math.abs(p.n! - n) === 1 : p === all[0] || p === all[last] ? [n - 1, n + 1].some((k) => { const t = ROADS[road].towns[k]; return t && haversineKm(pt(p), [t[1], t[2]]) < 5; }) : false);
   const best = all.map(() => new Float64Array(n).fill(-1)), prev = all.map(() => new Int16Array(n).fill(-1));
   best[0][0] = 0;
   const steps = (i: number, j: number) => Math.ceil((km(all[i], all[j]) * ratio) / STEP);
   for (let j = 1; j <= last; j++) for (let i = 0; i < j; i++) {
-    const d = km(all[i], all[j]), s = steps(i, j), along = all[i].road !== undefined && all[i].road === all[j].road && Math.abs(all[i].n! - all[j].n!) === 1;
+    const d = km(all[i], all[j]), s = steps(i, j), along = all[j].road !== undefined ? onRoad(all[i], all[j].road!, all[j].n!) : all[i].road !== undefined && onRoad(all[j], all[i].road!, all[i].n!);
     if (s >= n || (j < last && d < gap * 0.3)) continue;
     const gain = all[j].v * Math.min(1, d / gap) + (along ? (SCENIC * d) / gap : 0), from = best[i], to = best[j];
     for (let k = 0; k + s < n; k++) if (from[k] >= 0 && from[k] + gain > to[k + s]) { to[k + s] = from[k] + gain; prev[j][k + s] = i; }
@@ -158,6 +164,9 @@ export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] },
     const far = (list: Place[]) => list.reduce((a, p) => { const d = (q: Place) => Math.min(...direct.line.map((x) => haversineKm(x, pt(q)))); return d(p) > d(a) ? p : a; });
     const mine = via.filter((p) => p.scenic);
     if (!bad.length && road.sea && !direct.sea) bad = [far(mine)];
+    const through = (r: Road, spot: Pt) => r.line.some((p) => haversineKm(p, spot) < CLOSED_KM);
+    const shut = CLOSED.filter((spot) => through(road, spot) && !through(direct, spot));
+    if (!bad.length && shut.length) bad = shut.map((spot) => mine.reduce((a, p) => (haversineKm(pt(p), spot) < haversineKm(pt(a), spot) ? p : a)));
     if (!bad.length && gravelKm(road.surface) > gravelKm(direct.surface) + GRAVEL_KM) {
       // Of the two towns with gravel between them, the one that is worth less.
       const worth = (p?: Place) => { const t = p?.scenic && towns.find((x) => x.lat === p.lat && x.lon === p.lon); return t ? t.v + (t.road === undefined ? 0 : 1) : Infinity; };
@@ -174,11 +183,12 @@ export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] },
   return null;
 }
 
-/** Well-known towns right on a road where the rider can sleep, for the choice of nights. `km` is along the line, as in lib/fuel.ts townsNear. */
-export function knownNights(line: Pt[]): (TownOption & { v: number })[] {
+/** Well-known towns right on a road where the rider can sleep, for the choice of nights; with `more` the towns of the scenic roads too, worth nothing extra. `km` is along the line, as in lib/fuel.ts townsNear. */
+export function knownNights(line: Pt[], more = false): (TownOption & { v: number })[] {
   const lats = line.map((p) => p[0]), lons = line.map((p) => p[1]), least = (xs: number[]) => xs.reduce((a, x) => Math.min(a, x)), most = (xs: number[]) => xs.reduce((a, x) => Math.max(a, x));
   const [s, n, w, e] = [least(lats) - 0.05, most(lats) + 0.05, least(lons) - 0.05, most(lons) + 0.05], cum = cumulative(line);
-  return KNOWN.flatMap(([name, lat, lon, v, night]) => {
+  const others = more ? ROADS.flatMap((r) => r.towns).filter((t, i, all) => t[3] !== 0 && all.findIndex((x) => x[0] === t[0]) === i && !KNOWN.some((k) => k[4] && Math.abs(k[1] - t[1]) < 0.05 && haversineKm([k[1], k[2]], [t[1], t[2]]) < 5)) : [];
+  return [...KNOWN, ...others.map(([name, lat, lon]) => [name, lat, lon, 0, 1] as const)].flatMap(([name, lat, lon, v, night]) => {
     if (!night || lat < s || lat > n || lon < w || lon > e) return [];
     const p = named(name, lat, lon), beside = p ? Math.min(...line.map((x) => haversineKm(x, pt(p)))) : Infinity;
     if (beside > NIGHT_KM) return [];

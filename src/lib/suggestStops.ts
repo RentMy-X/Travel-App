@@ -177,12 +177,12 @@ export async function townsAlong(line: Pt[], routeKm: number, limit: number, loo
 }
 
 /**
- * The nights of a scenic road, all in well-known towns, in the fewest riding days it can be done and the days about equally long; null when there are
+ * The nights of a scenic road, all in well-known towns or towns on a scenic road, in the fewest riding days it can be done and the days about equally long; null when there are
  * too few of them for `most` days. It looks at the whole road at once, where townsAlong goes from night to night.
  */
 async function wellKnown(r: Road, limit: number, stretch: number, hours: number, level: Level, full: number, bends: boolean, most: number, avoid: string[], has: Has): Promise<TownOption[] | null> {
   const cum = cumulative(r.line), scale = r.route_km / (cum[cum.length - 1] || 1), clock = rideClock(r, level), used = new Set(avoid.map(short));
-  let towns = knownNights(r.line).filter((t) => !used.has(short(t.name)) && t.km * scale > 30 && t.km * scale < r.route_km - 30).sort((a, b) => a.km - b.km);
+  let towns = knownNights(r.line, true).filter((t) => !used.has(short(t.name)) && t.km * scale > 30 && t.km * scale < r.route_km - 30).sort((a, b) => a.km - b.km);
   const day = (a: number, b: number, off: number): number | null => {
     const km = b - a + off, cut = bends ? twistyCut({ route_km: b - a, twisty_km: twistyKm(r, a, b) })?.off ?? 0 : 0;
     const max = Math.min(limit * (1 - cut), borderDayKm(full, borderCountries(r.line.filter((_, i) => cum[i] * scale >= a && cum[i] * scale <= b))));
@@ -207,7 +207,7 @@ async function wellKnown(r: Road, limit: number, stretch: number, hours: number,
     }
     if (!plan) return null;
     const nights = plan.map((i) => towns[i]), none = new Set<TownOption>();
-    for (const t of nights) if (((await has(t)) ?? GOOD).beds < 1) none.add(t);
+    for (const t of nights) { const h = (await has(t)) ?? GOOD; if (h.beds < (t.v ? 1 : GOOD.beds) || (!t.v && h.meals < GOOD.meals)) none.add(t); }
     if (!none.size) return nights.map(({ name, lat, lon, km, fuel, big, off }) => ({ name, lat, lon, km, fuel, big, ...(off ? { off } : {}) }));
     towns = towns.filter((t) => !none.has(t));
   }
