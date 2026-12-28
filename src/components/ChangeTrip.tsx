@@ -15,7 +15,7 @@ import { postProgress, whyFailed } from "@/lib/progressClient";
 type Range = { start: string; end: string };
 type Ask = { ask: { days: number; later: Range; earlier: Range | null }; plan: unknown; sig: string };
 type AskFix = { fixAsk: FixAsk; plan: unknown; sig: string };
-export type TripChange = { bike: number } | { pace: "leisurely" | "longer" } | { pace: "own"; own: number } | { day: number; own: number | null } | { road: RoadLike };
+export type TripChange = { bike: number } | { pace: "leisurely" | "longer" } | { pace: "own"; own: number } | { day: number; own: number | null } | { road: RoadLike } | { scenic: false };
 
 /**
  * Saves another bike, pace or kind of road. When that needs new towns, the app plans them by itself; the rider is only asked where extra days go.
@@ -45,7 +45,7 @@ export default function ChangeTrip({ tripId, change, busyText, undo, onDone, onU
       else {
         setAsk(null); setAskFix(null);
         // New days are best seen in the list of days.
-        if (j.was) router.push(`/trips/${tripId}?was=${j.was}&by=${"bike" in change ? "bike" : "road" in change ? "road" : "day" in change ? "day" : "pace"}`);
+        if (j.was) router.push(`/trips/${tripId}?was=${j.was}&by=${"bike" in change ? "bike" : "road" in change ? "road" : "day" in change ? "day" : "scenic" in change ? "direct" : "pace"}`);
         else onDone(!!j.few);
         router.refresh();
         nudge();

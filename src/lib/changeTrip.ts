@@ -6,6 +6,7 @@ import { OWN_LEAST, type Pace, paceKm, stretchKm } from "./limits";
 import { newEnd, withoutTowns } from "./newTowns";
 import type { PlannedLeg, PlannedStay } from "./newTrip";
 import { isRoad, roadLike, wanted } from "./roads";
+import { wantsScenic } from "./scenicRoads";
 import { chooseTowns, type Run } from "./townWork";
 import { rememberDays } from "./undoTowns";
 import { dayLimits, type loadTrip } from "./trips";
@@ -14,6 +15,8 @@ import type { Leg, Place, RoadLike, Trip } from "./types";
 type T = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
 /** Another bike, pace or kind of road for the whole trip. */
 export type Change = { bike?: number; pace?: Pace; own?: number; road?: RoadLike;
+  /** The direct road instead of the scenic ones (lib/scenicRoads.ts). */
+  scenic?: false;
   /** One day with its own maximum (lib/ownDay.ts); the days after it may move, and the towns the app chose stay as they are. */
   day?: number };
 export type TownPlan = { legs: PlannedLeg[]; stays: PlannedStay[]; end: string };
@@ -31,8 +34,11 @@ export async function limitAfter({ trip }: T, first: Leg, c: Change = {}): Promi
 /** New overnight towns for this limit, or with `drop` only for the rides through those places, without them. `gaps`: there were too few towns along the road for it. */
 export async function planTowns(t: T, limit: number, auto: boolean, pace: Trip["pace"], run: Run, drop?: Place[], road = roadLike(t.trip), bike = t.legs.find((l) => l.mode !== "air")?.vehicle_id ?? null): Promise<TownPlan & { gaps: number }> {
   const bare = withoutTowns(t, limit, today(), auto, drop);
+  const scenic = wantsScenic(pace, road, t.legs);
+  // The rider wants the direct road: also on the rides that stay as they are.
+  if (t.legs.some((l) => l.from_place.ride === "direct")) for (const l of bare.legs) if (l.day > today()) l.via = l.via.filter((v) => !v.scenic);
   const full = pace === "own" ? (await dayLimits())({ vehicle_id: bike }).km : undefined;
-  const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true, ...(road === "usual" ? {} : { road }), ...(full ? { full } : {}) }, limit, stretchKm(limit, pace), run);
+  const plan = await chooseTowns(t.trip.id, bare.legs, bare.stays, { direction: "return", start: t.trip.start_date, end: t.trip.end_date, undated: true, ...(road === "usual" ? {} : { road }), ...(full ? { full } : {}), ...(scenic ? { scenic } : {}) }, limit, stretchKm(limit, pace), run);
   return { ...plan, end: newEnd(t, plan.end) };
 }
 

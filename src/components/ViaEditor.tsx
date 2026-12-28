@@ -27,7 +27,8 @@ export default function ViaEditor({ legId, start, base }: { legId: number; start
       setError(null);
       try {
         await setLegVia(legId, filled.filter((r) => r.kind !== "sleep").map(({ place, kind }) => {
-          const { visit, go, ...old } = place;
+          const { visit, go, scenic, ...own } = place;
+          const old = scenic && kind === "through" ? { ...own, scenic } : own; // a visit is the rider's own
           // Added here by hand: the rider wants to pass it on this day, wherever the trip has been before.
           const p = start.includes(place) ? old : { ...old, back: true };
           return kind === "2h" || kind === "half" ? { ...p, visit: kind, ...(go && visit === kind ? { go } : {}) } : p;
