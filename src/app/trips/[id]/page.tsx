@@ -11,6 +11,7 @@ import NewTowns from "@/components/NewTowns";
 import ReportLink from "@/components/ReportLink";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
+import ScenicRoads from "@/components/ScenicRoads";
 import UndoTowns from "@/components/UndoTowns";
 import TripStops from "@/components/TripStops";
 import TripTotals, { TripSub } from "@/components/TripTotals";
@@ -25,6 +26,7 @@ import { loadTips } from "@/lib/tipsDb";
 import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 import { me } from "@/lib/riders";
+import { scenicTrip } from "@/lib/scenicRoads";
 import { canUndo } from "@/lib/undoTowns";
 import { units } from "@/lib/myUnits";
 
@@ -46,8 +48,9 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const [newest] = await sql<{ id: number; version: number; versions: number }[]>`
     select id, version, count(*) over ()::int as versions from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
   const step = nextStep(t, limitOf, now, u);
+  const scenic = end > now && !trip.suggest_stops ? scenicTrip(legs) : null;
   const undo = end >= now && !step?.newTowns ? await canUndo(trip.id) : null;
-  const undoText = undo === "roads" ? "Undo the other roads" : by === "day" ? "Undo the closer town" : "Undo the new towns";
+  const undoText = undo === "roads" ? "Undo the other roads" : by === "direct" ? "Go back to the scenic roads" : by === "day" ? "Undo the closer town" : "Undo the new towns";
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
   const replan = <AutoPlan total={legs.filter((l) => l.mode !== "air").length} days={legs.filter((l) => l.mode !== "air" && l.vehicle_id && (l.day >= now || !l.fuel) && needsPlan(l, tips)).map((l) => ({ id: l.id, failed: !!l.fuel_error, label: dayNo(start, l.day).toLowerCase(), sig: `${l.id}:${l.from_place.name}:${l.to_place.name}:${l.via.map((v) => v.name).join("/")}:${l.vehicle_id}${l.fuel ? `:${fuelSig(tips)}` : ""}` }))} />;
   const rests = new Map(restRuns(t).map((r) => [String(r.after.id), r]));
@@ -75,10 +78,11 @@ export default async function Route({ params, searchParams }: { params: Promise<
         )}
         {was > 0 && (
           <div className="rounded-[14px] bg-sun-light px-3.5 py-3"><p>
-            {by === "day" ? "That day now ends in a closer town, for your own maximum. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${u.d(limit.km)} a day. ` : "Your days have new towns. "}
+            {by === "day" ? "That day now ends in a closer town, for your own maximum. " : by === "direct" ? "Your trip takes the direct road. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${u.d(limit.km)} a day. ` : "Your days have new towns. "}
             {long === was ? `The trip still takes ${days(was)}${isUndated(start) ? "" : `, ${fmtRange(start, end)}`}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `: ${fmtRange(start, end)}`}.`}
           </p>{undo && <UndoTowns tripId={trip.id} text={undoText} />}</div>
         )}
+        {scenic && <ScenicRoads tripId={trip.id} {...scenic} />}
         <TipsWaiting />
         {step?.newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} head={step.head} title={step.title} sub={step.sub} after={step.after} pin={step.pin} back={step.newTowns === "back"} /></section>}
         {step && !step.newTowns && <section className="space-y-3.5 rounded-[18px] bg-sand p-[18px]">

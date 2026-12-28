@@ -5,7 +5,11 @@ import type { Level } from "./levels";
 /** How long the rider stops in a town without sleeping there. */
 export type Visit = "2h" | "half";
 /** `visit` and `go` are only used on the places along a day, and `visit` on where it starts (a visit before leaving). `go`: the rider doesn't want to sleep there, even though the visit is late. `back`: the rider wants to pass here, also when the trip has been there before (lib/newTowns.ts passedAgain). */
-export type Place = { name: string; lat: number; lon: number; visit?: Visit; go?: boolean; back?: boolean };
+export type Place = { name: string; lat: number; lon: number; visit?: Visit; go?: boolean; back?: boolean;
+  /** On the way because the app chose a scenic road, not because the rider asked for it (lib/scenicRoads.ts). */
+  scenic?: boolean;
+  /** Only where a ride starts: how many km and days longer its scenic road is than the direct one (`km` null: not known, a day of it takes the direct road), or that the rider wants the direct one. */
+  ride?: { km: number | null; days: number } | "direct" };
 export type Mode = "air" | "car" | "motorcycle" | "moto_support";
 export type TripMode = Mode | "mixed";
 export type Direction = "return" | "sameday" | "circular" | "oneway";

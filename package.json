@@ -11,6 +11,7 @@
     "test:beta": "node test/beta.mjs",
     "test:names": "node --experimental-strip-types test/names.mjs",
     "test:units": "node --experimental-strip-types test/units.mjs",
+    "test:scenic": "node test/scenic.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

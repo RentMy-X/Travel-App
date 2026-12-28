@@ -634,11 +634,11 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
-export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null, calm = false): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
+export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null, calm = false): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null; sea?: boolean }> {
   return facts(await plainRoad(points, pref, null, fixes, calm), fixes);
 }
 async function facts(r: Routed, fixes: Fix[]) {
-  return { ...(r.pref ? { pref: r.pref } : {}), line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...(r.tarKmh !== undefined ? { tar_kmh: r.tarKmh } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
+  return { ...(r.pref ? { pref: r.pref } : {}), line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...(r.ferry?.chosen === "ferry" ? { sea: true } : {}), ...(r.tarKmh !== undefined ? { tar_kmh: r.tarKmh } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
 }
 
 /** `off`: extra km from the road to the middle of a city further than 8 km from it. */

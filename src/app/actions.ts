@@ -796,6 +796,18 @@ export async function setLegVia(legId: number, via: Place[]) {
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
 
+/** One day by the direct road instead of a scenic one (lib/scenicRoads.ts): without the towns the app chose to ride through. */
+export async function directDay(legId: number): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  const [leg] = await sql<{ trip_id: number; seq: number; via: Place[] }[]>`select trip_id, seq, via from travel.legs where id = ${legId}`;
+  if (!leg) return { error: "That day no longer exists. Reload the page." };
+  await setLegVia(legId, leg.via.filter((v) => !v.scenic));
+  // How much longer the scenic road of the whole ride is, isn't known any more.
+  await sql`update travel.legs set from_place = jsonb_set(from_place, '{ride,km}', 'null') where id = (
+    select id from travel.legs where trip_id = ${leg.trip_id} and seq <= ${leg.seq} and jsonb_typeof(from_place->'ride') = 'object' order by seq desc limit 1)`;
+  return {};
+}
+
 /** The late visit the app asks about on a day, worked out again here so that an old screen can't act on a changed day. */
 async function lateOn(legId: number) {
   const [row] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
