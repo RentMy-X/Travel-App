@@ -19,7 +19,7 @@ const oneLink = (d: Device, { place, label }: To) => (d === "android" ? { href: 
 
 /** A riding day with its stops: Google Maps directions (in parts of at most 3 stops, which is what a phone accepts). */
 export function NavigateDay({ points, timing = false }: { points: NavPoint[]; timing?: boolean }) {
-  if (!OTHER_APPS) return timing && <p className="muted">Riding times are an estimate.</p>;
+  if (!OTHER_APPS) return timing && <p className="text-right text-sm leading-snug text-balance text-muted">Riding times are an estimate. Check your navigation app to confirm timing.</p>;
   const parts = googleParts(points);
   // On a screen with riding times, the link says why to look there (Jesse, Dec 27). It opens the same day in Google Maps.
   if (timing && parts.length === 1) return (
