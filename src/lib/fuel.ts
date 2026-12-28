@@ -3,7 +3,7 @@ import { preferredStation } from "./stations";
 import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
-import { type City, cityOf, nearestTown, stopTown, townsOnly } from "./cities";
+import { type City, cityOf, nearestTown, stopTown, townsOnly, withoutNeighbours } from "./cities";
 import { familiar, isMunicipality } from "./names";
 import { closerParts, crossesElsewhere } from "./borders";
 import { shortFerry, shortSail } from "./ferry";
@@ -667,6 +667,8 @@ export function nightLookups() {
   };
 }
 
+/** A fuel station this close to the middle of a town is in that town. */
+const FUEL_NEAR_KM = 3;
 /** The middle of a city can be this far from a road that only passes its suburbs. */
 const CITY_KM = 15;
 
@@ -698,7 +700,7 @@ export async function townsNear(line: [number, number][], targetKm: number, all 
     }
     if (!els) els = await overpassAny(q, "map");
     const fuel = els.filter((e) => e.tags?.amenity === "fuel").map((e) => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon] as [number, number]).filter(([a, b]) => a != null && b != null);
-    const fuelNear = (p: [number, number]) => fuel.some((f) => haversineKm(p, f) <= 3);
+    const fuelNear = (p: [number, number]) => fuel.some((f) => haversineKm(p, f) <= FUEL_NEAR_KM);
     const toRoad = (p: [number, number]) => window.reduce((b, s) => { const d = haversineKm(p, s.pt); return d < b.d ? { km: s.km, d } : b; }, { km: 0, d: Infinity });
     const places = els.flatMap((el) => (el.tags?.place && el.tags.name && el.lat != null && el.lon != null
       ? [{ name: familiar(el.tags["name:en"] || el.tags.name, { lat: el.lat, lon: el.lon }), lat: el.lat, lon: el.lon, big: el.tags.place !== "village" }] : []));
@@ -708,13 +710,13 @@ export async function townsNear(line: [number, number][], targetKm: number, all 
       name: t.name, lat: t.lat, lon: t.lon, km: Math.round(best.km), fuel: hasFuel, big: t.big, ...(off ? { off } : {}),
       score: Math.abs(best.km - targetKm) + (hasFuel ? 0 : 40) + (t.big ? 0 : 15) + best.d,
     });
-    for (const p of places) {
+    const onRoad = places.filter((p) => toRoad([p.lat, p.lon]).d <= 8), alone = new Set(withoutNeighbours(onRoad, fuel, FUEL_NEAR_KM));
+    for (const p of onRoad) {
       const best = toRoad([p.lat, p.lon]);
-      if (best.d > 8) continue;
       const hasFuel = fuelNear([p.lat, p.lon]), city = cityOf(p);
       // A suburb stands for its city: the city itself is offered, once (Jesse, Dec 26).
       if (city) cities.set(city.name, { ...city, fuel: hasFuel || !!cities.get(city.name)?.fuel });
-      else if (p.big || !nearestTown(p, places)) add(p, best, hasFuel);
+      else if (alone.has(p) && (p.big || !nearestTown(p, places))) add(p, best, hasFuel);
     }
     const first = samples[0].km, last = samples[samples.length - 1].km;
     for (const c of cities.values()) {

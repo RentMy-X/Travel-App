@@ -1,6 +1,6 @@
 import type { TownName } from "./names";
 
-/** The list of town names as it was before admins could change it, for when the database can't be asked. The same as in db/0030_town_names.sql. */
+/** The list of town names as it was before admins could change it, for when the database can't be asked. The same as in db/0030_town_names.sql and db/0031_more_town_names.sql. */
 export const START_NAMES: TownName[] = [
   { map: "Robert Sobukwe Town", name: "Robert Sobukwe Town", old: "Graaff-Reinet", lat: -32.25, lon: 24.53, also: ["Graaff-Reinet (Dr Beyers Naudé)"] },
   { map: "Gqeberha", name: "Gqeberha", old: "Port Elizabeth", lat: -33.96, lon: 25.6 },
@@ -28,4 +28,27 @@ export const START_NAMES: TownName[] = [
   { map: "Mashishing", name: "Mashishing", old: "Lydenburg", lat: -25.1, lon: 30.45 },
   { map: "Mbizana", name: "Mbizana", old: "Bizana", lat: -30.86, lon: 29.85 },
   { map: "Ntabankulu", name: "Ntabankulu", old: "Tabankulu", lat: -30.96, lon: 29.3 },
+  { map: "Bishop Limba", name: "Bishop Limba", old: "Adendorp", lat: -32.3, lon: 24.55, also: ["KwaMseki Bishop Limba"] },
+  { map: "Xamdeboo", name: "Xamdeboo", old: "Aberdeen", lat: -32.48, lon: 24.06 },
+  { map: "KuGompo City", name: "KuGompo City", old: "East London", lat: -33.02, lon: 27.91 },
+  { map: "Ekhephini", name: "Ekhephini", old: "Barkly East", lat: -30.97, lon: 27.6 },
+  { map: "Nxuba", name: "Nxuba", old: "Cradock", lat: -32.16, lon: 25.62 },
+  { map: "KwaNojoli", name: "KwaNojoli", old: "Somerset East", lat: -32.72, lon: 25.59 },
+  { map: "KwaMaqoma", name: "KwaMaqoma", old: "Fort Beaufort", lat: -32.77, lon: 26.63 },
+  { map: "Nqweba", name: "Nqweba", old: "Kirkwood", lat: -33.4, lon: 25.44 },
+  { map: "Nqanqarhu", name: "Nqanqarhu", old: "Maclear", lat: -31.07, lon: 28.35 },
+  { map: "Khowa", name: "Khowa", old: "Elliot", lat: -31.33, lon: 27.85 },
+  { map: "KwaBhaca", name: "KwaBhaca", old: "Mount Frere", lat: -30.9, lon: 28.99 },
+  { map: "MaXesibeni", name: "MaXesibeni", old: "Mount Ayliff", lat: -30.81, lon: 29.37 },
+  { map: "Cacadu", name: "Cacadu", old: "Lady Frere", lat: -31.7, lon: 27.23 },
+  { map: "Maletswai", name: "Maletswai", old: "Aliwal North", lat: -30.69, lon: 26.71 },
+  { map: "James Calata", name: "James Calata", old: "Jamestown", lat: -31.12, lon: 26.81 },
+  { map: "Gxarha", name: "Gxarha", old: "Morgan's Bay", lat: -32.71, lon: 28.34, also: ["Morgan Bay", "Morgans Bay"] },
+  { map: "uMnambithi", name: "uMnambithi", old: "Ladysmith", lat: -28.56, lon: 29.78 },
+  { map: "Winnie Mandela", name: "Winnie Mandela", old: "Brandfort", lat: -28.7, lon: 26.46 },
+  { map: "Hlohlolwane", name: "Hlohlolwane", old: "Clocolan", lat: -28.91, lon: 27.57 },
+  { map: "Mamafubedu", name: "Mamafubedu", old: "Petrus Steyn", lat: -27.65, lon: 28.13 },
+  { map: "eManzana", name: "eManzana", old: "Badplaas", lat: -25.95, lon: 30.56 },
+  { map: "Mogwadi", name: "Mogwadi", old: "Dendron", lat: -23.37, lon: 29.32 },
+  { map: "Modjadjiskloof", name: "Modjadjiskloof", old: "Duiwelskloof", lat: -23.69, lon: 30.14 },
 ];

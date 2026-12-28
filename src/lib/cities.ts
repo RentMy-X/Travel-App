@@ -17,6 +17,8 @@ import { preferredStation } from "./stations";
 const CITIES = raw as unknown as [string, number, number, number][];
 /** A village this close to a town is part of that town. */
 const VILLAGE_KM = 4;
+/** For the night, a village this close to a town with fuel isn't worth offering beside it (Bishop Limba, 6 km from Graaff-Reinet). */
+const BESIDE_KM = 10;
 
 export type City = { name: string; lat: number; lon: number };
 
@@ -46,6 +48,19 @@ export const nearestTown = <T extends City & { big: boolean }>(p: City, places: 
   const km = (t: T) => haversineKm([p.lat, p.lon], [t.lat, t.lon]);
   return places.filter((t) => t.big && km(t) <= VILLAGE_KM).sort((a, b) => km(a) - km(b))[0];
 };
+
+/**
+ * The places to offer for a night: without a village, or a town that has no fuel station of its own, that is right beside a town with fuel.
+ * A station counts for the place it is nearest to. `towns`: the places near enough to the road to be offered themselves.
+ */
+export function withoutNeighbours<T extends City & { big: boolean }>(towns: T[], fuel: [number, number][], fuelKm: number): T[] {
+  const km = (a: City, b: City) => haversineKm([a.lat, a.lon], [b.lat, b.lon]);
+  const own = new Set(fuel.flatMap((f) => {
+    const [near] = towns.map((t) => ({ t, d: haversineKm(f, [t.lat, t.lon]) })).filter((x) => x.d <= fuelKm).sort((a, b) => a.d - b.d);
+    return near ? [near.t] : [];
+  }));
+  return towns.filter((p) => (p.big && own.has(p)) || !towns.some((t) => t !== p && t.big && own.has(t) && km(p, t) <= BESIDE_KM));
+}
 
 /** A saved fuel stop's town ("Irene", "near Irene"), by its city if it is in one. A stop with a name of its own (Grasmere 1-Stop) keeps it. */
 export function stopTown(s: City): string {

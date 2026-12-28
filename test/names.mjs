@@ -23,7 +23,9 @@ assert.equal(familiar("Port Elizabeth (Gqeberha)"), "Gqeberha (Port Elizabeth)")
 assert.equal(familiar("near Robert Sobukwe Town (12 km)", GR), `near ${NEW} (12 km)`);
 assert.equal(familiar("Shell · 22 km from Graaff-Reinet", GR), `Shell · 22 km from ${NEW}`);
 assert.equal(familiar("Drostdy, Hotel, Graaff-Reinet, Eastern Cape", GR), `Drostdy, Hotel, ${NEW}, Eastern Cape`);
-assert.equal(familiar("Aberdeen, Dr Beyers Naudé", { lat: -32.48, lon: 24.06 }), "Aberdeen, Dr Beyers Naudé");
+assert.equal(familiar("Aberdeen, Dr Beyers Naudé", { lat: -32.48, lon: 24.06 }), "Xamdeboo (Aberdeen), Dr Beyers Naudé");
+assert.equal(familiar("Aberdeen", { lat: 57.15, lon: -2.1 }), "Aberdeen"); assert.equal(familiar("East London, Eastern Cape", { lat: -33.015, lon: 27.912 }), "KuGompo City (East London), Eastern Cape");
+assert.equal(familiar("Bishop Limba", { lat: -32.303, lon: 24.547 }), "Bishop Limba (Adendorp)"); assert.equal(familiar("Morgan Bay", { lat: -32.71, lon: 28.34 }), "Gxarha (Morgan's Bay)");
 assert.equal(familiar("Belfast", IRELAND), "Belfast"); assert.equal(familiar("Belfast"), "Belfast");
 assert.equal(familiar("Belfast, Emakhazeni, Mpumalanga", BELFAST), "eMakhazeni (Belfast), Mpumalanga");
 assert.equal(renameText("No fuel after Port Elizabeth (Gqeberha), then Port Elizabeth-Noord", [PE]), "No fuel after Gqeberha (Port Elizabeth), then Port Elizabeth-Noord");
@@ -35,12 +37,39 @@ assert.deepEqual(searchesFor("Clarens"), ["Clarens"]);
 for (const t of START) for (const n of [t.map, t.name, t.old, `${t.old} (${t.name})`]) assert.equal(familiar(familiar(n, t), t), `${t.name} (${t.old})`);
 setTownList(1, [{ ...START[1], off: true }]); assert.equal(familiar("Gqeberha (Port Elizabeth)", PE), "Gqeberha");
 
+// A village beside a town with fuel is not offered for the night (Bishop Limba, 6 km from Graaff-Reinet).
+const body = readFileSync("src/lib/cities.ts", "utf8").match(/export function withoutNeighbours[\s\S]*?\n}\n/)[0];
+const copy2 = `/tmp/beside-${process.pid}.mts`;
+writeFileSync(copy2, `type City = { name: string; lat: number; lon: number }; const BESIDE_KM = 10;
+const haversineKm = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0] * Math.PI / 180)) * 111.2;\n${body}`);
+const { withoutNeighbours } = await import(copy2);
+const graaff = { name: "Graaff-Reinet", ...GR, big: true }, limba = { name: "Bishop Limba", lat: -32.303, lon: 24.547, big: false }, xam = { name: "Xamdeboo", lat: -32.48, lon: 24.06, big: true };
+const offered = (towns, fuel) => withoutNeighbours(towns, fuel, 3).map((t) => t.name);
+const pump = [-32.255, 24.535], south = [-32.274, 24.537], own = [-32.303, 24.548];
+assert.deepEqual(offered([limba, graaff, xam], [pump]), ["Graaff-Reinet", "Xamdeboo"]);
+assert.deepEqual(offered([{ ...limba, big: true }, graaff], [pump, south]), ["Graaff-Reinet"]); // the map calls it a town, and a station lies between the two
+assert.deepEqual(offered([{ ...limba, big: true }, graaff], [pump, own]), ["Bishop Limba", "Graaff-Reinet"]); // two real towns
+assert.deepEqual(offered([limba, graaff], []), ["Bishop Limba", "Graaff-Reinet"]); // no fuel in the town: both stay
+assert.deepEqual(offered([limba, xam], [own]), ["Bishop Limba", "Xamdeboo"]);
+
 const PORT = 3213, PG = "127.0.0.1:5544";
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", "names");
 const sql = postgres(`postgres://postgres@${PG}/names`, { onnotice() {} });
 const inDb = (await sql`select map_name as map, name, old_name as old, lat, lon, also from travel.town_names order by id`).map(({ also, ...r }) => ({ ...r, ...(also.length ? { also } : {}) }));
 assert.deepEqual(inDb, START.map((t) => ({ ...t })), "the list in the code isn't the one in the database");
+// More towns came later (0031): what an admin had added or taken off by then stays, and running it again adds nothing.
+const more = readFileSync("db/0031_more_town_names.sql", "utf8");
+await sql.unsafe(more.replace(/^(begin|commit);$/gm, ""));
+assert.equal((await sql`select count(*)::int as n from travel.town_names`)[0].n, START.length, "0031 adds towns twice");
+await sql`create table travel.keep as select * from travel.town_names`;
+await sql`delete from travel.town_names where name = 'Bishop Limba'`;
+await sql`insert into travel.town_names (map_name, name, old_name, lat, lon) values ('Bishop Limba', 'Bishop Lima', 'Arendorp', -32.3031, 24.5472)`;
+await sql`update travel.town_names set active = false where name = 'Nxuba'`;
+await sql.unsafe(more.replace(/^(begin|commit);$/gm, ""));
+assert.deepEqual((await sql`select name from travel.town_names where abs(lat + 32.3) < 0.02 and abs(lon - 24.55) < 0.02`).map((r) => r.name), ["Bishop Lima"], "0031 clashes with the admin's own entry");
+assert.equal((await sql`select count(*)::int as n from travel.town_names`)[0].n, START.length);
+await sql`truncate travel.town_names`; await sql`insert into travel.town_names select * from travel.keep`; await sql`drop table travel.keep`;
 const token = (n) => createHash("sha256").update(`names ${n}`).digest("base64url"), hash = (t) => createHash("sha256").update(t).digest("hex");
 const SAVED = "Graaff-Reinet (Dr Beyers Naudé)"; // as trips were saved before Dec 28
 for (const id of [2, 3, 4]) {
