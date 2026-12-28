@@ -61,7 +61,7 @@ export default function Beta() {
             <p className={css.lead}>Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
             <ol>
               <li>Plan at least one real trip in the app</li>
-              <li>Ride at least two days of it, using the app</li>
+              <li>Ride at least two days, using the app</li>
               <li>Give feedback in one or more short questionnaires</li>
             </ol>
           </div>
