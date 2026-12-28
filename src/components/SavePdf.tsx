@@ -18,7 +18,7 @@ export default function SavePdf({ tripId }: { tripId: number }) {
   return (
     <>
       <button type="button" className="row" disabled={state === "busy"} onClick={save}>
-        <RowBody title="Download trip summary" sub={<span role="status">{state === "busy" ? "Making the PDF…" : state === "done" ? "PDF, saved on your phone" : "PDF"}</span>} right={state === "busy" ? <Spinner className="!size-6 text-sea" /> : <Icon name="pdf" />} />
+        <RowBody title="Download trip summary" sub={<span role="status">{state === "busy" ? "Generating the PDF…" : state === "done" ? "PDF, saved on your phone" : "PDF"}</span>} right={state === "busy" ? <Spinner className="!size-6 text-sea" /> : <Icon name="pdf" />} />
       </button>
       <Problem>{error}</Problem>
     </>
