@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import Icon from "./Icon";
 import { geoLink, googleParts, googleTo, OTHER_APPS, wazeTo, type NavPoint } from "@/lib/nav";
@@ -43,8 +44,8 @@ type To = { place: { lat: number; lon: number }; label: string };
 
 const box = "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-white px-2 text-sm font-semibold active:bg-sand";
 
-/** Opens a part of the road on Google Maps, from its beginning to its end. Always Google Maps: Waze and geo: links take only one point. */
-export const StretchIcon = ({ url, label }: { url: string | null; label: string }) => OTHER_APPS && url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Google Maps: ${label}`} className={box}><Icon name="nav" size={20} /></a>;
+/** Opens a part of the day's road on our own map, zoomed in (Jesse, Dec 28). */
+export const StretchIcon = ({ href, label }: { href: string; label: string }) => <Link href={href} aria-label={`Show ${label} on the map`} className={box}><Icon name="map" size={20} /></Link>;
 
 /** Navigate to one place, as a small square button in a list. On an iPhone both apps are offered. */
 export function NavigateIcon({ place, label }: To) {

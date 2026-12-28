@@ -3,7 +3,7 @@ import Link from "next/link";
 import { mapsLink } from "@/lib/geo";
 import type { FuelPlan, Leg, Stay } from "@/lib/types";
 import type { Crossing } from "@/lib/borders";
-import { OTHER_APPS, stretchLink } from "@/lib/nav";
+import { OTHER_APPS } from "@/lib/nav";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
@@ -34,10 +34,12 @@ export function StopRow({ icon, title, children, right, last = false, fold }: { 
 /** A border crossing in the day's list. Country outlines are not exact, so neither is the distance. */
 export const BorderRow = ({ x }: { x: Crossing }) => <StopRow icon="border" title={`Border: ${x.from} to ${x.to}`}>About {x.km} km from the start</StopRow>;
 
-/** The longer twisty parts for the day's list, all of them (Jesse, Dec 26), in one line each with a button that opens that part on Google Maps (Jesse, Dec 27). */
-export function bendRows(f: FuelPlan): { km: number; row: React.ReactNode }[] {
+const stretchHref = (base: string, from: number, to: number, is: string, today: boolean) => `${base}/stretch?from=${from}&to=${to}&is=${is}${today ? "&back=today" : ""}`;
+
+/** The longer twisty parts for the day's list, all of them (Jesse, Dec 26), in one line each with a button that shows that part on our own map (Jesse, Dec 28). `base`: the day's address. */
+export function bendRows(f: FuelPlan, base: string, today = false): { km: number; row: React.ReactNode }[] {
   return (f.twisty_at ?? []).map(([a, b]) => ({
-    km: a, row: <StopRow fold="bends" key={`t${a}`} icon="bend" title={`${b - a} km of twisty road`} right={<StretchIcon url={stretchLink(f, [a, b])} label={`the twisty road from ${a} to ${b} km`} />}>{a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`}</StopRow>,
+    km: a, row: <StopRow fold="bends" key={`t${a}`} icon="bend" title={`${b - a} km of twisty road`} right={<StretchIcon href={stretchHref(base, a, b, "twisty", today)} label={`the twisty road from ${a} to ${b} km`} />}>{a ? `From ${a} to ${b} km` : `Right from the start, to ${b} km`}</StopRow>,
   }));
 }
 
@@ -49,17 +51,17 @@ export function BendSummary({ f }: { f: FuelPlan }) {
 }
 
 /**
- * The gravel road of the day, road with an unknown surface, and what the rider said about it, for the day's list (Jesse, Dec 27). `fix`: the
- * address of the screen where a rider who knows the road can say what it is like.
+ * The gravel road of the day, road with an unknown surface, and what the rider said about it, for the day's list (Jesse, Dec 27). Each
+ * opens on our own map, and a rider who knows the road can say what it is like. `base`: the day's address.
  */
-export function gravelRows(f: FuelPlan, fix: string): { km: number; row: React.ReactNode }[] {
+export function gravelRows(f: FuelPlan, base: string, today = false): { km: number; row: React.ReactNode }[] {
   const s = f.surface;
   if (!s) return [];
   const row = (key: string, icon: IconName, title: string, p: [number, number, number?], ask: string, is: string) => ({
     km: p[0], row: (
-      <StopRow fold="gravel" key={key} icon={icon} title={title} right={<StretchIcon url={stretchLink(f, [p[0], p[1]])} label={`the road from ${p[0]} to ${p[1]} km`} />}>
+      <StopRow fold="gravel" key={key} icon={icon} title={title} right={<StretchIcon href={stretchHref(base, p[0], p[1], is, today)} label={`the road from ${p[0]} to ${p[1]} km`} />}>
         <p>{partText(p)}</p>
-        <Link href={`${fix}${fix.includes("?") ? "&" : "?"}from=${p[0]}&to=${p[1]}&is=${is}`} className="lnk !text-[15px]">{ask}</Link>
+        <Link href={`${base}/road?${today ? "back=today&" : ""}from=${p[0]}&to=${p[1]}&is=${is}`} className="lnk !text-[15px]">{ask}</Link>
       </StopRow>
     ),
   });
@@ -92,7 +94,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`} right={<NavigateIcon place={v.place} label={short(v.place.name)} />}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow>
   );
   // What comes between two fuel stops, in riding order.
-  const others = [...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })), ...bendRows(f), ...gravelRows(f, `${base}/road`)].sort((a, b) => a.km - b.km);
+  const others = [...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })), ...bendRows(f, base), ...gravelRows(f, base)].sort((a, b) => a.km - b.km);
   const between = (i: number) => others.filter((o) => o.km > (f.stops[i - 1]?.km ?? -1) && o.km <= (f.stops[i]?.km ?? Infinity));
   const further = (i: number, km: number) => `${km} km ${between(i).length ? "after you refuel" : "further"}`;
   return (

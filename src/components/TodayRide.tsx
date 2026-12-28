@@ -58,8 +58,8 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
           ...f.stops.map((s, i) => ({ km: s.km, row: <StopRow key={i} icon={i < done ? "check" : "fuel"} title={<span className={i < done ? "text-muted" : ""}>Refuel: {stopName(s.name)}</span>}>{s.km} km from the start</StopRow> })),
           ...viaKm(leg).filter((v) => v.place.visit).map((v) => ({ km: v.km, row: <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`}>{v.km} km from the start, {VISIT_TEXT[v.place.visit!]}</StopRow> })),
           ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} /> })),
-          ...bendRows(f),
-          ...gravelRows(f, `${trip}/day/${leg.id}/road?back=today`),
+          ...bendRows(f, `${trip}/day/${leg.id}`, true),
+          ...gravelRows(f, `${trip}/day/${leg.id}`, true),
         ].sort((a, b) => a.km - b.km).map((x) => x.row)}
         <StopRow last icon={stay ? "bed" : "flag"} title={to}>{f.route_km} km from the start{stay?.accommodation ? `, ${stay.accommodation}` : ""}</StopRow>
       </BendList>
