@@ -62,7 +62,7 @@ export default function Beta() {
             <ol>
               <li>Plan at least one real trip in the app</li>
               <li>Ride at least two days of it, using the app</li>
-              <li>Answer a short questionnaire at the end</li>
+              <li>Give feedback in one or more short questionnaires</li>
             </ol>
           </div>
         </section>
