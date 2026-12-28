@@ -8,6 +8,7 @@ import { tripTitles } from "@/lib/title";
 import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
 import { me } from "@/lib/riders";
+import type { Leg } from "@/lib/types";
 
 export default async function Pack({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,11 +17,12 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
   await syncList(t.trip, t.legs, t.stays);
   const items = await tripItems(+id);
   const modes = tripModes(t.trip, t.legs);
-  const notes = await sql<{ id: number; name: string; start_date: string; end_date: string; review_notes: string }[]>`
-    select t.id, t.name, t.start_date, t.end_date, t.review_notes from travel.trips t
+  const notes = await sql<{ id: number; name: string; direction: string; start_date: string; end_date: string; review_notes: string }[]>`
+    select t.id, t.name, t.direction, t.start_date, t.end_date, t.review_notes from travel.trips t
     where t.rider_id = ${await me()} and t.id <> ${+id} and t.review_notes is not null
       and (t.kind = ${t.trip.kind} or t.mode = any(${[...modes, t.trip.mode]}::text[]))
     order by t.start_date desc limit 5`;
+  const noteLegs = notes.length ? await sql<Pick<Leg, "trip_id" | "from_place" | "to_place">[]>`select trip_id, from_place, to_place from travel.legs where trip_id in ${sql(notes.map((n) => n.id))} order by trip_id, seq` : [];
 
   const lows = t.weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = t.weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
   // Warm and rain clothes only come along when the weather asks for them, so say it when a day's weather is missing.
@@ -39,7 +41,7 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
             <ul className="space-y-3 pb-3.5">
               {notes.map((n) => (
                 <li key={n.id}>
-                  <span className="font-semibold">{n.name || "Unnamed trip"}</span> <span className="muted">{fmtRange(iso(n.start_date), iso(n.end_date))}</span>
+                  <span className="font-semibold">{tripTitles(n.name, n.direction, noteLegs.filter((l) => String(l.trip_id) === String(n.id))).title}</span> <span className="muted">{fmtRange(iso(n.start_date), iso(n.end_date))}</span>
                   <p className="whitespace-pre-line">{n.review_notes}</p>
                 </li>
               ))}

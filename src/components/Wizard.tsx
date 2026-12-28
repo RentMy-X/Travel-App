@@ -7,6 +7,7 @@ import MyTripsButton from "./MyTripsButton";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
+import { NAME_MAX, NO_NAME } from "@/lib/title";
 import { addDays, fmtRange, today, tripDay } from "@/lib/dates";
 import { DIRECTION_LABEL, MODE_LABEL, type Direction, type Mode, type Place, type TripMode, type Vehicle } from "@/lib/types";
 
@@ -51,6 +52,12 @@ export default function Wizard(props: {
     ...(it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
   const idx = steps.indexOf(step);
   const go = (s: Step) => { setError(null); setHint(null); setStep(s); window.scrollTo(0, 0); };
+  /** On from the first step, only once the trip has a name. */
+  const goNamed = (s: Step) => {
+    if (d.name.trim()) return go(s);
+    setHint(NO_NAME);
+    document.getElementById("trip-name")?.focus();
+  };
   const next = () => go(steps[Math.min(idx + 1, steps.length - 1)]);
   const back = () => go(steps[Math.max(idx - 1, 0)]);
 
@@ -100,11 +107,18 @@ export default function Wizard(props: {
         {steps.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= idx ? "bg-sea" : "bg-line"}`} />)}
       </div>
 
+      {idx === 0 && (
+        <label className="mb-5 block">
+          <span className="label">Name of your trip</span>
+          <input id="trip-name" className="input" required maxLength={NAME_MAX} value={d.name} onChange={(e) => { setHint(null); set({ name: e.target.value }); }} />
+        </label>
+      )}
+
       {step === "kind" && (
         <section className="space-y-3">
           <h2 className="h1">What kind of trip?</h2>
           {props.kinds.map((k) => (
-            <button key={k} type="button" className={`choice ${d.kind === k ? "choice-on" : ""}`} onClick={() => { set({ kind: k }); go("direction"); }}>
+            <button key={k} type="button" className={`choice ${d.kind === k ? "choice-on" : ""}`} onClick={() => { set({ kind: k }); goNamed("direction"); }}>
               <span className="text-lg font-medium">{k}</span>
             </button>
           ))}
@@ -112,7 +126,7 @@ export default function Wizard(props: {
             <label className="label" htmlFor="ok">Other</label>
             <div className="flex gap-2">
               <input id="ok" className="input" value={otherKind} placeholder="e.g. Family visit, Rally" onChange={(e) => setOtherKind(e.target.value)} />
-              <button type="button" className="btn" disabled={!otherKind.trim()} onClick={() => { set({ kind: otherKind.trim() }); go("direction"); }}>Next</button>
+              <button type="button" className="btn" disabled={!otherKind.trim()} onClick={() => { set({ kind: otherKind.trim() }); goNamed("direction"); }}>Next</button>
             </div>
             <p className="muted">It will be offered as an option next time.</p>
           </div>
@@ -123,7 +137,7 @@ export default function Wizard(props: {
         <section className="space-y-3">
           <h2 className="h1">Which way?</h2>
           {(Object.keys(DIRECTION_LABEL) as Direction[]).map((k) => (
-            <button key={k} type="button" className={`choice ${d.direction === k ? "choice-on" : ""}`} onClick={() => { set({ direction: k }); go("mode"); }}>
+            <button key={k} type="button" className={`choice ${d.direction === k ? "choice-on" : ""}`} onClick={() => { set({ direction: k }); goNamed("mode"); }}>
               <span>
                 <span className="block text-lg font-medium">{DIRECTION_LABEL[k]}</span>
                 <span className="muted">{DIRECTION_HINT[k]}</span>
@@ -307,10 +321,6 @@ export default function Wizard(props: {
       {step === "confirm" && it && (
         <section className="space-y-4">
           <h2 className="h1">Check and create</h2>
-          <label className="block">
-            <span className="label">Trip name</span>
-            <input className="input" placeholder="Optional. Left empty: Unnamed trip" value={d.name} onChange={(e) => set({ name: e.target.value })} />
-          </label>
           <div className="card space-y-1 text-sm">
             <p>{ASK_PURPOSE && <><b>{d.kind}</b> · </>}{DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
             {d.activities.length > 0 && <p>Activities: {d.activities.join(", ")}</p>}

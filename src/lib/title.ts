@@ -14,7 +14,12 @@ export function routeTitle(direction: string, legs: L[]): string {
   return `${short(from)} - ${short(far)} - ${short(from)}`;
 }
 
-/** Bold title (the name the rider typed, else "Unnamed trip") and the route line under it, so every card looks the same. */
+/** Longest name of a trip. */
+export const NAME_MAX = 80;
+export const NO_NAME = "Give your trip a name first";
+
+/** Bold title and the route line under it. Every new trip has a name (Jesse, Dec 28); an older one without goes by its route, which is then not repeated below. */
 export function tripTitles(name: string | null, direction: string, legs: L[]): { title: string; route: string } {
-  return { title: (name ?? "").trim() || "Unnamed trip", route: routeTitle(direction, legs) };
+  const typed = (name ?? "").trim(), route = routeTitle(direction, legs);
+  return typed ? { title: typed, route } : { title: route || "Trip", route: "" };
 }

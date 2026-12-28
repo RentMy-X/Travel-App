@@ -20,8 +20,7 @@ export async function GET() {
   if (!trips.length) return Response.json({ days: [] });
   const legs = await sql<Leg[]>`select * from travel.legs where rider_id = ${rider} and trip_id in ${sql(trips.map((t) => t.id))} order by trip_id, seq`;
   const list = trips.flatMap((t) => {
-    const own = legs.filter((l) => String(l.trip_id) === String(t.id)), names = tripTitles(t.name, t.direction, own), start = iso(t.start_date);
-    const trip = (t.name ?? "").trim() ? names.title : names.route || names.title;
+    const own = legs.filter((l) => String(l.trip_id) === String(t.id)), trip = tripTitles(t.name, t.direction, own).title, start = iso(t.start_date);
     return own.filter((l) => hasBeeline(l) && (isUndated(iso(l.day)) || iso(l.day) >= from)).map((l) => ({
       id: Number(l.id), trip, day: tripDay(start, iso(l.day)), date: isUndated(iso(l.day)) ? null : iso(l.day),
       title: `${short(l.from_place.name)} to ${short(l.to_place.name)}`,
