@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import css from "./beta.module.css";
+
+/** The Google Form where riders sign up. Their answers arrive on the Admin page (lib/signups.ts). */
+const FORM = "https://forms.gle/3tL89VyHz1sHb2GG6";
+
+const title = "Riders wanted", description = "Help test a trip planner made for motorcycle travel. Free beta test: the full app, at no cost.";
+export const metadata: Metadata = {
+  metadataBase: new URL("https://travel-app-935k.vercel.app"),
+  title, description,
+  // What Facebook and WhatsApp show with the link.
+  openGraph: { title, description, url: "/beta", type: "website", images: [{ url: "/beta/shared.jpg", width: 1200, height: 630, alt: "A motorcycle on a gravel road, with the trip planner on the phone" }] },
+};
+
+// The screens are the real app with a sample trip.
+const PARTS = [
+  { look: css.orange, turn: -5, img: "trip", alt: "The app: a trip from Bloemfontein to L'Agulhas in four riding days", head: "Your trip, split into riding days",
+    text: "Fill in where you want to go and what you ride. The app splits the route into days that suit your bike, and suggests towns to sleep in." },
+  { look: `${css.yellow} ${css.flip}`, turn: 4, img: "day", alt: "The app: a day from Beaufort West to Montagu, with a map and a fuel stop in Laingsburg", head: "Fuel stops planned around your tank",
+    text: "Each day shows where to refuel, and points out twisty and gravel sections. Then send the day's route to Beeline, a separate app that does the navigating." },
+  { look: css.stone, turn: -4, img: "pack", alt: "The app: a packing list with documents ticked off", head: "A packing list that knows the weather",
+    text: "You get a list for this trip, with clothes based on the weather. Tick things off as you pack." },
+];
+
+const SignUp = () => <a className={css.btn} href={FORM}>Sign up to test</a>;
+
+/** Where riders land from the Facebook posts. Open to everybody, so nothing of a rider may ever be shown here. */
+export default function Beta() {
+  return (
+    <div className={css.page}>
+      <header className={css.hero}>
+        <div className={`${css.in} ${css.top}`}>
+          <h1>Riders wanted</h1>
+          <p>Help test a trip planner made for motorcycle travel</p>
+        </div>
+        <div className={css.bottom}>
+          <div className={css.in}>
+            <p className={css.free}>Free beta test</p>
+            <p className={css.cost}>The full app, at no cost. Starting in South Africa.</p>
+            <SignUp />
+          </div>
+        </div>
+      </header>
+      <main>
+        {PARTS.map((p) => (
+          <section key={p.img} className={`${css.part} ${p.look}`}>
+            <div className={css.in}>
+              <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>
+              <div className={css.shot}>
+                <div className={css.phone} style={{ transform: `translateX(-50%) rotate(${p.turn}deg)` }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/beta/${p.img}.webp`} width={780} height={1600} alt={p.alt} />
+                </div>
+              </div>
+            </div>
+          </section>
+        ))}
+        <section className={css.offer}>
+          <div className={css.in}>
+            <h2>Finish the test and get 6 months free</h2>
+            <p className={css.lead}>Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
+            <ol>
+              <li>Plan at least one real trip in the app</li>
+              <li>Ride at least one day of it, using the app</li>
+              <li>Answer a short questionnaire at the end</li>
+            </ol>
+          </div>
+        </section>
+        <section className={css.how}>
+          <div className={css.in}>
+            <div>
+              <h2>How to join</h2>
+              <p className={css.me}>Fill in the short form. I ride myself, and I invite everyone personally on WhatsApp, in small groups, so it may take a few days before it&apos;s your turn.</p>
+              <p className={css.me}>Jesse</p>
+            </div>
+            <div>
+              <h2>Good to know</h2>
+              <p><b>Nothing to download from a store.</b> The app runs in your phone&apos;s browser. For navigation you also need the free Beeline app.</p>
+              <p><b>It&apos;s still a beta.</b> Expect mistakes, and always check fuel and road conditions yourself.</p>
+            </div>
+          </div>
+        </section>
+        <section className={css.end}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/beta/riders.jpg" width={1620} height={1200} alt="Three riders on loaded bikes looking out over a mountain valley" />
+          <div className={css.in}><h2>Got a trip coming up?</h2><SignUp /></div>
+        </section>
+      </main>
+      {/* The link to the privacy page goes here once that page is there. */}
+      <footer className={css.foot}><div className={css.in}><span>The screens show a sample trip.</span><span>Photos made with AI.</span><span>Map data © OpenStreetMap contributors.</span></div></footer>
+    </div>
+  );
+}
