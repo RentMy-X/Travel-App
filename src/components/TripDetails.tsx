@@ -207,7 +207,7 @@ export default function TripDetails(p: {
   const places = [...new Set(p.stays.map((s) => s.accommodation).filter(Boolean))].join(", ");
   return (
     <section>
-      <Fold title="Name" sub={p.name.trim() || "Unnamed trip"} action="Rename">{(close) => <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />}</Fold>
+      <Fold title="Name" sub={p.name.trim() || "No name yet"} action="Rename">{(close) => <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />}</Fold>
       <Fold title="Dates" sub={p.dates} action={isUndated(p.start) ? "Set" : "Change"} start={p.edit === "dates"}>{(close) => <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} fixed={p.fixed} onDone={close} />}</Fold>
       {p.bikes && (
         <Fold title="Bike" sub={p.bike ? `${p.bike.name}, ${p.dayKm} km a day` : "Not chosen yet"} start={p.edit === "bike"}>

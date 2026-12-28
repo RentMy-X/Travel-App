@@ -5,7 +5,7 @@ import type { TransactionSql } from "postgres";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin";
-import { tripTitles } from "@/lib/title";
+import { NAME_MAX, NO_NAME, tripTitles } from "@/lib/title";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { GONE, owns } from "@/lib/own";
@@ -53,18 +53,20 @@ export async function searchPlaces(q: string, here?: [number, number] | null): P
 
 // ---------- Trips ----------
 export async function createTrip(d: Draft): Promise<{ error: string } | void> {
+  const name = d.name.trim().slice(0, NAME_MAX);
+  if (!name) return { error: NO_NAME };
   const it = buildItinerary(d);
   if (!it || !d.kind || !d.mode || !d.direction) return { error: "Some trip details are missing." };
   if (!(await owns("vehicles", ...it.legs.flatMap((l) => [l.vehicle_id, l.support_vehicle_id])))) return GONE;
   const kind = d.kind.trim();
   const activities = [...new Set(d.activities.map((a) => a.trim()).filter(Boolean))];
 
-  // The same trip sent twice (a second tap while the first was still saving, Jesse Dec 24 made two "Unnamed trip"s
+  // The same trip sent twice (a second tap while the first was still saving, Jesse Dec 24 made two trips
   // 11 s apart): open the one just made instead of making another.
   const first = it.legs[0];
   const [dup] = await sql<{ id: number }[]>`
     select t.id from travel.trips t join travel.legs l on l.trip_id = t.id and l.seq = 0
-    where t.rider_id = ${await me()} and t.created_at > now() - interval '3 minutes' and t.name = ${d.name.trim()} and t.mode = ${d.mode} and t.start_date = ${d.startDate}
+    where t.rider_id = ${await me()} and t.created_at > now() - interval '3 minutes' and t.name = ${name} and t.mode = ${d.mode} and t.start_date = ${d.startDate}
       and t.end_date = ${it.endDate} and l.from_place->>'name' = ${first.from_place.name} and l.to_place->>'name' = ${first.to_place.name}
     order by t.id limit 1`;
   if (dup) redirect(`/trips/${dup.id}`);
@@ -77,7 +79,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
 
     const [t] = await tx<{ id: number }[]>`
       insert into travel.trips (name, kind, direction, mode, start_date, end_date, activities)
-      values (${d.name.trim()}, ${kind}, ${d.direction}, ${d.mode}, ${d.startDate}, ${it.endDate}, ${activities})
+      values (${name}, ${kind}, ${d.direction}, ${d.mode}, ${d.startDate}, ${it.endDate}, ${activities})
       returning id`;
     for (const l of it.legs) {
       await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via)
@@ -98,13 +100,14 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
 
 /** A new trip from "Plan a trip" (three steps, Jesse Dec 25). The app fills in the overnight towns once the trip is open. */
 export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } | void> {
+  const name = p.name.trim().slice(0, NAME_MAX);
+  if (!name) return { error: NO_NAME };
   if (!(await owns("vehicles", p.bikeId))) return GONE;
   const plan = buildPlan(p);
   if (!plan) return { error: "Some trip details are missing." };
   if (!p.bikeId) return { error: "Choose a motorcycle first." };
   const wrong = p.pace === "own" && ownWrong(p.ownKm, (await dayLimits())({ vehicle_id: p.bikeId }).km);
   if (wrong) return { error: wrong };
-  const name = p.name.trim();
   // The same trip sent twice: open the one just made (see createTrip). The key holds every answer, so a changed plan is a new trip.
   const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
   const [dup] = await sql<{ id: number }[]>`
@@ -1637,10 +1640,11 @@ export async function applyReplan(tripId: number, plan: Pick<Replan, "stops" | "
 }
 
 
-/** Rename a trip. Blank goes back to "Unnamed trip"; the route line is worked out from the days as before. */
+/** Rename a trip. It always keeps a name. */
 export async function renameTrip(tripId: number, name: string): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
-  const n = name.trim().slice(0, 120);
+  const n = name.trim().slice(0, NAME_MAX);
+  if (!n) return { error: NO_NAME };
   await sql`update travel.trips set name = ${n} where id = ${tripId}`;
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");

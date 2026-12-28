@@ -2,7 +2,7 @@
 
 Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 
-- **New trip wizard:** kind → direction → mode → places → dates → accommodation → activities.
+- **New trip wizard:** name (required) → kind → direction → mode → places → dates → accommodation → activities.
 - **Weather:** YR / MET Norway forecast up to ~9 days ahead; further out, the average of the same dates over the last 5 years (Open-Meteo archive), replaced by the forecast automatically as the date nears.
 - **Clothing:** amounts from editable rules (days one item lasts, or a fixed number; smallest and largest; conditions on cold, heat, rain or activity).
 - **Packing list:** every rider has their own list (`packing_items`), which starts from the Default list (`default_items`, changed only by an admin, see `src/lib/admin.ts`). Items can be limited to border, camping or support-vehicle trips; border items follow the planned route (`syncList` in `src/lib/trips.ts`). Important items come back as a reminder on the morning of departure.

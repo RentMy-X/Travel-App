@@ -6,6 +6,7 @@ import { createPlannedTrip } from "@/app/actions";
 import { addDays, daysBetween, fmtDay, MONTHS } from "@/lib/dates";
 import { hoursText, MAX_NIGHTS, ownWrong, type Pace, paceKm, stretchKm } from "@/lib/limits";
 import { buildPlan, daysFor, roadKey, type PlanStop, type TripPlan } from "@/lib/newTrip";
+import { NAME_MAX, NO_NAME } from "@/lib/title";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
 import MyTripsButton from "./MyTripsButton";
@@ -95,7 +96,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
         setP({ ...fresh, ...d.p, bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId });
         // Drafts from before the visits hold only the places.
-        setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? false); setStep(d.step ?? 0); setResumed(true);
+        setVia(((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }))); setSameBack(d.sameBack ?? false); setStep(d.p.name?.trim() ? d.step ?? 0 : 0); setResumed(true);
       }
     } catch { /* nothing usable was kept */ }
     setLoaded(true);
@@ -197,6 +198,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   // What is still missing on a step, and the field to go to.
   const missing = ((): [string, string] | null => {
     if (step === 0) {
+      if (!p.name.trim()) return [NO_NAME, "trip-name"];
       if (!p.start) return ["Choose where you start first", "pick-start"];
       if (p.shape !== "loop" && !p.destination) return ["Choose where you are going first", "pick-to"];
       const lists: [string, PlanStop[]][] = p.shape === "loop" ? [["loop", p.loop]] : p.suggest ? [] : [["there", p.there], ...(p.shape === "return" && !sameBack ? [["back", p.back] as [string, PlanStop[]]] : [])];
@@ -256,6 +258,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         )}
         {step === 0 && (
           <>
+            <label id="trip-name" className="block"><span className="label">Name of your trip</span>
+              <input className="input" required value={p.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} /></label>
             <div role="group" aria-label="Kind of trip" className="flex gap-1 rounded-[13px] bg-[#f1f1f0] p-1">
               {SHAPES.map(([k, label]) => <button key={k} type="button" aria-pressed={p.shape === k} onClick={() => set({ shape: k, endDate: k === "loop" ? "" : p.endDate })} className={`${seg} ${p.shape === k ? "bg-white text-ink" : "text-muted"}`}>{label}</button>)}
             </div>
@@ -382,8 +386,6 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
                 <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={p.support} onChange={(e) => set({ support: e.target.checked })} />
               </label>
             </section>
-            <label className="block"><span className="label">Name for this trip (optional)</span>
-              <input className="input" value={p.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></label>
             {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
           </>
         )}
