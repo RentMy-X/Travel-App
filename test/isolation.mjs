@@ -35,7 +35,7 @@ const PAGES = {
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
   "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
-  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
+  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Wait and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
     "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
     "/day/[leg]": "/day/LEG", "/day/[leg]/beeline": "/day/LEG/beeline", "/day/[leg]/beeline/parts": "/day/LEG/beeline/parts", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/roads": "/day/LEG/roads", "/day/[leg]/stretch": "/day/LEG/stretch?from=10&to=20&is=gravel", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
@@ -46,6 +46,7 @@ const json = (body, method = "POST") => ({ method, body: JSON.stringify(body), h
 /** For the addresses: the tries, and whether the owner's own try works without the map services (`net`: it needs them). */
 const APIS = {
   "/api/health": { open: true, tries: () => [["/api/health"]] },
+  "/api/signups": { open: true, tries: (o) => [["/api/signups", json({ key: "x".repeat(43), rows: [] })], ["/api/signups", json({ key: "x".repeat(43), rows: [{ id: `g${o}`, at: "2026-12-28T10:00:00Z", answers: [["Your name", "Taken over"]] }] })], ["/api/signups", json({ rows: [] })]] },
   "/api/tile/[z]/[x]/[y]": { any: true, tries: () => [["/api/tile/5/18/18"]] },
   "/api/alerts": { list: true, tries: () => [["/api/alerts"]] },
   "/api/route-km": { any: true, tries: () => [["/api/route-km", json({})]] },
@@ -89,6 +90,7 @@ const ACTIONS = {
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
+  judgeSignup: more({ admin: true }, (o) => [o + 1, "declined"]), inviteFromSignup: more({ admin: true }, (o) => [o + 1]), removeSignup: more({ admin: true }, (o) => [o + 1]), connectForm: more({ admin: true }, () => []),
 };
 const LISTED = [["page", pages, PAGES], ["address", apis, APIS], ["action", ACTION_FILES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1])), ACTIONS]];
 for (const [what, inCode, list] of LISTED) {
@@ -100,7 +102,8 @@ for (const f of globSync("src/**/*.{ts,tsx}")) {
   const s = readFileSync(f, "utf8");
   if (/from "(@\/lib|\.)\/rawDb"/.test(s)) ok(["src/lib/db.ts", "src/lib/riders.ts"].includes(f), `${f} uses the database without a rider`);
   if (/^\s*"use server"/m.test(s)) ok(ACTION_FILES.includes(f), `${f} has actions that aren't checked`);
-  if (/travel\.(riders|sessions|links|tries|usage)\b/.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""))) ok(f === "src/lib/riders.ts", `${f} reads logins`);
+  if (/travel\.(riders|sessions|links|tries|usage)\b/.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""))) ok(["src/lib/riders.ts", "src/lib/signups.ts"].includes(f), `${f} reads logins`);
+  if (/travel\.signup/.test(s)) ok(f === "src/lib/signups.ts", `${f} reads sign-ups`);
 }
 if (bad.length) process.exit(1);
 
@@ -158,11 +161,16 @@ const from = (name, o) => {
   return p.replace("/trips/[id]", `/trips/${o + 1}`).replace("/pack/off/[item]", `/pack/off/${o + 1}`).replace("[leg]", o + 1).replace("[n]", "1").replace("[id]", o + 1).replace("[token]", "x".repeat(43));
 };
 const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, welcome, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
-const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)], names: [JSON.stringify(await sql`select * from travel.town_names order by id`)] });
+const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)], names: [JSON.stringify(await sql`select * from travel.town_names order by id`)], signups: [JSON.stringify(await sql`select id, response_id, name, phone, answers, status, invited_id from travel.signups order by id`), JSON.stringify(await sql`select key from travel.signup_key`)] });
 const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSON.stringify(b[t]));
+await signups();
 let before = await state();
 const untouched = async (what) => { const now = await state(), d = diff(before, now); ok(!d.length, `${what}: changed the owner's ${d.join(", ")}`); if (d.length) { await reset(); } };
-async function reset() { await people(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); before = await state(); }
+async function signups() {
+  await sql`delete from travel.signups`;
+  await sql`insert into travel.signups (id, response_id, name, phone, answers, sent_at) values (${OWNER + 1}, ${`g${OWNER}`}, 'OLIVE-Signup', '082 123 4567', ${sql.json([["Your name and surname", "OLIVE-Signup"], ["Where do you live?", "OLIVE-Town"]])}, now())`;
+}
+async function reset() { await people(); await signups(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); before = await state(); }
 const leaks = (r) => /OLIVE|olive@example|Olive@example/i.test(r.text.replace(/OLIVE-Fishing/g, (m) => m));
 const toLogin = (r) => (r.status >= 300 && r.status < 400 && /\/login$/.test(r.to)) || /NEXT_REDIRECT;[a-z]+;\/login/.test(r.text) || /url=\/login/.test(r.text);
 
@@ -353,6 +361,46 @@ if (!appOnly) {
   console.log(`logins, ${checks} checks`);
 }
 
+// ---------- Sign-ups from the Google Form ----------
+if (!appOnly) {
+  await reset();
+  const send = async (key, rows) => { const r = await get(null, "/api/signups", json({ key, rows })); return { ...r, remove: r.status === 200 ? JSON.parse(r.text).remove : null }; };
+  const script = async () => { const r = await act(token(4), "connectForm", [], "/admin/signups/connect"); return { key: /const KEY = \\?"([\w-]{43})/.exec(r.text)?.[1], url: /const APP = \\?"([^"\\]+)/.exec(r.text)?.[1] }; };
+  const all = () => sql`select id::int as id, response_id, name, phone, answers, status, invited_id::int as invited from travel.signups where response_id <> ${`g${OWNER}`} order by response_id`;
+  const row1 = (id, name, phone) => ({ id, at: "2026-12-28T10:00:00.000Z", answers: [["Your name and surname", name], ["Your WhatsApp number", phone], ["Is your phone Android or iPhone?", "iPhone"], ["In which Facebook group did you see my post?", ""]] });
+  const { key, url } = await script();
+  ok(!!key && url?.endsWith("/api/signups"), "no script to connect the form");
+  ok(!(await sql`select 1 from travel.signup_key where key = ${key}`).length, "the form's key itself is kept in the database");
+  const rows = [row1("a", "Nina Botha", "082 123 4567"), row1("b", "Sam O'Neil <b>", "+264 81 123 4567")];
+  ok((await send(key, rows)).remove?.length === 0 && (await all()).length === 2, "sign-ups don't come in");
+  ok((await all())[0].name === "Nina Botha" && (await all())[0].phone === "082 123 4567" && (await all())[0].answers.length === 4, "a sign-up came in wrong");
+  await send(key, rows); ok((await all()).length === 2, "the same sign-up comes in twice");
+  ok((await send(key, [{ id: "c", at: "never", answers: [] }])).status === 400 && (await send(key, "x")).status === 400 && (await get(null, "/api/signups", { method: "POST", body: "{" })).status === 400, "a wrong message isn't refused");
+  ok((await send("x".repeat(43), [row1("c", "Nobody", "1")])).status === 401 && (await all()).length === 2, "sign-ups come in with a wrong key");
+  const page = (await get(token(4), "/admin/signups")).text; ok(page.includes("Nina Botha") && page.includes("&lt;b&gt;") && !page.includes("O'Neil <b>"), "the list of sign-ups is wrong");
+  const [nina, sam] = await all();
+  const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
+  const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
+  ok(links.length === 1 && (await sql`select 1 from travel.riders where name = 'Nina Botha'`).length === 1, "two taps on Invite make two invitations, or none");
+  ok((await get(token(4), `/admin/signups/${nina.id}`)).text.includes("not joined yet"), "an invited rider isn't shown as invited");
+  await act(token(4), "judgeSignup", [nina.id, "declined"], "/admin/signups"); ok((await all())[0].status === "waiting", "an invited rider can be declined");
+  await act(null, "join", [links[0], "nina@example.com", "a good long password"], "/login");
+  ok((await get(token(4), `/admin/signups/${nina.id}`)).text.includes("Joined. Signed up"), "a rider who joined isn't shown as joined");
+  // Deleted here: nothing personal is left, Google is told to delete it, and it doesn't come back.
+  await act(token(4), "removeSignup", [sam.id], "/admin/signups");
+  ok(!/Neil|264/.test(JSON.stringify(await sql`select * from travel.signups`)), "a deleted sign-up left something");
+  ok((await send(key, rows)).remove?.join() === "b" && (await all()).filter((x) => x.name).length === 1, "Google isn't told to delete, or the sign-up came back");
+  await sql`update travel.signups set deleted_at = now() - interval '8 days' where status = 'deleted'`;
+  ok((await send(key, rows)).remove?.join() === "b", "the deletion is forgotten while Google still has the answers");
+  await send(key, rows.slice(0, 1)); ok((await all()).length === 1, "the number of a deleted sign-up stays for ever");
+  const next = await script(); ok((await send(key, rows)).status === 401 && (await send(next.key, rows)).status === 200, "an older key still works, or the new one doesn't");
+  // Without the new tables (the app goes live before the database changes): everything else works.
+  await sql`alter table travel.signups rename to signups_away`;
+  ok((await get(token(4), "/admin")).text.includes("Activity in the app") && (await get(token(4), "/settings")).text.includes("Admin page"), "the admin page needs the new tables");
+  await sql`alter table travel.signups_away rename to signups`;
+  console.log(`sign-ups, ${checks} checks`);
+}
+
 // ---------- The lock in the database, without the app's help ----------
 if (!appOnly) {
   await reset();
@@ -363,7 +411,7 @@ if (!appOnly) {
   for (const { t, on } of all) ok(on, `table ${t} has no lock`);
   ok(await refused(as(3, (tx) => tx`update travel.town_names set name = 'Taken over'`)) && await refused(as(3, (tx) => tx`insert into travel.town_names (map_name, name, lat, lon) values ('x', 'Taken over', 1, 1)`)), "a rider changes the town names");
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
-  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names"].includes(t), `table ${t} has no owner`);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
@@ -373,7 +421,7 @@ if (!appOnly) {
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
-  for (const t of ["riders", "sessions", "links", "tries", "usage"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
   ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
   ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
   ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");

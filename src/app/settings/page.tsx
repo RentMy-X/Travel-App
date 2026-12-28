@@ -3,6 +3,7 @@ import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import Icon from "@/components/Icon";
 import { RowLink } from "@/components/Screen";
 import { listRiders, rider as loggedIn } from "@/lib/riders";
+import { listSignups } from "@/lib/signups";
 import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
@@ -23,6 +24,7 @@ export default async function Settings() {
   // Only for admins: what waits for them, and how many riders have joined (an open invitation doesn't count).
   const riders = rider.is_admin ? (await listRiders()).filter((r) => r.joined).length : 0;
   const [check] = rider.is_admin ? await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id}` : [];
+  const signups = rider.is_admin ? (await listSignups())?.filter((s) => s.state === "new").length ?? 0 : 0;
   const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where rider_id = ${rider.id} and active and days_per_item is not null order by sort limit 1`;
   return (
     <>
@@ -30,7 +32,7 @@ export default async function Settings() {
         <section aria-label="Admin" className="rounded-2xl bg-ink px-4 py-3.5 text-white">
           <p className="text-sm font-semibold text-[#facc15]">Admin, other riders never see this</p>
           <Link href="/admin" className="flex min-h-[52px] items-center">
-            <span className="flex-1"><b className="block text-lg leading-tight">Admin page</b><span className="text-[15px] text-[#d4d4d4]">{check?.n ? `${check.n} tip${check.n === 1 ? "" : "s"} to check` : "No tips to check"}, {riders} rider{riders === 1 ? "" : "s"}</span></span>
+            <span className="flex-1"><b className="block text-lg leading-tight">Admin page</b><span className="text-[15px] text-[#d4d4d4]">{signups ? `${signups} new sign-up${signups === 1 ? "" : "s"}, ` : ""}{check?.n ? `${check.n} tip${check.n === 1 ? "" : "s"} to check` : signups ? "no tips to check" : "No tips to check"}, {riders} rider{riders === 1 ? "" : "s"}</span></span>
             <Icon name="next" size={18} />
           </Link>
         </section>

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 
 /** Open to people who aren't logged in. Every other address asks for a login first. */
-const OPEN = /^\/(login|unlock|offline|api\/health|join\/[\w-]+)$/;
+const OPEN = /^\/(login|unlock|offline|api\/health|api\/signups|join\/[\w-]+)$/;
 
 /**
  * A first, quick check: no login on this phone at all. Whether the login is real, and whose, is checked by every page, action
