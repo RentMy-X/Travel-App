@@ -86,8 +86,7 @@ export default function Beta() {
           <div className={css.in}><h2>Got a trip coming up?</h2><SignUp /></div>
         </section>
       </main>
-      {/* The link to the privacy page goes here once that page is there. */}
-      <footer className={css.foot}><div className={css.in}><span>The screens show a sample trip.</span><span>Photos made with AI.</span><span>Map data © OpenStreetMap contributors.</span></div></footer>
+      <footer className={css.foot}><div className={css.in}><span>The screens show a sample trip.</span><span>Photos made with AI.</span><span>Map data © OpenStreetMap contributors.</span><a href="/privacy" className="underline">Privacy</a></div></footer>
     </div>
   );
 }

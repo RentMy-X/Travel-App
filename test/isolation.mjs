@@ -29,7 +29,7 @@ const pages = globSync("src/app/**/page.tsx").map(route), apis = globSync("src/a
 // ---------- What each is tried with. `o`: the first number of the owner's rows (see seed.mjs) ----------
 /** see: what the owner sees there (so the others must not). open: for everybody. list: a page that everybody has, each with their own things. fixed: the same text for everybody, with nothing of a rider in it. */
 const PAGES = {
-  "/": { list: true }, "/login": { open: true }, "/unlock": { open: true }, "/offline": { open: true }, "/beta": { open: true }, "/join/[token]": { open: true, url: () => `/join/${"x".repeat(43)}` },
+  "/": { list: true }, "/login": { open: true }, "/unlock": { open: true }, "/offline": { open: true }, "/beta": { open: true }, "/privacy": { open: true }, "/join/[token]": { open: true, url: () => `/join/${"x".repeat(43)}` },
   "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/trips/new": { list: true },
   "/settings": { list: true }, "/settings/account": { list: true }, "/settings/checklist": { list: true }, "/settings/choices": { list: true }, "/settings/clothing": { list: true }, "/settings/level": { list: true, plain: true }, "/settings/more": { list: true, plain: true },
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
