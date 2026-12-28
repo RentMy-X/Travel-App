@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/admin";
+import { myTest, openForm, saveFeedback, saveRide } from "@/lib/beta";
+import { isForm, readAnswers } from "@/lib/betaForms";
 import { near } from "@/lib/names";
 import { namesChanged } from "@/lib/townNames";
 import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
@@ -198,4 +200,24 @@ export async function connectForm(): Promise<{ script: string } | { error: strin
   const key = await newKey(), url = (await linkUrl("")).replace(/\/join\/$/, "/api/signups");
   revalidatePath("/admin", "layout");
   return { script: formScript(url, key) };
+}
+
+// ---------- The beta test ----------
+/** "Did you ride today?" Says how many days are done, to thank the rider with. */
+export async function answerRide(day: string, rode: boolean): Promise<{ ridden: number } | { error: string }> {
+  await me();
+  const t = await saveRide(String(day ?? ""), rode === true);
+  revalidatePath("/", "layout");
+  return t ? { ridden: t.ridden } : { error: "This day can no longer be answered. Reload the page." };
+}
+export async function sendFeedback(form: string, given: Record<string, unknown>): Promise<{ missing?: number; error?: string }> {
+  await me();
+  const t = await myTest();
+  if (t && isForm(form) && t.feedback[form]) return {}; // sent twice
+  if (!t || !isForm(form) || openForm(t) !== form) return { error: "This questionnaire is closed." };
+  const answers = readAnswers(form, given && typeof given === "object" ? given : {});
+  if ("missing" in answers) return answers;
+  await saveFeedback(t, form, answers);
+  revalidatePath("/", "layout");
+  return {};
 }

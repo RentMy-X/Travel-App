@@ -16,6 +16,7 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 - **Tips:** "Add a tip" saves the spot with one tap; details, a photo or another place can be added later. Tips wait on the phone without signal (`src/lib/tipStore.ts`, `public/sw.js`). Fuel tips change the fuel stops (`src/lib/tips.ts`); all others are shown on days that pass the spot. The app asks for missing details only at a standstill of 10 minutes, by GPS speed while it is open (`src/lib/motion.ts`).
 - **Sign-ups:** riders ask to join through a Google Form. A script in the form (made on the Admin page, `formScript` in `src/lib/signups.ts`) sends all answers to `/api/signups` after each one and every hour, with a key of which the app keeps only a scrambled copy. An admin invites from the list; answers deleted there are deleted in the form too.
 - **Page for beta riders:** `/beta` (`src/app/beta`), open without a login, with a button to the Google Form. The Facebook posts link to it.
+- **Beta test:** testers who plan a trip, ride two days and give feedback by 28 February 2027 get 6 months free (`src/lib/beta.ts`). The app asks "Did you ride today?" from 15:00 and never follows anyone. The questionnaires are in `src/lib/betaForms.ts`. Admins see three ticks and the feedback per tester (`/admin/beta`), not the trips or dates.
 - **Before you go:** pre-departure checklist by mode.
 - **Review:** mark unused items, add forgotten ones, write notes. Feeds later trips.
 
@@ -31,6 +32,7 @@ Tests, on a throwaway Postgres 16 on your own computer (never the live database)
 
     npm run build
     npm run test:riders   # another rider tries every page, address and action; fails if a new one has no check yet
+    npm run test:beta     # the beta test from the first ride to the 6 free months, on several days between January and March
     npm run test:switch   # the change of the database and the way back, without losing a row
 
 `vercel.json` runs the app in Dublin, next to the database.

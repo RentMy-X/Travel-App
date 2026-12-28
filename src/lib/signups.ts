@@ -26,6 +26,9 @@ export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<S
   select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, (s.sent_at at time zone 'Africa/Johannesburg')::date::text as sent,
     case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' else s.status end as state
   from travel.signups s left join travel.riders r on r.id = s.invited_id where s.status <> 'deleted' order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
+/** The WhatsApp number a tester signed up with, or null. */
+export const phoneOf = (riderId: number) => there(() => adminDoor(async (tx) =>
+  waNumber((await tx<{ phone: string | null }[]>`select phone from travel.signups where invited_id = ${riderId} and status <> 'deleted'`)[0]?.phone ?? null)));
 /** Is the form connected, and when did it last report? */
 export const formLink = () => there(() => adminDoor(async (tx) => {
   const [k] = await tx<{ seen: string | null; late: boolean }[]>`select to_char(seen_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD HH24:MI') as seen, coalesce(seen_at < now() - interval '1 day', false) as late from travel.signup_key`;
