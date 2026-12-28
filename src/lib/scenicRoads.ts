@@ -19,9 +19,10 @@ import { cumulative, nearestKm, samePlace } from "./visits";
  * src/data/known-towns.json: [name, lat, lon, value, good for a night, country] (scripts/towns/known.py).
  * src/data/scenic-roads.json: roads worth riding for the road itself, as the towns along them, all tar; 0 after a place that is no town. `closed`: a spot on the part that
  * is closed, and `why`. The app then never picks a road through that spot. Take both out when it opens again.
+ * `months`: [first, last] month in which the whole road is open; without dates such a road isn't used, nor another one through its `shut` spots. `states`: for people only.
  */
 const KNOWN = raw as unknown as [string, number, number, number, 0 | 1, string][];
-const ALL = roadsRaw as unknown as { name: string; towns: [string, number, number, 0?][]; closed?: [number, number] }[];
+const ALL = roadsRaw as unknown as { name: string; towns: [string, number, number, 0?][]; closed?: [number, number]; months?: [number, number]; shut?: [number, number][] }[];
 const ROADS = ALL.filter((r) => !r.closed), CLOSED = ALL.flatMap((r) => (r.closed ? [r.closed] : []));
 
 /** `most`: how much longer than the direct road. `gap`: km between towns; two that are closer count less. */
@@ -36,6 +37,8 @@ const SPUR = 0.08;
 const CLOSED_KM = 1.5;
 /** More gravel than the direct road has. */
 const GRAVEL_KM = 3;
+/** Whether a road that closes in winter is open in all these months (1 to 12). The season can go over New Year. */
+const isOpen = (r: { months?: [number, number] }, months: number[]) => !r.months || (months.length > 0 && months.every((m) => (r.months![0] <= r.months![1] ? m >= r.months![0] && m <= r.months![1] : m >= r.months![0] || m <= r.months![1])));
 /** What a longer road costs, and what a scenic road is worth, for every `gap` km. */
 const COST = 0.35, SCENIC = 0.6;
 /** The value of a town on a scenic road that isn't well known itself: none, it is about the road. */
@@ -68,14 +71,14 @@ function named(name: string, lat: number, lon: number): Place | null {
 }
 
 /** The towns worth riding through between two places, in the order they come. */
-function around(a: Place, b: Place, ratio: number, budget: number, gap: number, line: Pt[], banned: Place[]): Town[] {
+function around(a: Place, b: Place, ratio: number, budget: number, gap: number, line: Pt[], banned: Place[], months: number[]): Town[] {
   const whole = km(a, b), found: Town[] = [];
   const fits = (lat: number, lon: number) => {
     const p = { name: "", lat, lon }, x = km(a, p), y = km(p, b);
     // Forward only: every km away from the start has to bring the rider closer to the end.
     return x > ENDS_KM && y > ENDS_KM && (x + y) * ratio <= budget && whole - y >= 0.5 * x && whole - x >= 0.5 * y && !banned.some((q) => km(p, q) < 1);
   };
-  ROADS.forEach((r, road) => r.towns.forEach(([name, lat, lon], n) => {
+  ROADS.forEach((r, road) => isOpen(r, months) && r.towns.forEach(([name, lat, lon], n) => {
     if (fits(lat, lon)) found.push({ ...(named(name, lat, lon) ?? { name, lat, lon }), v: ON_ROAD, night: false, road, n });
   }));
   const near = KNOWN.filter(([, lat, lon]) => fits(lat, lon));
@@ -110,7 +113,7 @@ function choose(a: Place, b: Place, ratio: number, budget: number, gap: number, 
   const steps = (i: number, j: number) => Math.ceil((km(all[i], all[j]) * ratio) / STEP);
   for (let j = 1; j <= last; j++) for (let i = 0; i < j; i++) {
     const d = km(all[i], all[j]), s = steps(i, j), along = all[j].road !== undefined ? onRoad(all[i], all[j].road!, all[j].n!) : all[i].road !== undefined && onRoad(all[j], all[i].road!, all[i].n!);
-    if (s >= n || (j < last && d < gap * 0.3)) continue;
+    if (s >= n || (j < last && !along && d < gap * 0.3)) continue;
     const gain = all[j].v * Math.min(1, d / gap) + (along ? (SCENIC * d) / gap : 0), from = best[i], to = best[j];
     for (let k = 0; k + s < n; k++) if (from[k] >= 0 && from[k] + gain > to[k + s]) { to[k + s] = from[k] + gain; prev[j][k + s] = i; }
   }
@@ -141,9 +144,9 @@ function spurKm(line: Pt[], cum: number[], at: number): number {
 
 /**
  * The scenic road for a ride, or null when the direct one is as good. `route` gives the real road through places; `fits`: whether a road
- * can be ridden in the days there are. The rider's own places on the way all stay, in their order.
+ * can be ridden in the days there are. The rider's own places on the way all stay, in their order. `months`: when it is ridden, empty without dates.
  */
-export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] }, direct: Road, pace: "own" | "leisurely", limit: number, route: (points: Place[]) => Promise<Road>, fits: (r: Road) => boolean): Promise<Scenic | null> {
+export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] }, direct: Road, pace: "own" | "leisurely", limit: number, route: (points: Place[]) => Promise<Road>, fits: (r: Road) => boolean, months: number[] = []): Promise<Scenic | null> {
   const rule = RULES[pace], fixed = [ride.from, ...ride.via, ride.to], crow = fixed.slice(1).reduce((a, p, i) => a + km(fixed[i], p), 0);
   const ratio = Math.max(direct.route_km / (crow || 1), 1.25), gap = Math.max(rule.gap, direct.route_km / MOST_STOPS), top = direct.route_km * rule.most;
   const banned: Place[] = [];
@@ -151,7 +154,7 @@ export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] },
   for (let tries = 0; tries < TRIES; tries++) {
     const parts = fixed.slice(1).map((b, i) => {
       const a = fixed[i], budget = ((km(a, b) * direct.route_km) / (crow || 1)) * rule.most * share;
-      return km(a, b) < 2 * ENDS_KM ? [] : choose(a, b, ratio, budget, gap, around(a, b, ratio, budget, gap, direct.line, banned));
+      return km(a, b) < 2 * ENDS_KM ? [] : choose(a, b, ratio, budget, gap, around(a, b, ratio, budget, gap, direct.line, banned, months));
     });
     const towns = parts.flat();
     if (!towns.length) return null;
@@ -165,7 +168,7 @@ export async function scenicRoad(ride: { from: Place; to: Place; via: Place[] },
     const mine = via.filter((p) => p.scenic);
     if (!bad.length && road.sea && !direct.sea) bad = [far(mine)];
     const through = (r: Road, spot: Pt) => r.line.some((p) => haversineKm(p, spot) < CLOSED_KM);
-    const shut = CLOSED.filter((spot) => through(road, spot) && !through(direct, spot));
+    const shut = [...CLOSED, ...ROADS.flatMap((r) => (r.shut && !isOpen(r, months) ? r.shut : []))].filter((spot) => through(road, spot) && !through(direct, spot));
     if (!bad.length && shut.length) bad = shut.map((spot) => mine.reduce((a, p) => (haversineKm(pt(p), spot) < haversineKm(pt(a), spot) ? p : a)));
     if (!bad.length && gravelKm(road.surface) > gravelKm(direct.surface) + GRAVEL_KM) {
       // Of the two towns with gravel between them, the one that is worth less.

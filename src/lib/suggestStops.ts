@@ -220,6 +220,9 @@ export async function withTowns(
 ): Promise<{ legs: PlannedLeg[]; stays: PlannedStay[]; end: string; gaps: number }> {
   // A ride gets the places of its scenic road; what an earlier one was like is no longer true.
   const legs = asked.map((l): PlannedLeg => (l.fixed || typeof l.from.ride !== "object" ? l : { ...l, from: { ...l.from, ride: undefined } }));
+  // The months of the trip, for scenic roads that close in winter. Without dates nobody knows.
+  const months: number[] = [];
+  if (!trip.undated) for (let d = trip.start.slice(0, 7); d <= trip.end.slice(0, 7) && months.length < 12; d = addDays(`${d}-28`, 7).slice(0, 7)) months.push(Number(d.slice(5)));
   // The towns for each ride. The same road back uses the same towns the other way round.
   const found = new Map<string, { from: string; towns: Place[]; cut: Place[][] }>();
   const key = (l: PlannedLeg, n: number) => `${roadKey(l)}${visitShare(l) ? `#${n}` : ""}`; // with visits, the same road the other way round is a different ride
@@ -250,12 +253,12 @@ export async function withTowns(
     if (scenic && daysOn(r) <= MAX_NIGHTS) {
       const plain = r, days = fewest(r, stretch), most = days + spare;
       const fits = (x: Road) => { const off = bends ? twistyCut(x)?.off ?? 0 : 0; return (fewest(x, stretch, off) <= 1 || fewest({ ...x, route_km: x.route_km / SPACED }, stretch, off) <= most) && fewest(x, 0, off) <= fewest(plain, 0) + spare; };
-      const saved = `scenic|${k}`;
+      const saved = `scenic|${months.join()}|${k}`;
       let s = roads.get(saved);
       if (!s) {
         let found: Awaited<ReturnType<typeof scenicRoad>> = null;
         // The direct road is always there to fall back on.
-        try { found = await scenicRoad(l, r, scenic, limit, route, fits); } catch (e) { console.error("Looking for a scenic road failed", e); }
+        try { found = await scenicRoad(l, r, scenic, limit, route, fits, months); } catch (e) { console.error("Looking for a scenic road failed", e); }
         s = found ? { ...found.road, via: found.via } : { line: [], route_km: r.route_km, via: [] };
         roads.set(saved, s);
         await work?.saveRoad(saved, s);
