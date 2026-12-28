@@ -12,6 +12,7 @@ import { haversineKm } from "./geo";
 import { sameTown, visitShare } from "./visits";
 import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
 import { me } from "./riders";
+import { fixSavedNames } from "./savedNames";
 
 /**
  * On a trip of more than one day, a stop without a night is not a day of its own: it becomes a via point
@@ -111,6 +112,7 @@ async function sameTownToRestDay(tripId: number, legs: Leg[], stays: Stay[]): Pr
 }
 
 export async function loadTrip(id: number) {
+  await fixSavedNames();
   const [trip] = await sql<Trip[]>`select * from travel.trips where id = ${id} and rider_id = ${await me()}`;
   if (!trip) return null;
   trip.start_date = iso(trip.start_date);

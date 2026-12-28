@@ -1,6 +1,7 @@
 import { addDays, isUndated, iso, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { me } from "@/lib/riders";
+import { fixSavedNames } from "@/lib/savedNames";
 import { tripTitles } from "@/lib/title";
 import { days, hasBeeline, short } from "@/lib/tripSteps";
 import type { Leg, Trip } from "@/lib/types";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 /** For the "Trip alerts" phone app (android/): the planned motorcycle days still to come, soonest first, trips without dates last. Only reads. */
 export async function GET() {
   const rider = await me(), from = addDays(today(), -1);
+  await fixSavedNames();
   const trips = await sql<Pick<Trip, "id" | "name" | "direction" | "start_date">[]>`
     select t.id, t.name, t.direction, t.start_date from travel.trips t
     where t.rider_id = ${rider} and t.end_date >= ${from}

@@ -90,7 +90,7 @@ export async function gTownsAround(lat: number, lon: number, radiusM: number): P
     .map((f) => f.properties)
     .map((p) => ({ ...p, name: bestName(p) }))
     .filter((p) => p.name && !isMunicipality(p.name))
-    .map((p) => ({ name: familiar(p.name!), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") })));
+    .map((p) => ({ name: familiar(p.name!, p), lat: p.lat, lon: p.lon, big: !(p.categories ?? []).includes("populated_place.village") })));
 }
 
 export const BEDS = "accommodation";
@@ -164,7 +164,7 @@ export async function gReverse(lat: number, lon: number): Promise<{ name: string
   const j = await fetchJson<{ results: GeoResult[] }>(url("/v1/geocode/reverse", { lat, lon, type: "city", format: "json", lang: "en" }), { timeoutMs: 8000 });
   return (j.results ?? []).flatMap((r) => {
     const name = townOf(r) || (r.name && !isMunicipality(r.name) ? bestName(r) : "");
-    return name ? [{ name: cityOf(r)?.name ?? familiar(name), lat: r.lat, lon: r.lon, big: !!r.city && !r.town && !r.village }] : [];
+    return name ? [{ name: cityOf(r)?.name ?? familiar(name, r), lat: r.lat, lon: r.lon, big: !!r.city && !r.town && !r.village }] : [];
   });
 }
 

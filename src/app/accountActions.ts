@@ -6,9 +6,14 @@ import { redirect } from "next/navigation";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/admin";
+import { near } from "@/lib/names";
+import { namesChanged } from "@/lib/townNames";
 import {
   changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
 } from "@/lib/riders";
+
+type TownRow = { id: number; map_name: string; name: string; old_name: string | null; also: string[]; lat: number; lon: number; active: boolean };
+const TOWN_NAME = /^\p{L}[\p{L}\p{M}\d .'’/-]{1,59}$/u;
 
 /** What the screens get back: something to put right, or whose login this phone has now (see lib/phone.ts). */
 export type Entered = { error: string } | { rider: number };
@@ -132,4 +137,37 @@ export async function judgeRoad(id: number, share: boolean): Promise<{ error?: s
     where id = ${Number(id)} and rider_id is distinct from ${by} and status = 'new' returning id`;
   revalidatePath("/", "layout");
   return r ? {} : { error: "The rider changed or removed this answer. Reload the page." };
+}
+/** Put a town on the list of names, or change it there. All riders see the names, in saved trips too (lib/savedNames.ts). `id` 0: a new one. */
+export async function saveTownName(id: number, town: { map: string; lat: number; lon: number } | null, nameIn: string, oldIn: string): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const tidy = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+  const name = tidy(nameIn), old = tidy(oldIn) || null, bad = [name, old ?? "Town"].find((n) => !TOWN_NAME.test(n));
+  const rows = await sql<TownRow[]>`select id::int as id, map_name, name, old_name, also, lat, lon, active from travel.town_names order by id`;
+  const at = id ? rows.find((r) => r.id === Number(id) && r.active) : town;
+  if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon) || Math.abs(at.lat) > 90 || Math.abs(at.lon) > 180) return { error: id ? "This town is no longer on the list. Reload the page." : "Find the town first." };
+  const map = id ? null : tidy(town!.map).slice(0, 80) || name;
+  // The same town twice, or two towns close together with one name, and nobody could tell which one is meant.
+  const mine = [name, old, map].filter(Boolean).map((n) => n!.toLowerCase());
+  const clash = rows.find((r) => r.id !== Number(id) && near(r, at) && [r.name, r.old_name, r.map_name, `${r.name} (${r.old_name})`].some((n) => n && mine.includes(n.toLowerCase())));
+  if (clash?.active) return { error: `${clash.old_name ? `${clash.name} (${clash.old_name})` : clash.name} is already on the list. Change it there.` };
+  if (!name) return { error: "Type the new name." };
+  if (bad) return { error: `"${bad.slice(0, 60)}" can't be used. A name is 2 to 60 letters, without commas or brackets.` };
+  if (old && old.toLowerCase() === name.toLowerCase()) return { error: "The new and the old name are the same." };
+  const row = id ? rows.find((r) => r.id === Number(id)) : clash;
+  if (row) {
+    const also = [...new Set([...row.also, row.name, ...(row.old_name ? [row.old_name, `${row.name} (${row.old_name})`] : [])])];
+    await sql`update travel.town_names set name = ${name}, old_name = ${old}, also = ${also}, active = true, updated_at = clock_timestamp() where id = ${row.id}`;
+  } else await sql`insert into travel.town_names (map_name, name, old_name, lat, lon) values (${map}, ${name}, ${old}, ${at.lat}, ${at.lon})`;
+  namesChanged();
+  revalidatePath("/", "layout");
+  return {};
+}
+/** Take a town off the list: it gets back the name it has on the map. */
+export async function removeTownName(id: number): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const [r] = await sql`update travel.town_names set active = false, also = also || array[name, coalesce(old_name, name)], updated_at = clock_timestamp() where id = ${Number(id)} and active returning id`;
+  namesChanged();
+  revalidatePath("/", "layout");
+  return r ? {} : { error: "This town is no longer on the list. Reload the page." };
 }

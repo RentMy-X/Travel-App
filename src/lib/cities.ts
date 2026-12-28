@@ -26,7 +26,7 @@ export function cityOf(p: { lat: number; lon: number }): City | null {
     if (Math.abs(lat - p.lat) > 0.3 || haversineKm([lat, lon], [p.lat, p.lon]) > km) continue;
     const a = countryAt(p.lat, p.lon), b = countryAt(lat, lon);
     if (a && b && a !== b) continue;
-    return { name: familiar(name), lat, lon };
+    return { name: familiar(name, { lat, lon }), lat, lon };
   }
   return null;
 }
