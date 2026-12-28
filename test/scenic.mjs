@@ -94,6 +94,13 @@ l = await legs(east); console.log("Free State:", show(l)); ok(scenic(l).includes
 const karoo = await trip(P("Oudtshoorn, South Africa", -33.5903, 22.2042), P("Beaufort West, South Africa", -32.3567, 22.583), { pace: "leisurely" });
 l = await legs(karoo); ok(!scenic(l).includes("Klaarstroom"), "a scenic road through Meiringspoort, which is closed");
 
+// ---------- The American list ----------
+const PANGUITCH = P("Panguitch, Utah, USA", 37.823, -112.436), TORREY = P("Moab, Utah, USA", 38.573, -109.55), ESTES = P("Fort Collins, Colorado, USA", 40.585, -105.084), GRAND = P("Kremmling, Colorado, USA", 40.059, -106.389);
+l = await legs(await trip(PANGUITCH, TORREY, { pace: "leisurely" })); console.log("Utah:     ", show(l)); ok(["Escalante", "Torrey"].some((n) => scenic(l).includes(n) || l.some((x) => x.to_place.name === n)), "not over Scenic Byway 12");
+const pass = async (start) => { const x = await legs(await trip(ESTES, GRAND, { pace: "leisurely", start })); console.log(start, show(x)); return x.some((y) => [...y.via.filter((v) => v.scenic), y.to_place].some((p) => p.name === "Grand Lake")) && x.some((y) => [...y.via.filter((v) => v.scenic), y.to_place].some((p) => p.name === "Estes Park")); };
+const seasons = [await pass("2028-07-10"), await pass("2028-01-10"), await pass("2100-01-01")]; console.log("Trail Ridge Road in July, in January, without dates:", seasons.join(", "));
+if (!REAL) ok(seasons[0], "Trail Ridge Road isn't used in July"); else ok(!seasons[1] && !seasons[2], "Trail Ridge Road is used when it is closed"); // a straight line doesn't go over the pass
+
 // ---------- The screens ----------
 const box = "the app chose scenic roads and well-known towns";
 let r = await get(RIDER, `/trips/${own}`); ok(r.text.includes(box) && r.text.includes("Take the direct road"), "the trip doesn't say that it takes scenic roads");
