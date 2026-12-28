@@ -54,7 +54,7 @@ export type RouteChoice = "short" | "long" | null;
 /** Ferry or road (Jesse, Dec 24): the road route is used unless the rider picks the ferry, there is no other way, or a short ferry saves a long detour (Dec 27). */
 export type FerryChoice = "ferry" | "road" | null;
 export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
-type Routed = { line: [number, number][]; km: number; min?: number; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
+type Routed = { line: [number, number][]; km: number; min?: number; tarKmh?: number | null; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
   ferry?: FerryInfo; sea?: [number, number][]; pref?: FuelPlan["pref"]; calm?: FuelPlan["calm"] };
 
 /** Km along the line of each ferry crossing, [from, to]. */
@@ -86,7 +86,7 @@ async function liked(points: Place[], want: RoadPref, ferryChoice: FerryChoice, 
     const better = want === "gravel" ? own.gravel - gravelKm(now) : gravelKm(now) + unknownKm(now) - own.rough;
     const guide = better >= BETTER_KM ? guides(own.line, usual.line) : [];
     if (!guide.length) return { ...usual, pref: { want, found: true } };
-    return { line: own.line, km: own.km, min: own.min, pref: { want, found: true, guide, ...(own.park >= 1 ? { park_km: Math.round(own.park) } : {}) } };
+    return { line: own.line, km: own.km, min: own.min, tarKmh: own.tarKmh, pref: { want, found: true, guide, ...(own.park >= 1 ? { park_km: Math.round(own.park) } : {}) } };
   } catch (e) { console.error("Finding a road failed", e); return { ...usual, pref: { want, found: false } }; }
 }
 
@@ -583,6 +583,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
   return {
     route_km: Math.round(r.km),
     ...(r.min ? { ride_min: Math.round(r.min) } : {}),
+    ...(r.tarKmh !== undefined ? { tar_kmh: r.tarKmh } : {}),
     ...(r.note ? { route_note: r.note } : {}),
     ...(r.alt ? { route_alt: r.alt } : {}),
     ...(r.pref ? { pref: r.pref } : {}),
@@ -634,11 +635,11 @@ export async function stationsAround(lat: number, lon: number, radiusM: number):
 }
 
 /** Just the road and its length for a day (no fuel stops), thinned to about one point per km. */
-export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null, calm = false): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
+export async function routeLine(points: Place[], fixes: Fix[] = [], pref: RoadPref | null = null, calm = false): Promise<{ line: [number, number][]; route_km: number; pref?: FuelPlan["pref"]; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }> {
   return facts(await plainRoad(points, pref, null, fixes, calm), fixes);
 }
 async function facts(r: Routed, fixes: Fix[]) {
-  return { ...(r.pref ? { pref: r.pref } : {}), line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
+  return { ...(r.pref ? { pref: r.pref } : {}), line: sample(r.line, 1).map((x) => [+x.pt[0].toFixed(4), +x.pt[1].toFixed(4)] as [number, number]), route_km: Math.round(r.km), ...(r.min ? { ride_min: Math.round(r.min) } : {}), ...(r.tarKmh !== undefined ? { tar_kmh: r.tarKmh } : {}), ...twisty(r.line, r.km), ...(await surfaces(r, fixes)) };
 }
 
 /** `off`: extra km from the road to the middle of a city further than 8 km from it. */

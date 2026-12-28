@@ -13,5 +13,7 @@ export async function loadFixes(): Promise<Fix[]> {
   return [...rows];
 }
 
-/** A saved plan whose road has to be looked at once more, for its twisty road or its surface. */
-export const roadAgain = (f: FuelPlan | null | undefined, fixes: Fix[]) => measureAgain(f) || lookAgain(f, fixes);
+/** A saved plan on our own road, from before towns counted for its time. */
+export const timeAgain = (f: FuelPlan | null | undefined) => !!f?.pref?.guide && f.tar_kmh === undefined;
+/** A saved plan whose road has to be looked at once more, for its twisty road, its surface or its time. */
+export const roadAgain = (f: FuelPlan | null | undefined, fixes: Fix[]) => measureAgain(f) || lookAgain(f, fixes) || timeAgain(f);

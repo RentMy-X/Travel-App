@@ -20,7 +20,7 @@ type Has = (t: TownOption) => Promise<TownHas | null>;
 export class TooLong extends Error {}
 /** This part is done and there is more to do: ask again. */
 export class Pause extends Error {}
-export type Road = { line: Pt[]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
+export type Road = { line: Pt[]; route_km: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
 /** What earlier parts found, by ride, and how to keep what this one finds. */
 export type Work = { roads: Record<string, Road>; nights: Record<string, NightTown[]>; saveRoad: (k: string, r: Road) => Promise<void>; saveNights: (k: string, n: NightTown[]) => Promise<void> };
 /** `hours`: the most riding hours a day. `level`: how the group rides on gravel. `full`: with the rider's own maximum as the limit, the bike's own one. `onProgress` hears about every night found. After `until` (ms) the app stops with Pause once a night is saved. */

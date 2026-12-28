@@ -191,7 +191,7 @@ function ownLimit(full: DayLimit, own: number): DayLimit {
   return { km: own, own, longKm: full.km, bike: full.bike, maxHours: full.maxHours, border: full.border, fullKm: full.fullKm, ferry: full.ferry,
     ...(full.hours ? { hours: { ...full.hours, binds: false, byKm: ownLimit(full.hours.byKm, own) } } : {}) };
 }
-type LimitLeg = { own_km?: number | null; from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { own_km?: number | null; from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm(), maxHours = await maxRideHours();
