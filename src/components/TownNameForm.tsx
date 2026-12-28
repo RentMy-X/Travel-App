@@ -10,10 +10,14 @@ import { Field, Problem } from "./Fields";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
 
-/** The new and the old name of a town. A new town is looked up first, so that the names count there only. */
+/**
+ * The new and the old name of a town. A new town is looked up first, so that the names count there only. The map mostly has the new name
+ * already, so that goes into the first box (Jesse, Dec 28); where the map still has the old one, the two can be swapped.
+ */
 export default function TownNameForm({ id = 0, name: wasName = "", old: wasOld = "", map = "" }: { id?: number; name?: string; old?: string; map?: string }) {
   const [town, setTown] = useState<Place | null>(null);
   const [name, setName] = useState(wasName);
+  const [filled, setFilled] = useState(""); // the name put in for the admin: another town replaces it, not what they typed
   const [old, setOld] = useState(wasOld);
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
@@ -25,7 +29,7 @@ export default function TownNameForm({ id = 0, name: wasName = "", old: wasOld =
   };
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); run(() => saveTownName(id, town && { map: head, lat: town.lat, lon: town.lon }, name, old)); }}>
-      {!id && <PlacePicker label="Which town?" value={town} onChange={(p) => { setTown(p); if (p && !old) setOld(p.name.split(",")[0].trim()); }} />}
+      {!id && <PlacePicker label="Which town?" value={town} onChange={(p) => { setTown(p); if (p && (!name || name === filled)) { const n = p.name.split(",")[0].trim(); setName(n); setFilled(n); } }} />}
       {(id > 0 || town) && (
         <>
           <Field label="New name" sub="Shown first" value={name} maxLength={60} autoComplete="off" onChange={(e) => setName(e.target.value)} />
