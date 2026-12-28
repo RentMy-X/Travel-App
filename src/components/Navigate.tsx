@@ -17,7 +17,7 @@ export function NavigateDay({ points, timing = false }: { points: NavPoint[]; ti
   // On a screen with riding times, the link says why to look there (Jesse, Dec 27). It opens the same day in Google Maps.
   if (timing && parts.length === 1) return (
     <a href={parts[0].url} target="_blank" rel="noreferrer" className="flex min-h-11 flex-col justify-center text-right text-sm leading-snug text-muted">
-      Riding times are an estimate. <span className="font-semibold text-sea-dark">Check your navigation app</span>
+      Riding times are an estimate. <span className="font-semibold text-sea-dark">Check Google Maps</span>
     </a>
   );
   return (

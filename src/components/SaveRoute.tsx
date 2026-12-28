@@ -66,8 +66,8 @@ export function SavePart({ legId, part, sub }: { legId: number; part: 1 | 2; sub
 }
 
 /** The button on the day's screen. It shows at once that the file is on its way (Jesse, Dec 27); the next screen goes on from there. */
-export function SendToBeeline({ href }: { href: string }) {
-  return <Link href={href} className="btn-ghost w-full !border-[#b9bcbe] text-[18px]"><SendLabel /></Link>;
+export function SendToBeeline({ href, main }: { href: string; main: boolean }) {
+  return <Link href={href} className={main ? "btn w-full" : "btn-ghost w-full !border-[#b9bcbe] text-[18px]"}><SendLabel /></Link>;
 }
 function SendLabel() {
   return useLinkStatus().pending ? <Busy>Generating the route file…</Busy> : <><Icon name="send" />Send to Beeline</>;
