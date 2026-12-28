@@ -40,7 +40,7 @@
 {"name": "Payette River", "states": "ID", "towns": [["Horseshoe Bend", 43.915, -116.198], ["Cascade", 44.516, -116.042], ["McCall", 44.911, -116.099], ["New Meadows", 44.971, -116.284]]},
 {"name": "Selkirk Loop, Idaho", "states": "ID, WA", "towns": [["Newport", 48.18, -117.043], ["Sandpoint", 48.276, -116.553], ["Bonners Ferry", 48.691, -116.316]]},
 {"name": "Beartooth Highway", "states": "MT, WY", "months": [6, 9], "shut": [[44.9692, -109.4711]], "towns": [["Red Lodge", 45.186, -109.247], ["Beartooth Pass", 44.9692, -109.4711, 0], ["Cooke City", 45.02, -109.934]]},
-{"name": "Scenic Byway 12", "states": "UT", "towns": [["Panguitch", 37.823, -112.436], ["Tropic", 37.626, -112.083], ["Escalante", 37.77, -111.602], ["Boulder", 37.908, -111.425], ["Torrey", 38.3, -111.42]]},
+{"name": "Scenic Byway 12", "states": "UT", "towns": [["Panguitch", 37.823, -112.436], ["Tropic", 37.626, -112.083], ["Escalante", 37.77, -111.602], ["Boulder", 37.908, -111.4243], ["Torrey", 38.3, -111.42]]},
 {"name": "Zion", "states": "UT", "towns": [["Hurricane", 37.175, -113.29], ["Springdale", 37.189, -112.999], ["Mount Carmel Junction", 37.2241, -112.6822, 0]]},
 {"name": "Patchwork Parkway", "states": "UT", "towns": [["Parowan", 37.842, -112.828], ["Panguitch Lake", 37.7055, -112.6383, 0], ["Panguitch", 37.823, -112.436]]},
 {"name": "Logan Canyon", "states": "UT", "towns": [["Logan", 41.735, -111.835], ["Garden City", 41.947, -111.393]]},
