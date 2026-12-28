@@ -44,6 +44,7 @@ export default function Privacy() {
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
         ["How the app is used", "On which days you opened it, and how many trip PDFs you made. This is shown as a total for all riders together."],
+        ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve."],
       ]} />
 
       <H>Your location</H>
@@ -58,7 +59,7 @@ export default function Privacy() {
       <H>Who can see what</H>
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
-        <li><b>Admins</b> see your sign-up answers, your name and when you joined. The app doesn&apos;t show them your trips.</li>
+        <li><b>Admins</b> see your sign-up answers, your name and when you joined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
 
@@ -79,6 +80,7 @@ export default function Privacy() {
         <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
         <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
         <li><b>Your account and trips:</b> kept until you delete them.</li>
+        <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
       </List>
 
       <H>Deleting your details</H>

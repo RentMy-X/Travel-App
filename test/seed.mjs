@@ -1,5 +1,5 @@
 // Made-up data for one rider: something in every table, all of it recognisable by `mark` (names, towns, notes).
-export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes"];
+export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes", "beta_days", "beta_feedback"];
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 export const JPEG = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
 export const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -44,6 +44,12 @@ export async function seed(sql, rider, b, mark) {
       await tx`delete from travel.road_fixes where rider_id = ${rider} or id between ${b} and ${b + 9}`;
       for (const [i, [surface, status]] of [["tar", "new"], ["gravel", "approved"]].entries())
         await tx`insert into travel.road_fixes (id, surface, line, place, km, status, rider_id) values (${b + 1 + i}, ${surface}, ${tx.json(line(A, B).slice(0, 5))}, ${status === "approved" ? "Shared road" : `${mark}-Start to ${mark}-Middle`}, 60, ${status}, ${rider})`;
+    }
+    const [{ beta }] = await tx`select to_regclass('travel.beta_days') is not null as beta`; // not there in a database of before 0033
+    if (beta) {
+      await tx`delete from travel.beta_days where rider_id = ${rider}`; await tx`delete from travel.beta_feedback where rider_id = ${rider}`;
+      await tx`insert into travel.beta_days (rider_id, day, opened, rode) values (${rider}, ${day(-1)}, true, true)`;
+      await tx`insert into travel.beta_feedback (rider_id, form, answers) values (${rider}, 'first', ${tx.json([{ k: "wrong", q: "What went wrong, or annoyed you?", a: `${mark}-Feedback` }])})`;
     }
     // Tips: waiting for a check (with a photo), only a spot, not shared, and approved.
     for (const [i, [type, status, fuelStatus]] of [["food", "new", null], [null, "new", null], ["road", "rejected", null], ["fuel", "approved", "closed"]].entries()) {

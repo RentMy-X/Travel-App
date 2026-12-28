@@ -10,6 +10,8 @@ import { crossings } from "@/lib/borders";
 import { fmtDay, iso, today } from "@/lib/dates";
 import { balanceFor, dayFacts, dayNo, dayProblem, keptShort, restTitle, short } from "@/lib/tripSteps";
 import { appNight } from "@/lib/newTowns";
+import BetaBox from "@/components/BetaBox";
+import { routeOpened } from "@/lib/beta";
 import TipsWaiting, { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
@@ -25,6 +27,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
   // The morning the trip starts: a last look at the important items.
   const morning = await morningItems(t.trip, t.legs, t.stays);
   const rides = t.legs.filter((l) => l.day === now);
+  if (rides.some((l) => l.mode === "motorcycle" || l.mode === "moto_support")) await routeOpened(now);
   const limitOf = await dayLimits();
   const tips = await loadTips();
   const show = await listsShown(), fixes = await loadFixes();
@@ -36,6 +39,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
       <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${rides.reduce((a, l) => a + l.fuel!.route_km, 0)} km` : ""}` : "Rest day"} />
       <Screen className="space-y-4 !pb-24">
         <TipsWaiting />
+        <BetaBox onlyToday />
         {morning.items.length > 0 && <MorningCheck tripId={+id} {...morning} />}
         {rides.map((l) => {
           if (l.mode === "air") return <p key={l.id} className="text-[17px]">Flight from {short(l.from_place.name)} to {short(l.to_place.name)}.</p>;

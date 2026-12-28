@@ -13,6 +13,8 @@ import { daysBetween, fmtRange, fmtRangeDays, isUndated, iso, today } from "@/li
 import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/types";
 import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
+import BetaBox, { BetaRow } from "@/components/BetaBox";
+import { myTest } from "@/lib/beta";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
 import { redirect } from "next/navigation";
@@ -59,7 +61,7 @@ export default async function Home() {
   const live = [...now, ...upcoming].map((x) => x.id);
   const legs = live.length ? (await sql<Leg[]>`select * from travel.legs where trip_id in ${sql(live)} order by trip_id, seq`).map((l) => ({ ...l, day: iso(l.day) })) : [];
   const stays = live.length ? (await sql<Stay[]>`select * from travel.stays where trip_id in ${sql(live)} order by trip_id, seq`).map((s) => ({ ...s, check_in: iso(s.check_in), check_out: iso(s.check_out) })) : [];
-  const limitOf = await dayLimits();
+  const limitOf = await dayLimits(), test = await myTest();
   const stepOf = (x: (typeof trips)[number]) => {
     const own = <T extends { trip_id: number }>(rows: T[]) => rows.filter((r) => String(r.trip_id) === String(x.id));
     return nextStep({ trip: x, legs: own(legs), stays: own(stays) }, limitOf, t);
@@ -109,6 +111,7 @@ export default async function Home() {
       <ScreenHead title="My Trips" />
       <Screen className="space-y-5">
         <TipsWaiting />
+        <BetaBox test={test} />
         {now.length > 0 && (
           <section className="space-y-2.5">
             <OpenToday href={`/trips/${now[0].id}/today`} />
@@ -125,6 +128,7 @@ export default async function Home() {
             </Link>
           ) : upcoming.length === 0 ? <p className="text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p> : <ul className="space-y-3.5">{upcoming.map(card)}</ul>}
         </section>
+        {test && <BetaRow test={test} />}
         {past.length > 0 && (
           <details className="group border-b border-line">
             <summary className="row cursor-pointer list-none">

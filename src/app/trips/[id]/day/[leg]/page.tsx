@@ -19,6 +19,7 @@ import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
 import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasBeeline, keptShort, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, listsShown, loadTrip } from "@/lib/trips";
+import { routeOpened } from "@/lib/beta";
 import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
@@ -31,6 +32,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const c = t && dayContext(t, legId);
   if (!t || !c) redirect(`/trips/${id}`); // the day was merged or dropped by a change
   const { leg, start } = c;
+  if (hasBeeline(leg)) await routeOpened(leg.day);
   const limitOf = await dayLimits();
   const lim = limitOf(leg);
   const tips = await loadTips();
