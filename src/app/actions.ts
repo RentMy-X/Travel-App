@@ -1,5 +1,6 @@
 "use server";
 
+import { isTripSort, type TripSort } from "@/lib/sortTrips";
 import { createHash } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { headers } from "next/headers";
@@ -1521,6 +1522,16 @@ export async function saveUnits(c: UnitChoice): Promise<{ error?: string }> {
   if (!["km", "mi"].includes(c?.dist) || !["C", "F"].includes(c?.temp)) return { error: "Choose your units." };
   await keepUnits(c);
   revalidatePath("/", "layout");
+  return {};
+}
+
+/** The order of the trips on My Trips. */
+export async function saveTripSort(by: TripSort): Promise<{ error?: string }> {
+  await me();
+  if (!isTripSort(by)) return { error: "Choose how to sort." };
+  await sql`insert into travel.settings (key, value) values ('trip_sort', ${by})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  revalidatePath("/");
   return {};
 }
 
