@@ -11,7 +11,9 @@ import { Busy } from "./Spinner";
 /** A link that lets somebody in, to send on. It is shown only now: the app itself keeps no readable copy. */
 export function LinkReady({ name, url, kind, phone = "" }: { name: string; url: string; kind: "invite" | "reset"; phone?: string }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const text = kind === "invite" ? `Hi ${name}, here is your invitation to plan motorcycle trips with my app. The link works once, for 7 days: ${url}` : `Hi ${name}, choose a new password for the trips app here. The link works once, for 24 hours: ${url}`;
+  const text = kind === "invite"
+    ? `Hi ${name}, you're invited to join the beta testing group for my motorcycle trip planning app.\n\nOpen this link within 7 days to create your own account: ${url}\n\nAfter that, you can log in whenever you like and plan as many trips as you want.`
+    : `Hi ${name}, open this link within 24 hours to choose a new password for the motorcycle trip planning app: ${url}\n\nAfter that, you can log in as usual. Your trips stay as they are.`;
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied("yes"); } catch { setCopied("no"); } };
   return (
     <>

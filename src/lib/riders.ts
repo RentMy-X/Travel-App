@@ -284,7 +284,7 @@ export async function readLink(token: string): Promise<Link | null> {
 
 /** Use a link: a new rider sets email and password, a rider who forgot it sets a new password. They are logged in at once. */
 export async function followLink(token: string, emailIn: string | null, password: string): Promise<string | null> {
-  const GONE = "This link doesn't work any more. Ask the person who invited you for a new one.";
+  const GONE = "This link doesn't work any more. Already created your account? Then just log in. If not, ask the person who invited you for a new link.";
   const link = await readLink(token);
   if (!link) return GONE;
   const email = link.kind === "invite" ? cleanEmail(emailIn) : null;
