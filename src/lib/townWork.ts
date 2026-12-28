@@ -5,6 +5,7 @@ import type { PlannedLeg, PlannedStay } from "./newTrip";
 import { wanted } from "./roads";
 import { loadFixes } from "./roadsDb";
 import type { RoadLike } from "./types";
+import { isUndated } from "./dates";
 import type { Progress } from "./progress";
 import { maxRideHours, ridingLevels } from "./trips";
 import { type NightTown, Pause, type Road, withTowns } from "./suggestStops";
@@ -20,8 +21,8 @@ const LEASE = "30 seconds";
 const BORDER_RULE = "half, hours, twisty 30, short ferries, gravel by level";
 
 export type Run = { onProgress: (p: Progress) => void; parts: boolean };
-/** `road`: the roads the rider likes. `full`: the limit is the rider's own maximum, and this is the bike's; then the days stay off motorways. */
-type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike; full?: number };
+/** `road`: the roads the rider likes. `full`: the limit is the rider's own maximum, and this is the bike's; then the days stay off motorways. `scenic`: look for scenic roads (lib/scenicRoads.ts). */
+type TripInfo = Parameters<typeof withTowns>[2] & { road?: RoadLike; full?: number; scenic?: "own" | "leisurely" | null };
 
 /**
  * Chooses the towns for a trip, in parts: every night found is saved, and a next request carries on after the last one.
@@ -63,7 +64,8 @@ export async function chooseTowns(tripId: number, legs: PlannedLeg[], stays: Pla
   try {
     return await withTowns(legs, stays, trip, limit, (points) => routeLine(points, fixes, wanted(trip.road ?? "usual"), trip.full != null),
       async (line, km, within) => { alive(); return night.towns(line, km, within); }, async (t) => { alive(); return night.has(t); }, stretch, {
-        hours, level, full: trip.full,
+        hours, level, full: trip.full, scenic: trip.scenic, // One extra day each way for a scenic road, but none on a trip with dates or one with many rides.
+        spare: isUndated(trip.start) && legs.filter((l) => !l.fixed).length <= 2 ? 1 : 0,
         onProgress: (p) => { progress = p; run.onProgress(p); },
         until: began + (run.parts ? PART_MS : WHOLE_MS),
         work: {
