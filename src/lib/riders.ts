@@ -6,6 +6,7 @@ import type { TransactionSql } from "postgres";
 import { SESSION_COOKIE } from "./auth";
 import { today } from "./dates";
 import { raw } from "./rawDb";
+import { freshNames } from "./townNames";
 
 /**
  * Riders and their logins: the only code that reads or writes the tables riders, sessions, links, tries and usage. The
@@ -114,7 +115,9 @@ export async function currentRider(): Promise<Rider | null> {
 }
 /** The rider who is logged in; anybody else goes to the login screen. */
 export async function rider(): Promise<Rider> {
-  return (await currentRider()) ?? redirect("/login");
+  const r = (await currentRider()) ?? redirect("/login");
+  await freshNames(raw);
+  return r;
 }
 export const me = async (): Promise<number> => (await rider()).id;
 

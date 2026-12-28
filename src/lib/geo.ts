@@ -2,7 +2,7 @@ import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { geoapifyKey, gReverse, gSearch, gTownsAround } from "./geoapify";
 import { cityOf, townsOnly } from "./cities";
-import { familiar, isMunicipality, otherName, newNameFor, region } from "./names";
+import { familiar, isMunicipality, region, searchesFor } from "./names";
 
 /** Straight-line km past all these places. */
 /** How far a point is from a road ([lat, lon] points), in km as the crow flies. */
@@ -92,25 +92,19 @@ async function nominatim(q: string): Promise<Hit[]> {
  * `near` is roughly where Jesse is (from his internet connection), else the middle of South Africa.
  */
 export async function geocode(q: string, near: [number, number] = [-29, 25]): Promise<Place[]> {
-  const other = otherName(q);
-  // A familiar old name ("Port Elizabeth") is searched as the town's current name; results show both names.
-  const renamed = other ? null : newNameFor(q);
-  if (renamed) q = renamed;
-  const found = other ? await bothNames(q, other, near) : await geocodeRaw(q, near);
+  // A town on our own list of names is searched under both its names; the results show both.
+  const found = await searchAll(searchesFor(q), near);
   // Never offer a municipality as a place (Jesse, Dec 22): only real towns, villages and places to stay.
-  return found.filter((p) => !isMunicipality(p.name.split(",")[0])).map((p) => ({ ...p, name: familiar(p.name) }));
+  return found.filter((p) => !isMunicipality(p.name.split(",")[0])).map((p) => ({ ...p, name: familiar(p.name, p) }))
+    .filter((p, i, all) => all.findIndex((o) => o.name.split(",")[0] === p.name.split(",")[0] && haversineKm([o.lat, o.lon], [p.lat, p.lon]) < 5) === i || all.length === 1);
 }
 
-/** A town the app calls by another name than the map does: not every map service knows both, so both are asked for. */
-async function bothNames(q: string, other: string, near: [number, number]): Promise<Place[]> {
-  const res = await Promise.allSettled([geocodeRaw(other, near), geocodeRaw(q, near)]);
+async function searchAll(qs: string[], near: [number, number]): Promise<Place[]> {
+  if (qs.length === 1) return geocodeRaw(qs[0], near);
+  const res = await Promise.allSettled(qs.map((q) => geocodeRaw(q, near)));
   if (res.every((r) => r.status === "rejected")) throw (res[0] as PromiseRejectedResult).reason;
-  const out: Place[] = [];
-  for (const p of res.flatMap((r) => (r.status === "fulfilled" ? r.value : []))) {
-    const first = p.name.split(",")[0];
-    if (!out.some((o) => o.name.split(",")[0] === first && haversineKm([o.lat, o.lon], [p.lat, p.lon]) < 5)) out.push(p);
-  }
-  return out.sort((x, y) => haversineKm(near, [x.lat, x.lon]) - haversineKm(near, [y.lat, y.lon])).slice(0, 12);
+  return res.flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+    .sort((x, y) => haversineKm(near, [x.lat, x.lon]) - haversineKm(near, [y.lat, y.lon])).slice(0, 14);
 }
 
 async function geocodeRaw(q: string, near: [number, number]): Promise<Place[]> {
@@ -176,7 +170,7 @@ export function townLabel(places: NearPlace[], lat: number, lon: number): string
 /** Town for one point from Photon, then Nominatim. Returns "" only if both services fail. */
 export async function reverseTown(lat: number, lon: number): Promise<string> {
   const t = await reverseTownRaw(lat, lon);
-  return isMunicipality(t) ? "" : familiar(t);
+  return isMunicipality(t) ? "" : familiar(t, { lat, lon });
 }
 
 async function reverseTownRaw(lat: number, lon: number): Promise<string> {

@@ -1,0 +1,31 @@
+import type { TownName } from "./names";
+
+/** The list of town names as it was before admins could change it, for when the database can't be asked. The same as in db/0030_town_names.sql. */
+export const START_NAMES: TownName[] = [
+  { map: "Robert Sobukwe Town", name: "Robert Sobukwe Town", old: "Graaff-Reinet", lat: -32.25, lon: 24.53, also: ["Graaff-Reinet (Dr Beyers Naudé)"] },
+  { map: "Gqeberha", name: "Gqeberha", old: "Port Elizabeth", lat: -33.96, lon: 25.6 },
+  { map: "Kariega", name: "Kariega", old: "Uitenhage", lat: -33.76, lon: 25.4 },
+  { map: "Komani", name: "Komani", old: "Queenstown", lat: -31.9, lon: 26.88 },
+  { map: "Makhanda", name: "Makhanda", old: "Grahamstown", lat: -33.31, lon: 26.53 },
+  { map: "Qonce", name: "Qonce", old: "King William's Town", lat: -32.88, lon: 27.39 },
+  { map: "Mthatha", name: "Mthatha", old: "Umtata", lat: -31.59, lon: 28.78 },
+  { map: "Mbombela", name: "Mbombela", old: "Nelspruit", lat: -25.47, lon: 30.97 },
+  { map: "eMalahleni", name: "eMalahleni", old: "Witbank", lat: -25.87, lon: 29.23 },
+  { map: "Polokwane", name: "Polokwane", old: "Pietersburg", lat: -23.9, lon: 29.45 },
+  { map: "Mokopane", name: "Mokopane", old: "Potgietersrus", lat: -24.19, lon: 29.01 },
+  { map: "Modimolle", name: "Modimolle", old: "Nylstroom", lat: -24.7, lon: 28.41 },
+  { map: "Bela-Bela", name: "Bela-Bela", old: "Warmbaths", lat: -24.88, lon: 28.28 },
+  { map: "Mookgophong", name: "Mookgophong", old: "Naboomspruit", lat: -24.52, lon: 28.71 },
+  { map: "Musina", name: "Musina", old: "Messina", lat: -22.35, lon: 30.04 },
+  { map: "Makhado", name: "Makhado", old: "Louis Trichardt", lat: -23.04, lon: 29.9 },
+  { map: "Lephalale", name: "Lephalale", old: "Ellisras", lat: -23.68, lon: 27.71 },
+  { map: "Mahikeng", name: "Mahikeng", old: "Mafikeng", lat: -25.85, lon: 25.64 },
+  { map: "eMkhondo", name: "eMkhondo", old: "Piet Retief", lat: -27.01, lon: 30.81 },
+  { map: "KwaDukuza", name: "KwaDukuza", old: "Stanger", lat: -29.34, lon: 31.29 },
+  { map: "eMakhazeni", name: "eMakhazeni", old: "Belfast", lat: -25.69, lon: 30.04 },
+  { map: "eNtokozweni", name: "eNtokozweni", old: "Machadodorp", lat: -25.66, lon: 30.25 },
+  { map: "Emgwenya", name: "Emgwenya", old: "Waterval Boven", lat: -25.64, lon: 30.33 },
+  { map: "Mashishing", name: "Mashishing", old: "Lydenburg", lat: -25.1, lon: 30.45 },
+  { map: "Mbizana", name: "Mbizana", old: "Bizana", lat: -30.86, lon: 29.85 },
+  { map: "Ntabankulu", name: "Ntabankulu", old: "Tabankulu", lat: -30.96, lon: 29.3 },
+];

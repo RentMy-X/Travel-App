@@ -4,7 +4,7 @@ import { inSpot, type Spot } from "./tips";
 import { haversineKm, reverseTown, townLabel } from "./geo";
 import type { FuelPlan, FuelStop, Place, Vehicle } from "./types";
 import { type City, cityOf, nearestTown, stopTown, townsOnly } from "./cities";
-import { familiar, isMunicipality, parseOwn } from "./names";
+import { familiar, isMunicipality } from "./names";
 import { closerParts, crossesElsewhere } from "./borders";
 import { shortFerry, shortSail } from "./ferry";
 import { fastNear } from "./hours";
@@ -260,7 +260,7 @@ async function overpass(endpoint: string, q: string, signal: AbortSignal, timeou
   });
   const text = await res.text();
   try {
-    const j = parseOwn(text) as { elements: OverpassEl[]; remark?: string };
+    const j = JSON.parse(text) as { elements: OverpassEl[]; remark?: string };
     if (j.remark && /error|timed out/i.test(j.remark) && !j.elements.length) throw new Error(j.remark);
     return j.elements;
   } catch (e) {
@@ -309,7 +309,7 @@ export async function nameStops(stops: { lat: number; lon: number; city?: string
     // One at a time: Nominatim allows one request a second.
     out.push((s.city && !isMunicipality(s.city) ? stopTown({ ...s, name: s.city }) : "") || townLabel(places, s.lat, s.lon) || (await reverseTown(s.lat, s.lon)) || "Refueling Point (town lookup failed, tap Re-plan)");
   }
-  return out.map(familiar);
+  return out.map((n, i) => familiar(n, stops[i]));
 }
 
 /** Fuel stations within `radiusM` of the route. Queries small boxes along the route, then filters by distance. */
@@ -701,7 +701,7 @@ export async function townsNear(line: [number, number][], targetKm: number, all 
     const fuelNear = (p: [number, number]) => fuel.some((f) => haversineKm(p, f) <= 3);
     const toRoad = (p: [number, number]) => window.reduce((b, s) => { const d = haversineKm(p, s.pt); return d < b.d ? { km: s.km, d } : b; }, { km: 0, d: Infinity });
     const places = els.flatMap((el) => (el.tags?.place && el.tags.name && el.lat != null && el.lon != null
-      ? [{ name: familiar(el.tags["name:en"] || el.tags.name), lat: el.lat, lon: el.lon, big: el.tags.place !== "village" }] : []));
+      ? [{ name: familiar(el.tags["name:en"] || el.tags.name, { lat: el.lat, lon: el.lon }), lat: el.lat, lon: el.lon, big: el.tags.place !== "village" }] : []));
     const out: (TownOption & { score: number })[] = [];
     const cities = new Map<string, City & { fuel: boolean }>();
     const add = (t: City & { big: boolean }, best: { km: number; d: number }, hasFuel: boolean, off = 0) => out.push({

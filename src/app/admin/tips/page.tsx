@@ -4,7 +4,7 @@ import RoadCheck from "@/components/RoadCheck";
 import TipCheck from "@/components/TipCheck";
 import { daysBetween, fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
-import { ownNames } from "@/lib/names";
+import { renameText } from "@/lib/names";
 import { admin } from "@/lib/riders";
 import { tipDay, tipTitle, type Tip } from "@/lib/tips";
 import { KIND } from "@/lib/tipsDb";
@@ -26,9 +26,9 @@ export default async function TipsToCheck() {
         {!tips.length && !roads.length && <p>Nothing to check.</p>}
         {tips.map((t) => (
           <TipCheck key={`${t.id}-${t.seen}`} id={Number(t.id)} seen={t.seen} lat={t.lat} lon={t.lon} title={tipTitle(t)} note={t.note} photo={t.has_photo}
-            sub={[t.place && ownNames(t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(",")), when(t.spotted_at)].filter(Boolean).join(", ")} />
+            sub={[t.place && renameText(t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(","), [t]), when(t.spotted_at)].filter(Boolean).join(", ")} />
         ))}
-        {roads.map((r) => <RoadCheck key={`r${r.id}`} id={r.id} line={r.line} title={`${r.km} km of ${r.surface === "tar" ? "tar" : "gravel road"}`} sub={`On the way from ${ownNames(r.place)}, ${when(r.created_at)}`} />)}
+        {roads.map((r) => <RoadCheck key={`r${r.id}`} id={r.id} line={r.line} title={`${r.km} km of ${r.surface === "tar" ? "tar" : "gravel road"}`} sub={`On the way from ${renameText(r.place, r.line.map(([lat, lon]) => ({ lat, lon })))}, ${when(r.created_at)}`} />)}
         <p className="text-[15px] leading-snug text-muted">Approve: all riders see it, a closed station changes their fuel stops, and tar or gravel changes their days. Do not share: it stays with the rider who added it. Your own tips are approved at once.</p>
       </Screen>
     </>

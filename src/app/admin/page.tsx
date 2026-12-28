@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { fmtDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
+import { townList } from "@/lib/names";
 import { admin, listRiders } from "@/lib/riders";
 
 type Totals = { trips: number; km: number; ridden: number; tripDays: number | null; activeDays: number; riders: number; pdfs: number; tips: number };
@@ -28,6 +29,7 @@ export default async function Admin() {
       <Screen className="space-y-6 !pb-16">
         <section>
           <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
+          {townList().version > 0 && <RowLink href="/admin/names" icon="map" title="Town names" sub="New and old names, for all riders" />}
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />
         </section>
         <section>
