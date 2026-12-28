@@ -38,4 +38,4 @@ Tests, on a throwaway Postgres 16 on your own computer (never the live database)
     npm run test:sort     # the orders of My Trips, in a phone-sized browser
     npm run test:switch   # the change of the database and the way back, without losing a row
 
-`vercel.json` runs the app in Dublin, next to the database.
+`vercel.json` runs the app in Dublin, next to the database, and builds only what goes live: branches named `claude/...` get no test build, because each one counts towards Vercel's 100 a day.
