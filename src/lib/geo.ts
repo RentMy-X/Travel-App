@@ -31,7 +31,7 @@ export function haversineKm(a: [number, number], b: [number, number]): number {
 type NominatimHit = { display_name: string; lat: string; lon: string; name?: string; address?: Record<string, string> };
 type PhotonFeature = {
   geometry: { coordinates: [number, number] };
-  properties: { name?: string; city?: string; town?: string; village?: string; county?: string; state?: string; country?: string; countrycode?: string };
+  properties: { name?: string; city?: string; town?: string; village?: string; county?: string; state?: string; country?: string; countrycode?: string; type?: string };
 };
 type Hit = Place & { country: string };
 
@@ -52,6 +52,8 @@ const SKIP_KEYS = new Set(["highway", "building", "shop", "office", "craft", "am
 
 function photonLabel(f: PhotonHit, any = false): Hit | null {
   const p = f.properties;
+  // A province or country is not a place to ride to: it would be its middle, not the city with the same name.
+  if (["county", "state", "country"].includes(p.type ?? "")) return null;
   const v = p.osm_value ?? "";
   const k = p.osm_key ?? "";
   let kind = k === "tourism" || k === "leisure" ? STAY_KIND[v] : k === "place" && PLACE_KINDS.has(v) ? "" : null;
