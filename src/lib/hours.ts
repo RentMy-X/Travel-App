@@ -1,7 +1,7 @@
 import raw from "@/data/fast-countries.json";
 import { countryAt } from "./borders";
 import { haversineKm } from "./geo";
-import type { Surface } from "./gravel";
+import { gravelKm, unknownKm, type Surface } from "./gravel";
 import type { Level } from "./levels";
 import { slowCountry } from "./limits";
 
@@ -54,7 +54,7 @@ export type Clock = {
   /** How far (km from the start) the rider gets from `fromKm` in this many hours, at most to the end. */
   reach: (fromKm: number, hours: number) => number;
 };
-type Road = { line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
+type Road = { line: [number, number][]; route_km: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
 
 const flags = new WeakMap<[number, number][], { km: number[]; fast: boolean[] }>();
 /** Pieces of about 5 km, and whether each is in a country with fast roads. */
@@ -92,13 +92,13 @@ function gravelShare(s: Surface | null | undefined): (from: number, to: number) 
 export function rideClock(road: Road, level: Level): Clock {
   const { km, fast } = pieces(road.line);
   const scale = road.route_km / (km.reduce((a, b) => a + b, 0) || 1);
-  const usual = road.route_km / (minutesOf(road) / 60), slow = Math.min(SLOW_KMH, usual), bends = Math.min(TWISTY_KMH, usual), twisty = twistyShare(road);
+  const usual = road.route_km / (minutesOf(road) / 60), tar = tarOf(road), slow = Math.min(SLOW_KMH, tar), bends = Math.min(TWISTY_KMH, usual), twisty = twistyShare(road);
   const gravel = Math.min(GRAVEL_KMH[level], usual), rough = gravelShare(road.surface);
   const cumKm = [0], cumH = [0];
   km.forEach((d, i) => {
     const s = fast[i] ? 0 : twisty(cumKm[i] + (d * scale) / 2), g = rough(cumKm[i], cumKm[i] + d * scale);
     cumKm.push(cumKm[i] + d * scale);
-    cumH.push(cumH[i] + d * scale * (s / bends + (1 - s) * (g / gravel + (1 - g) / (fast[i] ? usual : slow))));
+    cumH.push(cumH[i] + d * scale * (s / bends + (1 - s) * (g / gravel + (1 - g) / (fast[i] ? tar : slow))));
   });
   const between = (xs: number[], ys: number[], x: number) => {
     if (x <= 0) return 0;
@@ -112,3 +112,12 @@ export function rideClock(road: Road, level: Level): Clock {
 
 /** Riding minutes for a road in a fast country: the map service's, but never faster than FAST_KMH. */
 export const minutesOf = (r: { route_km: number; ride_min?: number }) => Math.max(r.ride_min ?? 0, (r.route_km / FAST_KMH) * 60) || 1;
+
+/** Km an hour on the tar of a road: on our own road (lib/finder.ts) slower through towns, else the map service's average. */
+const tarOf = (r: { route_km: number; ride_min?: number; tar_kmh?: number | null }) => (r.tar_kmh ? Math.min(r.tar_kmh, FAST_KMH) : r.route_km / (minutesOf(r) / 60));
+/** The same for several roads as one. Undefined when none of them is our own. */
+export function joinTar(parts: Pick<Road, "route_km" | "ride_min" | "tar_kmh" | "surface">[]): number | undefined {
+  if (!parts.some((p) => p.tar_kmh)) return undefined;
+  const km = parts.map((p) => Math.max(0, p.route_km - gravelKm(p.surface) - unknownKm(p.surface)));
+  return km.reduce((a, b) => a + b, 0) / parts.reduce((a, p, i) => a + km[i] / tarOf(p), 0) || undefined;
+}

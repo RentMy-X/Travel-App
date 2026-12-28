@@ -4,7 +4,7 @@ import { nightLookups, routeLine, townsNear, type TownOption } from "@/lib/fuel"
 import { haversineKm } from "@/lib/geo";
 import { borderCountries } from "@/lib/borders";
 import { borderDayKm, HOURS_SLACK } from "@/lib/limits";
-import { minutesOf, rideClock } from "@/lib/hours";
+import { joinTar, minutesOf, rideClock } from "@/lib/hours";
 import { offOf, visitCosts } from "@/lib/visits";
 import { owns } from "@/lib/own";
 import { roadLike, wanted } from "@/lib/roads";
@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const over = (countries: string[] | null) => (countries ? Math.min(limit, Math.round(borderDayKm(full, countries) * ferryShare * twistOff)) : limit);
   try {
     // This day's road, then the next days' until the bike's reach is covered.
-    const parts: { line: [number, number][]; route_km: number; ride_min?: number; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }[] = [], fixes = await loadFixes();
+    const parts: { line: [number, number][]; route_km: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null }[] = [], fixes = await loadFixes();
     let km = 0;
     for (let j = i; j < legs.length && km < limit; j++) {
       const l = legs[j];
@@ -57,7 +57,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const scale = km / (lineKm || 1); // road km per straight-line km
     // The hours of the day run out too (Jesse, Dec 26): the first of the two counts. Visits take their share of them as well.
     const froms = parts.map((_, j) => parts.slice(0, j).reduce((a, p) => a + p.route_km, 0));
-    const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0), twisty_km: parts.reduce((a, p) => a + (p.twisty_km ?? 0), 0),
+    const clock = rideClock({ line, route_km: km, ride_min: parts.reduce((a, p) => a + minutesOf(p), 0), tar_kmh: joinTar(parts), twisty_km: parts.reduce((a, p) => a + (p.twisty_km ?? 0), 0),
       twisty_at: parts.flatMap((p, j) => (p.twisty_at ?? []).map(([a, b]): [number, number] => [a + froms[j], b + froms[j]])), surface: joinSurfaces(parts.map((p) => p.surface), froms) }, (await ridingLevels())(legs[i].trip_id));
     const dayHours = dl.maxHours * ferryShare;
     const hoursAt = (k: number) => dayHours - dl.maxHours * (costs ? offOf(legs[i].from_place) + costs.visits.filter((v) => v.km < k).reduce((a, v) => a + offOf(v.place), 0) : 0);

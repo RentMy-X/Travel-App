@@ -1,5 +1,6 @@
 import { haversineKm } from "./geo";
 import { inArea, type Fix } from "./gravel";
+import { inTown } from "./towns";
 import type { RoadLike } from "./types";
 import { GRAVEL, kindOf, TAR, tileRoads, UNKNOWN, type Roads } from "./roadFile";
 
@@ -12,6 +13,12 @@ type Pt = [number, number];
 
 /** Km an hour on tar for each class of road, only to weigh one road against another. */
 const TAR_KMH = [115, 100, 92, 85, 75, 55, 40], ROUGH_KMH = 40;
+/**
+ * Km an hour on tar in a town or city, for the riding time (Jesse, Dec 28: "we have to keep to speed limits in towns and cities"). Where the map has
+ * a limit there it is mostly 60, on some main roads 80; robots and crossings take their share. The averages are an estimate, close to what the public
+ * OSRM router counts for such roads; traffic is not in it. A motorway through a city keeps its own speed.
+ */
+const TOWN_KMH = [TAR_KMH[0], 60, 50, 50, 40, 40, 30];
 /** How much longer a rider goes round: to stay on tar, or to ride on gravel. */
 const OFF_TAR = 3, OFF_GRAVEL = 2.2;
 /** Tracks are often only fit for a 4x4. */
@@ -227,12 +234,24 @@ function cut(pts: Pt[], from: number, to: number): Pt[] {
   return [spot(from * all), ...pts.filter((_, i) => cum[i] > from * all && cum[i] < to * all), spot(to * all)];
 }
 
-/** `min`: riding minutes if it were all tar; lib/hours.ts takes the time for gravel. `rough`: km of gravel and unknown road. `park`: km on small roads in a national park. */
-export type Found = { line: Pt[]; km: number; min: number; gravel: number; rough: number; park: number };
-const nothing = (): Found => ({ line: [], km: 0, min: 0, gravel: 0, rough: 0, park: 0 });
+/** `min`: riding minutes if it were all open tar road; lib/hours.ts takes the time for gravel. `tarKmh`: the average on the tar, slower in towns; null without tar. `rough`: km of gravel and unknown road. `park`: km on small roads in a national park. */
+export type Found = { line: Pt[]; km: number; min: number; tarKmh: number | null; gravel: number; rough: number; park: number };
+type Part = Omit<Found, "tarKmh"> & { tarHours: number };
+const nothing = (): Part => ({ line: [], km: 0, min: 0, tarHours: 0, gravel: 0, rough: 0, park: 0 });
+
+/** The share of a line that is in a town or city, looked at every 200 m. */
+function townShare(pts: Pt[]): number {
+  let town = 0, all = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]], d = haversineKm(a, b), n = Math.ceil(d / 0.2);
+    for (let k = 0; k < n; k++) if (inTown([a[0] + ((b[0] - a[0]) * (k + 0.5)) / n, a[1] + ((b[1] - a[1]) * (k + 0.5)) / n])) town += d / n;
+    all += d;
+  }
+  return all ? town / all : 0;
+}
 
 /** The road between two places, null when there is none in the data. */
-async function between(a: Pt, b: Pt, pref: RoadPref, usual: Pt[], fixes: Fix[]): Promise<Found | null> {
+async function between(a: Pt, b: Pt, pref: RoadPref, usual: Pt[], fixes: Fix[]): Promise<Part | null> {
   const net = new Net(pref, usual, fixes);
   // Room for a detour, also on a short day.
   for (const k of squares(a, b, haversineKm(a, b) * 1.3 + 80)) for (const r of await tileRoads(k)) net.add(r);
@@ -248,6 +267,7 @@ async function between(a: Pt, b: Pt, pref: RoadPref, usual: Pt[], fixes: Fix[]):
     out.min += (km / TAR_KMH[cls]) * 60;
     if (surface === GRAVEL) out.gravel += km;
     if (surface === GRAVEL || surface === UNKNOWN) out.rough += km;
+    else { const town = townShare(pts); out.tarHours += km * (town / TOWN_KMH[cls] + (1 - town) / TAR_KMH[cls]); }
     if (park && cls > MAIN_ROAD) out.park += km;
   }
   return out.line.length > 1 ? out : null;
@@ -265,9 +285,10 @@ export async function findRoad(points: Pt[], pref: RoadPref, usual: Pt[], fixes:
     const f = await between(points[i - 1], points[i], pref, usual, fixes);
     if (!f) return null;
     all.line.push(...f.line);
-    for (const k of ["km", "min", "gravel", "rough", "park"] as const) all[k] += f[k];
+    for (const k of ["km", "min", "tarHours", "gravel", "rough", "park"] as const) all[k] += f[k];
   }
-  return all.line.length > 1 ? all : null;
+  const { tarHours, ...road } = all;
+  return road.line.length > 1 ? { ...road, tarKmh: tarHours ? Math.round((road.km - road.rough) / tarHours) : null } : null;
 }
 
 /** Roads this near are the same road, in metres. */
