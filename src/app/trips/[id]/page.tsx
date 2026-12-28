@@ -7,6 +7,7 @@ import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
 import MorningCheck from "@/components/MorningCheck";
 import NewTowns from "@/components/NewTowns";
+import ReportLink from "@/components/ReportLink";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
 import UndoTowns from "@/components/UndoTowns";
@@ -137,6 +138,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
           {undo && !was && <UndoTowns tripId={trip.id} text={undoText} />}
           {weatherError && <p className="text-sm text-alert">{weatherError}</p>}
         </section>}
+        <ReportLink />
       </Screen>
     </>
   );

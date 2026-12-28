@@ -29,7 +29,7 @@ export default async function TipsToCheck() {
             sub={[t.place && renameText(t.place[0].toUpperCase() + t.place.slice(1).split(",").slice(0, 2).join(","), [t]), when(t.spotted_at)].filter(Boolean).join(", ")} />
         ))}
         {roads.map((r) => <RoadCheck key={`r${r.id}`} id={r.id} line={r.line} title={`${r.km} km of ${r.surface === "tar" ? "tar" : "gravel road"}`} sub={`On the way from ${renameText(r.place, r.line.map(([lat, lon]) => ({ lat, lon })))}, ${when(r.created_at)}`} />)}
-        <p className="text-[15px] leading-snug text-muted">Approve: all riders see it, a closed station changes their fuel stops, and tar or gravel changes their days. Do not share: it stays with the rider who added it. Your own tips are approved at once.</p>
+        <p className="text-[15px] leading-snug text-muted">Approve: all riders see it, a closed Refueling Point changes their fuel stops, and tar or gravel changes their days. Do not share: it stays with the rider who added it. Your own tips are approved at once.</p>
       </Screen>
     </>
   );

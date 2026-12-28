@@ -58,6 +58,7 @@ export default async function Settings() {
         <h2 className="h2 mb-2">You</h2>
         <RowLink href="/settings/account" title="Your account" sub={rider.email ?? undefined} />
         <RowLink href="/settings/level" title="Riding level on gravel" sub={chosen ? levelName(level) : `${levelName(level)}, until you choose`} />
+        <RowLink href="/report" title="Report a problem" sub="Something is wrong or unclear" />
         <RowLink href="/welcome/tour" title="Welcome Tour" sub="See it again" />
         <div className="border-t border-line"><Link href="/settings/more" className="lnk">More settings</Link></div>
       </section>
