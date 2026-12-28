@@ -278,6 +278,18 @@ export function laterEnds({ trip, legs, stays }: T, i: number, day: string, rest
   });
 }
 
+/**
+ * The stops from a ride on that can give up a night (Jesse, Dec 27), its own end included. Everything before such a stop moves a
+ * day later, so none past a place on fixed days.
+ */
+export function spareLater(stays: Stay[], day: string): Stay[] {
+  const ahead = stays.filter((s) => s.check_in >= day).sort((a, b) => a.check_in.localeCompare(b.check_in));
+  const wall = ahead.findIndex((s) => s.fixed);
+  return ahead.slice(0, wall < 0 ? undefined : wall).filter((s) => daysBetween(s.check_in, s.check_out) >= 2);
+}
+/** One of those stops, for the screens. `nights`: how many there are, `day`: the day the rider gets there, both before the change. */
+export type LaterStay = { id: number; name: string; nights: number; day: string };
+
 /** Everything the screens for one day need to know about the days around it. */
 export function dayContext(t: T, legId: string | number) {
   const start = iso(t.trip.start_date);
@@ -295,7 +307,7 @@ export function dayContext(t: T, legId: string | number) {
     leg, start, later, stay: st, fixed,
     // Leaving a day earlier is possible, and moves nothing that is fixed.
     canStart: !isUndated(start) && start > today() && !fixed.before,
-    spareNights: st && !st.fixed ? daysBetween(st.check_in, st.check_out) : 0,
+    laterStays: spareLater(t.stays, leg.day).map((s) => ({ id: s.id, name: short(s.place.name), nights: daysBetween(s.check_in, s.check_out), day: dayNo(start, s.check_in) })),
     firstDay: i === 0, last: i === legs.length - 1,
     earlierStays: t.stays.filter((s) => !s.fixed && s.check_in >= free && s.check_out <= leg.day && daysBetween(s.check_in, s.check_out) >= 2)
       .map((s) => ({ id: s.id, name: short(s.place.name), nights: daysBetween(s.check_in, s.check_out) })),

@@ -1,6 +1,7 @@
 import { borderCountries } from "./borders";
 import { addDays, daysBetween } from "./dates";
 import type { TownHas, TownOption } from "./fuel";
+import { cityOf } from "./cities";
 import { haversineKm } from "./geo";
 import type { Surface } from "./gravel";
 import { rideClock } from "./hours";
@@ -213,7 +214,8 @@ export async function withTowns(
       const start = (work?.nights[k] ?? []).map((t) => (t.visit ? { ...t, visit: visits.find((v) => v.at === t.visit!.at && samePlace(v.place, t.visit!.place)) } : t));
       const scale = r.route_km / (cum[cum.length - 1] || 1);
       if (start.length) step(start.length, start[start.length - 1].km * scale, short(start[start.length - 1].name));
-      const towns = await townsAlong(r.line, r.route_km, limit, lookup, [l.from.name, l.to.name, ...l.via.map((v) => v.name)], has, visits, visitOff(offOf(l.from), limit, full), stretch, async (t, km) => {
+      // Nor a night in the city of the suburb a ride starts or ends in.
+      const towns = await townsAlong(r.line, r.route_km, limit, lookup, [l.from.name, l.to.name, ...l.via.map((v) => v.name), ...[cityOf(l.from), cityOf(l.to)].flatMap((c) => c?.name ?? [])], has, visits, visitOff(offOf(l.from), limit, full), stretch, async (t, km) => {
         last = short(t[t.length - 1].name);
         step(t.length, km);
         await work?.saveNights(k, t);

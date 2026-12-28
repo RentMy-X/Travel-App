@@ -81,6 +81,13 @@ export const twistyKept = (l: { twisty_choice?: string | null; twisty_for?: numb
 export const RIDE_HOURS = 6;
 /** The hours are an estimate, so a day this little over isn't too long. */
 export const HOURS_SLACK = 0.25;
+/** How far a day may go to another end without being too long: the limit, with the slack on the hours when those run out first. */
+export function reachOf(lim: { km: number; longKm?: number; hours?: { max: number; km: number } }): number {
+  const km = lim.longKm ?? lim.km;
+  return lim.hours && km >= lim.hours.km ? Math.round(km * (1 + HOURS_SLACK / lim.hours.max)) : km;
+}
+/** The way home is offered a little further than that too, as far as the rider may accept the day (Jesse, Dec 27: 549 km home, only a town 11 km before it was offered). */
+export const homeReach = (lim: Parameters<typeof reachOf>[0]) => Math.max(reachOf(lim), lim.longKm ? 0 : lim.km + ACCEPT_OVER_KM);
 /** "9½ hours", "6 hours", "1 hour": to the nearest half hour, because it is an estimate. */
 export function hoursText(h: number): string {
   const n = Math.max(1, Math.round(h * 2)), whole = Math.floor(n / 2);

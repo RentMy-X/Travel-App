@@ -7,6 +7,7 @@ import { useWork } from "@/lib/useWork";
 import { setLegVehicle } from "@/app/actions";
 import { planLeg, useLegBusy } from "@/lib/planClient";
 import type { Fixed } from "@/lib/fixedDays";
+import type { LaterStay } from "@/lib/tripSteps";
 import type { Place, Vehicle } from "@/lib/types";
 import ChangeEnd, { type LaterEnd, type NowEnd } from "./ChangeEnd";
 import MakeRest from "./MakeRest";
@@ -42,12 +43,12 @@ export function PickCar({ legId, value, vehicles }: { legId: number; value: numb
   );
 }
 
-export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; now: NowEnd; finalEnd?: string; pick?: Place }) {
+export function EndElsewhere({ trip, ...p }: { trip: string; legId: number; later: LaterEnd[]; reach: number; homeOver?: string; now: NowEnd; finalEnd?: string; pick?: Place }) {
   const router = useRouter();
   return <ChangeEnd {...p} onDone={() => router.push(trip)} />;
 }
 
-export function RestInstead({ trip, ...p }: { trip: string; legId: number; here: string; destination: string; spareNights: number; firstDay: boolean; fixed: Fixed | null; canStart: boolean }) {
+export function RestInstead({ trip, ...p }: { trip: string; legId: number; here: string; destination: string; laterStays: LaterStay[]; undated: boolean; firstDay: boolean; fixed: Fixed | null; canStart: boolean }) {
   const router = useRouter();
   return <MakeRest {...p} onClose={() => router.push(trip)} />;
 }

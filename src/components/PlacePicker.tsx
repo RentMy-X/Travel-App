@@ -24,7 +24,7 @@ function whereAmI(): Promise<[number, number] | null> {
 
 const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <MapLoading className="mt-2 h-72 rounded-xl" /> });
 
-/** Search OpenStreetMap for a town, small place or place to stay, and pick one. */
+/** Search OpenStreetMap for a town, suburb (the rider may, the app itself names cities only: lib/cities.ts), small place or place to stay, and pick one. */
 export default function PlacePicker({
   label, value, onChange, recent = [], onRemove,
 }: {
@@ -70,7 +70,7 @@ export default function PlacePicker({
         <input
           className="input"
           value={q}
-          placeholder="Town, farm, camp site or resort"
+          placeholder="Town, suburb, farm or camp site"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }}
         />
