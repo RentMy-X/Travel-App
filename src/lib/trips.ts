@@ -420,15 +420,22 @@ export function clothingFor(
   return { lines, unknownWeather };
 }
 
-/** Write clothing lines into the trip's packing list, keeping packed ticks. */
+/**
+ * Write clothing lines into the trip's packing list. A packed tick stays, unless more is needed than was packed: then the item is to be packed
+ * again. Once the trip is under way, what was packed is what the rider has, so a packed item keeps its amount and its tick.
+ */
 export async function syncClothing(tripId: number, lines: ClothingLine[], support: boolean) {
   const keep = lines.map((l) => l.rule.id);
+  const [trip] = await sql<{ start_date: string }[]>`select start_date::text as start_date from travel.trips where id = ${tripId}`;
+  const away = !!trip && trip.start_date < today();
   for (const l of lines) {
     await sql`
       insert into travel.trip_items (trip_id, rule_id, name, category, qty, location, source, sort)
       values (${tripId}, ${l.rule.id}, ${l.rule.name}, 'Clothing', ${l.qty}, ${support ? "vehicle" : "bag"}, 'clothing', ${l.rule.sort})
       on conflict (trip_id, rule_id) do update set name = excluded.name,
-        qty = case when travel.trip_items.qty_manual then travel.trip_items.qty else excluded.qty end`;
+        qty = case when travel.trip_items.qty_manual or (travel.trip_items.packed and ${away}::boolean) then travel.trip_items.qty else excluded.qty end,
+        packed = travel.trip_items.packed and (travel.trip_items.qty_manual or ${away}::boolean or excluded.qty <= travel.trip_items.qty),
+        checked = travel.trip_items.checked and (travel.trip_items.qty_manual or ${away}::boolean or excluded.qty <= travel.trip_items.qty)`;
   }
   await sql`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and packed = false and not qty_manual and not removed
     and rule_id is not null and not (rule_id = any(${keep}::bigint[]))`;
@@ -483,6 +490,15 @@ export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
     }
     if (move) await tx`update travel.trips set new_list = true where id = ${trip.id}`;
   });
+}
+
+/** The reminder on the morning of departure: the important items that the rider carries. Empty on every other day. */
+export async function morningItems(trip: Trip, legs: Leg[], stays: Stay[]) {
+  if (trip.start_date !== today()) return { items: [], done: false };
+  await syncList(trip, legs, stays);
+  const items = (await tripItems(trip.id)).filter((i) => i.important && !i.other_carries && i.source !== "forgot")
+    .map(({ id, name, packed, checked }) => ({ id, name, packed, checked }));
+  return { items, done: !!trip.morning_done && iso(trip.morning_done) === trip.start_date };
 }
 
 /** "Rarely used" hint once an item has been packed at least 3 times. */

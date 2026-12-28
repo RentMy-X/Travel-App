@@ -5,6 +5,7 @@ import { loadFixes, roadAgain } from "@/lib/roadsDb";
 import AutoPlan from "@/components/AutoPlan";
 import HeadWind from "@/components/HeadWind";
 import Icon from "@/components/Icon";
+import MorningCheck from "@/components/MorningCheck";
 import NewTowns from "@/components/NewTowns";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import SuggestStops from "@/components/SuggestStops";
@@ -15,7 +16,7 @@ import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { dayFacts, dayNo, dayPlaces, dayProblem, days, keptShort, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
-import { dayLimits } from "@/lib/trips";
+import { dayLimits, morningItems } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
@@ -34,6 +35,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const { trip, legs, stays, weather, weatherError } = t;
   const start = iso(trip.start_date), end = iso(trip.end_date), now = today();
   const limitOf = await dayLimits();
+  const morning = await morningItems(trip, legs, stays);
   const titles = tripTitles(trip.name, trip.direction, legs);
   const tips = await loadTips();
   const fixes = await loadFixes();
@@ -60,6 +62,8 @@ export default async function Route({ params, searchParams }: { params: Promise<
     <>
       <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen>
+        {/* Not everyone opens today's ride before leaving, so the reminder is here too, until it is answered (Jesse, Dec 28). */}
+        {morning.items.length > 0 && !morning.done && <MorningCheck tripId={trip.id} {...morning} />}
         <TripTotals t={t} limitOf={limitOf} />
         <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && roadAgain(l.fuel, fixes)).map((l) => l.id)} />
         {String(newest.id) !== String(trip.id) && (

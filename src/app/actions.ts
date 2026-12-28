@@ -224,6 +224,9 @@ export async function resetTrip(id: number): Promise<{ error?: string }> {
     }
     if (parts.length === 2) await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out) values (${row.id}, 0, ${tx.json(far)}, ${startDate}, ${addDays(startDate, 1)})`;
     await tx.unsafe(`insert into travel.trip_items (trip_id, ${itemCols}) select $1, ${itemCols} from travel.trip_items where trip_id = $2 and source <> 'clothing'`, [row.id, id]);
+    // Starting over: nothing is packed yet for the new version (Jesse, Dec 28). The old one keeps its ticks.
+    await tx`update travel.trip_items set packed = false, checked = false, unused = false where trip_id = ${row.id}`;
+    await tx`update travel.trips set morning_done = null where id = ${row.id}`;
     await tx.unsafe(`insert into travel.trip_checks (trip_id, ${checkCols}) select $1, ${checkCols} from travel.trip_checks where trip_id = $2`, [row.id, id]);
     return row.id;
   });
@@ -309,16 +312,23 @@ async function fittingItems(tripId: number): Promise<Set<string>> {
   return new Set(matchItems(master, t.trip, t.legs, t.stays).map((i) => String(i.id)));
 }
 
-/** After a change to where the rider sleeps, what is planned or the support vehicle: add the packing items that now fit and work out clothing again. */
+/**
+ * After a change to where the rider sleeps, what is planned or the support vehicle: add the packing items that now fit, take off the ones that
+ * no longer do unless they are packed, and work out clothing again. `before`: the items that fitted until now.
+ */
 async function refreshPacking(tripId: number, before: Set<string>) {
   const t = await loadTrip(tripId);
   if (!t || t.trip.status === "reviewed") return;
   const support = hasSupport(t.trip, t.legs);
   const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active`;
-  // Items hidden because they didn't fit on the bike alone come back with a support vehicle.
-  if (support) await sql`update travel.trip_items set removed = false, location = 'vehicle' where trip_id = ${tripId} and source = 'list' and removed and not taken_off`;
+  const fit = matchItems(master, t.trip, t.legs, t.stays), fits = new Set(fit.map((i) => String(i.id)));
+  // Hidden, not deleted, so that an item comes back as the rider had it. One that the rider took off stays off.
+  const gone = [...before].filter((i) => !fits.has(i));
+  if (gone.length) await sql`update travel.trip_items set removed = true where trip_id = ${tripId} and item_id = any(${gone}::bigint[]) and source in ('list', 'added') and not packed and not removed`;
+  for (const i of fit) if (!before.has(String(i.id))) await sql`update travel.trip_items set removed = false, location = ${locationFor(i.default_location, support, i.bike_ok)}
+    where trip_id = ${tripId} and item_id = ${i.id} and source in ('list', 'added') and removed and not taken_off`;
   const have = new Set((await sql<{ item_id: number | null }[]>`select item_id from travel.trip_items where trip_id = ${tripId}`).map((r) => String(r.item_id)));
-  for (const i of matchItems(master, t.trip, t.legs, t.stays)) {
+  for (const i of fit) {
     // Items that already fitted before and aren't on the list were taken off by the rider: leave them off.
     if (have.has(String(i.id)) || before.has(String(i.id))) continue;
     await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
@@ -331,7 +341,7 @@ async function refreshPacking(tripId: number, before: Set<string>) {
   } catch { /* worked out again when the trip opens */ }
 }
 
-/** Where the rider sleeps at each stop, and what is planned (Trip details). Packing items that fit are added; nothing is taken off the list. */
+/** Where the rider sleeps at each stop, and what is planned (Trip details). Packing items follow: see refreshPacking. */
 export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; accommodation: string | null }[], activities: string[]): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   const acts = [...new Set(activities.map((a) => a.trim()).filter(Boolean))];

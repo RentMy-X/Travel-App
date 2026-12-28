@@ -3,7 +3,7 @@ import PackList from "@/components/PackList";
 import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
 import { hasSupport, rarelyUsed, syncList, tripItems, tripModes } from "@/lib/trips";
-import { fmtRange, isUndated, iso } from "@/lib/dates";
+import { eachDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
@@ -23,11 +23,14 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
     order by t.start_date desc limit 5`;
 
   const lows = t.weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = t.weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
+  // Warm and rain clothes only come along when the weather asks for them, so say it when a day's weather is missing.
+  const noWeather = t.trip.status !== "reviewed" && !isUndated(t.trip.start_date) && eachDay(t.trip.start_date, t.trip.end_date).some((d) => d >= today() && !t.weather.some((w) => w.day === d && w.tmin != null));
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title="Packing list" sub={tripTitles(t.trip.name, t.trip.direction, t.legs).title} />
       <Screen>
         <p className="text-[15px] leading-snug text-muted">This list is a starting point. You are responsible for what you pack. Riding gear is not on it: all the gear, all the time (ATGATT) is up to each rider.</p>
+        {noWeather && <p role="status" className="rounded-[14px] bg-sun-light px-3.5 py-3 leading-snug"><b>The weather could not be loaded for every day.</b> Warm and rain clothes may be missing from this list. The app tries again each time you open it.</p>}
         {notes.length > 0 && (
           <details className="group rounded-[14px] bg-sun-light px-3.5">
             <summary className="row cursor-pointer list-none !border-0 active:!bg-transparent">

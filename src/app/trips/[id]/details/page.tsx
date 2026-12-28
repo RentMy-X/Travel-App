@@ -106,7 +106,7 @@ export default async function Details({ params, searchParams }: { params: Promis
             <summary className="row cursor-pointer list-none"><RowBody title="How clothing is worked out" sub={undated ? "Appears once you set dates, because it follows the weather" : clothing.unknownWeather ? "Weather not known yet, so only the basic rules apply" : "From the weather and your own rules"} right={chevron} /></summary>
             <div className="space-y-2 pb-5">
               <ul className="space-y-1.5 text-[15px] leading-snug">
-                {clothing.lines.map((l) => <li key={l.rule.id} className="flex justify-between gap-3"><span><b>{l.qty}</b> {l.rule.name}</span><span className="text-right text-muted">{l.why}</span></li>)}
+                {clothing.lines.map((l) => <li key={l.id} className="flex justify-between gap-3"><span><b>{l.qty}</b> {l.name}</span><span className="text-right text-muted">{l.why}</span></li>)}
               </ul>
               <Link href="/settings/clothing" className="lnk">Change the clothing rules</Link>
             </div>
