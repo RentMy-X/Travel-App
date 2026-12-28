@@ -1,0 +1,99 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy", description: "What the trip planner keeps about riders, why, and how to have it deleted." };
+
+const EMAIL = "rowe.gks@gmail.com";
+
+const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-7 text-[23px] leading-tight font-bold tracking-tight">{children}</h2>;
+const List = ({ children }: { children: React.ReactNode }) => <ul className="list-disc space-y-1.5 pl-5 marker:text-sea">{children}</ul>;
+const Rows = ({ rows }: { rows: [string, string][] }) => (
+  <dl>{rows.map(([t, d]) => <div key={t} className="border-t border-line py-2.5"><dt className="font-bold">{t}</dt><dd>{d}</dd></div>)}</dl>
+);
+
+/**
+ * What riders are told about their details. Open to everybody. Jesse approved the wording on Dec 28: change it when the app starts
+ * to keep something else, or uses another outside service, and change the date with it.
+ */
+export default function Privacy() {
+  return (
+    <main className="mx-auto -mb-28 max-w-xl space-y-3 px-5 pt-7 pb-[calc(56px+env(safe-area-inset-bottom))] text-[17px] leading-normal break-words">
+      <h1 className="text-[40px] leading-none font-extrabold tracking-tight">Privacy</h1>
+      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 28 December 2026</p>
+
+      <section className="space-y-2 rounded-2xl bg-sand p-4">
+        <h2 className="h2">In short</h2>
+        <List>
+          <li>Your details are only used to run the app and the beta test.</li>
+          <li>They are never sold, and there are no adverts or advertising trackers.</li>
+          <li>Other riders can&apos;t see your trips.</li>
+          <li>You can ask what is kept about you, and have it deleted, at any time.</li>
+        </List>
+      </section>
+
+      <H>Who is responsible</H>
+      <p>Jesse Rowe runs this app and is responsible for your details. For any question or request about them, write to <b>{EMAIL}</b>.</p>
+
+      <H>When you sign up for the test</H>
+      <p>The sign-up form asks for your name, WhatsApp number, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
+      <p>Your answers are only used to choose testers and to contact them about the test, on WhatsApp. They aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
+      <p>The answers are kept in Google Forms, with a copy in the app that only an admin can open.</p>
+
+      <H>When you use the app</H>
+      <Rows rows={[
+        ["Your login", "Your name, email address and password. The email address is only for logging in: the app sends no email. The password is stored scrambled, so nobody can read it."],
+        ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
+        ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
+        ["How the app is used", "On which days you opened it, and how many trip PDFs you made. This is shown as a total for all riders together."],
+      ]} />
+
+      <H>Your location</H>
+      <p>The app only uses your phone&apos;s location if you allow it, and only while the app is open.</p>
+      <List>
+        <li><b>When you search for a place,</b> your location is used to list the closest places first. It goes to the map service with your search, but the app doesn&apos;t save it. If you don&apos;t allow location, a rough guess from your internet connection is used.</li>
+        <li><b>When you add a tip on the spot,</b> your position is saved with that tip.</li>
+        <li><b>When a tip still needs details,</b> your phone checks whether you&apos;re riding, so that the app doesn&apos;t disturb you. That check stays on your phone.</li>
+      </List>
+      <p>The app doesn&apos;t record where you ride.</p>
+
+      <H>Who can see what</H>
+      <List>
+        <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
+        <li><b>Admins</b> see your sign-up answers, your name and when you joined. The app doesn&apos;t show them your trips.</li>
+        <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
+      </List>
+
+      <H>Services the app needs</H>
+      <p>These companies and organisations do part of the work. The map and weather services get places and dates, but not your name, email or phone number.</p>
+      <Rows rows={[
+        ["Supabase and Vercel", "Store the app's data and run the app, both in Ireland. Like any website host, Vercel also sees technical details such as your internet (IP) address."],
+        ["Google Forms and WhatsApp", "Your sign-up answers, and the messages between us."],
+        ["Geoapify", "Maps, routes, fuel stops and place searches."],
+        ["OpenStreetMap services", "Used when Geoapify doesn't answer. If map pictures come from there, OpenStreetMap also sees your IP address."],
+        ["MET Norway and Open-Meteo", "The weather for places on your trip."],
+      ]} />
+      <p>A route only goes to the Beeline app if you send it there yourself. Beeline then has its own privacy rules.</p>
+      <p>This means that your details are stored and used outside South Africa. Ireland has strict privacy law of its own, the European GDPR. Other services may work from other countries.</p>
+
+      <H>How long it is kept</H>
+      <List>
+        <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
+        <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
+        <li><b>Your account and trips:</b> kept until you delete them.</li>
+      </List>
+
+      <H>Deleting your details</H>
+      <p>In the app, go to Settings, then Your account, to delete your login, trips and bikes. This can&apos;t be undone. Tips that were already approved stay for other riders, without a link to you.</p>
+      <p>Your sign-up answers are separate from your account. Ask for those to be deleted at <b>{EMAIL}</b>.</p>
+
+      <H>What stays on your phone</H>
+      <p>One cookie keeps you logged in, for up to a year. The phone also keeps a trip you haven&apos;t finished filling in, how far you are on today&apos;s ride, and tips that wait for signal. Logging out clears this.</p>
+
+      <H>Your rights</H>
+      <p>You can ask to see what is kept about you, have it corrected or deleted, or object to how it is used. Write to <b>{EMAIL}</b>.</p>
+      <p>Not happy with the answer? You can complain to South Africa&apos;s Information Regulator: <a href="https://inforegulator.org.za/complaints/" className="font-semibold text-sea-dark underline">inforegulator.org.za</a>, enquiries@inforegulator.org.za, 010 023 5200, Woodmead North Office Park, 54 Maxwell Drive, Woodmead, Johannesburg, 2191.</p>
+
+      <H>If this page changes</H>
+      <p>The date at the top changes with it. Testers hear about any important change on WhatsApp.</p>
+    </main>
+  );
+}
