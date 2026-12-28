@@ -19,7 +19,7 @@ import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
-import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
+import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, maxDayKm, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
 import { dayNo, endKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
@@ -32,6 +32,8 @@ import { calmRoads, otherRoads } from "@/lib/changeTrip";
 import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
 import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, Vehicle } from "@/lib/types";
+import { keepUnits, units } from "@/lib/myUnits";
+import { readUnits, type UnitChoice, unitsFor } from "@/lib/units";
 
 // ---------- Places ----------
 export async function searchPlaces(q: string, here?: [number, number] | null): Promise<{ places: Place[]; error?: string }> {
@@ -106,7 +108,7 @@ export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } 
   const plan = buildPlan(p);
   if (!plan) return { error: "Some trip details are missing." };
   if (!p.bikeId) return { error: "Choose a motorcycle first." };
-  const wrong = p.pace === "own" && ownWrong(p.ownKm, (await dayLimits())({ vehicle_id: p.bikeId }).km);
+  const wrong = p.pace === "own" && ownWrong(p.ownKm, (await dayLimits())({ vehicle_id: p.bikeId }).km, await units());
   if (wrong) return { error: wrong };
   // The same trip sent twice: open the one just made (see createTrip). The key holds every answer, so a changed plan is a new trip.
   const key = createHash("sha256").update(JSON.stringify(p)).digest("hex");
@@ -394,7 +396,8 @@ export async function setSupportVehicle(tripId: number, support: boolean): Promi
 export async function setPace(tripId: number, pace: Pace, own?: number | null): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   if (pace !== "leisurely" && pace !== "longer" && pace !== "own") return { error: "Choose a pace." };
-  if (pace === "own" && ownWrong(own, 2000)) return { error: ownWrong(own, 2000)! };
+  const wrong = pace === "own" && ownWrong(own, 2000, await units());
+  if (wrong) return { error: wrong };
   await sql.begin(async (tx) => {
     const [was] = await tx<{ pace: string | null }[]>`select pace from travel.trips where id = ${tripId} for update`;
     await tx`update travel.trips set pace = ${pace}, own_km = ${pace === "own" ? own! : null}::int where id = ${tripId}`;
@@ -1406,17 +1409,22 @@ const csv = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const num = (v: FormDataEntryValue | null, d = 0) => (String(v ?? "").trim() === "" ? d : Number(v));
 
+/** The units a form was shown in: another tab may have changed the setting since. */
+const formUnits = (form: FormData) => unitsFor(readUnits(form.get("units")));
+
 export async function saveVehicle(form: FormData) {
   const id = num(form.get("id"));
   if (!(await owns("vehicles", id || null))) return;
   const name = String(form.get("name") ?? "").trim();
   if (!name) return;
   const kind = form.get("kind") === "motorcycle" ? "motorcycle" : "car";
-  const refuel = num(form.get("refuel_km"), 300);
-  const max = Math.max(num(form.get("max_km"), refuel), refuel);
+  // In the units the form was shown in. A number the rider didn't touch stays exactly what it was.
+  const u = formUnits(form), [old] = id ? await sql<{ refuel_km: number; max_km: number; max_day_km: number | null }[]>`select refuel_km, max_km, max_day_km from travel.vehicles where id = ${id}` : [];
+  const refuel = u.typed(num(form.get("refuel_km"), u.n(300)), old?.refuel_km);
+  const max = Math.max(u.typed(num(form.get("max_km"), u.n(refuel)), old?.max_km), refuel);
   const active = form.get("active") !== "off";
   const dayRaw = num(form.get("max_day_km"), 0);
-  const dayKm = kind === "motorcycle" && dayRaw > 0 ? Math.round(dayRaw) : null;
+  const dayKm = kind === "motorcycle" && dayRaw > 0 ? u.typed(Math.round(dayRaw), old?.max_day_km ?? (await maxDayKm())) : null;
   const iconColor = ["orange", "red", "blue", "green", "yellow", "black", "grey", "white"].includes(String(form.get("icon_color"))) ? String(form.get("icon_color")) : "orange";
   const icon = ["superbike", "adventure", "offroad", "classic"].includes(String(form.get("icon"))) ? String(form.get("icon")) : "superbike";
   if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm}, icon=${icon}, icon_color=${iconColor} where id=${id}`;
@@ -1476,7 +1484,7 @@ export async function saveAllModes(form: FormData) {
 
 export async function saveMaxDayKm(form: FormData) {
   await me();
-  const n = Math.round(num(form.get("max_day_km"), 400));
+  const u = formUnits(form), n = u.typed(Math.round(num(form.get("max_day_km"), u.n(400))), await maxDayKm());
   if (n < 1) return;
   await sql`insert into travel.settings (key, value) values ('max_day_km', ${String(n)})
     on conflict (rider_id, key) do update set value = excluded.value`;
@@ -1506,6 +1514,15 @@ export async function saveLevel(level: Level): Promise<{ error?: string }> {
   return {};
 }
 
+/** Kilometres or miles, °C or °F. Only what the rider sees and types. */
+export async function saveUnits(c: UnitChoice): Promise<{ error?: string }> {
+  await me();
+  if (!["km", "mi"].includes(c?.dist) || !["C", "F"].includes(c?.temp)) return { error: "Choose your units." };
+  await keepUnits(c);
+  revalidatePath("/", "layout");
+  return {};
+}
+
 /** Show or hide the twisty parts, or the parts with gravel, in the list of every day. Only what is shown: the limits don't change. */
 async function saveShown(key: "twisty_list" | "gravel_list", on: boolean) {
   await me();
@@ -1526,7 +1543,7 @@ export async function tellRoad(legId: number, from: number, to: number, surface:
   if ("error" in c) return { error: c.error };
   const f = c.fuel;
   if (!f?.surface) return { error: "This day changed. Go back and look at it again." };
-  if (![from, to].every(Number.isInteger) || from < 0 || to > f.route_km || from >= to || !["tar", "gravel", "unknown"].includes(surface)) return { error: `Give two distances between 0 and ${f.route_km} km, the smaller one first.` };
+  if (![from, to].every(Number.isInteger) || from < 0 || to > f.route_km || from >= to || !["tar", "gravel", "unknown"].includes(surface)) return { error: `Give two distances between 0 and ${(await units()).d(f.route_km)}, the smaller one first.` };
   let road: Awaited<ReturnType<typeof roadOf>>;
   try { road = await roadOf(c.points, f); } catch (e) { console.error("Road for an answer failed", e); return { error: "The map service didn't answer. Try again in a minute." }; }
   if (!road) return { error: "The map service now gives another road for this day. Look for fuel stops again first, under Change this day." };

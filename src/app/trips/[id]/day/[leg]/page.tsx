@@ -25,9 +25,11 @@ import { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay, tipTitle } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
 import { windDue } from "@/lib/wind";
+import { units } from "@/lib/myUnits";
 
 /** One riding day: map, the one thing to decide, the stops, and the ways to change it. */
 export default async function Day({ params }: { params: Promise<{ id: string; leg: string }> }) {
+  const u = await units();
   const { id, leg: legId } = await params;
   const t = await loadTrip(+id);
   const c = t && dayContext(t, legId);
@@ -55,7 +57,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
-        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${f.route_km} km${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
+        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${u.d(f.route_km)}${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-32">
         {main && beeline}
@@ -63,14 +65,14 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {roadAgain(f, fixes) && <FindBends legIds={[leg.id]} />}
-        {f && <DayStops show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
+        {f && <DayStops u={u} show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
         {!main && beeline}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
-        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} shortDay={shortDay} />
+        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf, u)} shortDay={shortDay} />
         {f && (
           <p className="muted">
-            Refuel about every {f.closer_km ? `${f.closer_km} km here, as Refueling Points can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
+            Refuel about every {f.closer_km ? `${u.d(f.closer_km)} here, as Refueling Points can be closed or dry,` : u.d(f.refuel_km)} and never ride more than {u.d(f.max_km)} on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
           </p>
         )}
         <ReportLink />

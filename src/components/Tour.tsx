@@ -6,6 +6,8 @@ import { tourDone } from "@/app/accountActions";
 import BikeIcon from "./BikeIcon";
 import Icon, { type IconName } from "./Icon";
 import { RowBody } from "./Screen";
+import { useUnits } from "./UnitsProvider";
+import type { Units } from "@/lib/units";
 
 type Bike = { name: string; icon: string; color: string; day: number; refuel: number };
 const STOPS = [
@@ -41,13 +43,13 @@ const TripTabs = ({ on, lit }: { on: "Route" | "Packing"; lit?: boolean }) => (
     <Tab icon="bag" label="Packing" on={on === "Packing"} /><Tab icon="info" label="Trip details" />
   </div>
 );
-const Days = () => <div className="px-5">{DAYS.map(([d, t, s]) => <div key={d} className="row"><b className="w-[52px] shrink-0">{d}</b><RowBody title={t} sub={s} /></div>)}</div>;
+const Days = ({ u }: { u: Units }) => <div className="px-5">{DAYS.map(([d, t, s]) => <div key={d} className="row"><b className="w-[52px] shrink-0">{d}</b><RowBody title={t} sub={u.say(s)} /></div>)}</div>;
 
-function Picture({ stop, bike, items }: { stop: number; bike: Bike; items: number }) {
+function Picture({ stop, bike, items, u }: { u: Units; stop: number; bike: Bike; items: number }) {
   const example = "Example trip, 15 – 18 May 2027";
   if (stop === 0) return <><Head title="My Trips" /><p className="px-5 pt-1.5 text-muted">No trips planned yet. Tap Plan a Trip below to start one.</p><MainBar on="trips" lit /></>;
-  if (stop === 1) return <><Head title={TRIP} sub={example} /><div className={`my-1.5 ${LIT}`}><Days /></div><TripTabs on="Route" /></>;
-  if (stop === 2) return <><Head title={TRIP} sub={example} /><Days /><TripTabs on="Route" lit /></>;
+  if (stop === 1) return <><Head title={TRIP} sub={example} /><div className={`my-1.5 ${LIT}`}><Days u={u} /></div><TripTabs on="Route" /></>;
+  if (stop === 2) return <><Head title={TRIP} sub={example} /><Days u={u} /><TripTabs on="Route" lit /></>;
   if (stop === 3) {
     return (
       <>
@@ -63,7 +65,7 @@ function Picture({ stop, bike, items }: { stop: number; bike: Bike; items: numbe
     <>
       <Head title="Settings" />
       <div className={`px-5 pb-1 ${LIT}`}>
-        <div className="row !border-0"><RowBody icon={<BikeIcon kind={bike.icon} color={bike.color} className="h-8 w-[52px] shrink-0" />} title={bike.name} sub={`${bike.day} km a day, fuel every ${bike.refuel} km`} /></div>
+        <div className="row !border-0"><RowBody icon={<BikeIcon kind={bike.icon} color={bike.color} className="h-8 w-[52px] shrink-0" />} title={bike.name} sub={`${u.d(bike.day)} a day, fuel every ${u.d(bike.refuel)}`} /></div>
         <p className="lnk">Add a motorcycle</p>
       </div>
       <div className="px-5 pt-2.5"><div className="row"><RowBody title="Packing list" sub={`${items} items`} /></div><div className="row"><RowBody title="Clothing amounts" /></div><div className="row"><RowBody title="Welcome Tour" sub="See it again" /></div></div>
@@ -73,6 +75,7 @@ function Picture({ stop, bike, items }: { stop: number; bike: Bike; items: numbe
 }
 
 export default function Tour({ bike, items }: { bike: Bike; items: number }) {
+  const u = useUnits();
   const [stop, setStop] = useState(0);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => { card.current?.focus({ preventScroll: true }); }, [stop]);
@@ -84,7 +87,7 @@ export default function Tour({ bike, items }: { bike: Bike; items: number }) {
   return (
     <main className="fixed inset-0 z-[1100] bg-paper">
       <div className="relative mx-auto flex h-full max-w-xl flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]">
-        <div className="contents" aria-hidden inert><Picture stop={stop} bike={bike} items={items} /></div>
+        <div className="contents" aria-hidden inert><Picture stop={stop} bike={bike} items={items} u={u} /></div>
         <div aria-hidden className="absolute inset-0 z-[1] bg-ink/60" />
         <div ref={card} tabIndex={-1} role="dialog" aria-label={`Welcome Tour, stop ${stop + 1} of ${STOPS.length}`}
           className={`absolute inset-x-4 z-[3] rounded-[20px] bg-white p-[18px] shadow-[0_10px_30px_rgba(0,0,0,.35)] outline-none ${low ? "bottom-[calc(130px+env(safe-area-inset-bottom))]" : "bottom-[max(96px,calc(100dvh-620px))]"}`}>

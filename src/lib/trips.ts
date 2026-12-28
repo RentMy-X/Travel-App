@@ -1,3 +1,4 @@
+import { METRIC, type Units, unitsFor } from "./units";
 import { borderCountries, countryAt } from "./borders";
 import { amountFor, onlyOvernight, CATEGORIES } from "./packing";
 import { borderDayKm, HOURS_SLACK, ownMost, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
@@ -387,7 +388,7 @@ export type ClothingLine = { rule: ClothingRule; qty: number; why: string };
 
 /** Turn clothing rules + weather + trip details into quantities. */
 export function clothingFor(
-  rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[], laundry = 7,
+  rules: ClothingRule[], trip: Trip, legs: Leg[], weather: WeatherDay[], laundry = 7, u: Units = unitsFor(METRIC),
 ): { lines: ClothingLine[]; unknownWeather: boolean } {
   // Clothing follows the weather, so it waits until the trip has dates (Jesse, Dec 25).
   if (isUndated(trip.start_date)) return { lines: [], unknownWeather: true };
@@ -408,8 +409,8 @@ export function clothingFor(
       if (!hits.length) continue;
       count = Math.min(hits.length, laundry);
       why =
-        r.cond === "cold" ? `${hits.length} day${hits.length > 1 ? "s" : ""} below ${v}°C` :
-        r.cond === "hot" ? `${hits.length} day${hits.length > 1 ? "s" : ""} above ${v}°C` :
+        r.cond === "cold" ? `${hits.length} day${hits.length > 1 ? "s" : ""} below ${u.deg(v)}${u.degree}` :
+        r.cond === "hot" ? `${hits.length} day${hits.length > 1 ? "s" : ""} above ${u.deg(v)}${u.degree}` :
         `rain likely on ${hits.length} day${hits.length > 1 ? "s" : ""}`;
       why += washNote(hits.length);
     } else if (r.cond === "activity") {

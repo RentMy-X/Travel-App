@@ -25,9 +25,11 @@ import TipsWaiting from "@/components/TipRows";
 import { windDue } from "@/lib/wind";
 import { me } from "@/lib/riders";
 import { canUndo } from "@/lib/undoTowns";
+import { units } from "@/lib/myUnits";
 
 /** The trip's first screen: the one next step if there is one, then the days as a short list. */
 export default async function Route({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ was?: string; by?: string }> }) {
+  const u = await units();
   const { id } = await params;
   const { was: before, by } = await searchParams;
   const was = Number(before) || 0; // days before the app chose new towns
@@ -42,7 +44,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const fixes = await loadFixes();
   const [newest] = await sql<{ id: number; version: number }[]>`
     select id, version from travel.trips where rider_id = ${await me()} and coalesce(family_id, id) = (select coalesce(family_id, id) from travel.trips where id = ${trip.id}) order by version desc limit 1`;
-  const step = nextStep(t, limitOf, now);
+  const step = nextStep(t, limitOf, now, u);
   const undo = end >= now && !step?.newTowns ? await canUndo(trip.id) : null;
   const undoText = undo === "roads" ? "Undo the other roads" : by === "day" ? "Undo the closer town" : "Undo the new towns";
   // Days without a plan, and days whose fuel stops a tip changed (then there may be no next step to show it in).
@@ -56,7 +58,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
   const dateCol = (d: string) => fmtDay(d, { weekday: "short", day: "numeric" }).replace(",", "");
   const temps = (list: string[]) => {
     const w = weather.filter((x) => list.includes(x.day) && x.tmin != null && x.tmax != null);
-    return w.length ? `${Math.min(...w.map((x) => x.tmin!))}\u2060–\u2060${Math.max(...w.map((x) => x.tmax!))}°` : "";
+    return w.length ? u.temps(Math.min(...w.map((x) => x.tmin!)), Math.max(...w.map((x) => x.tmax!)), "\u2060–\u2060") : "";
   };
 
   return (
@@ -72,7 +74,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
         )}
         {was > 0 && (
           <div className="rounded-[14px] bg-sun-light px-3.5 py-3"><p>
-            {by === "day" ? "That day now ends in a closer town, for your own maximum. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${limit.km} km a day. ` : "Your days have new towns. "}
+            {by === "day" ? "That day now ends in a closer town, for your own maximum. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${u.d(limit.km)} a day. ` : "Your days have new towns. "}
             {long === was ? `The trip still takes ${days(was)}${isUndated(start) ? "" : `, ${fmtRange(start, end)}`}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `: ${fmtRange(start, end)}`}.`}
           </p>{undo && <UndoTowns tripId={trip.id} text={undoText} />}</div>
         )}
@@ -98,7 +100,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
             const stay = stays.find((s) => s.check_in === l.day && s.place.name === l.to_place.name);
             const places = l.mode === "air" ? "" : dayPlaces(l);
             const n = tipsOnDay(tips, l).length;
-            const facts = [dayFacts(l, limitOf(l), p === "long", keptShort(t.legs, l.id), false), n ? days(n, "tip") : "", stay?.fixed && !rest ? `fixed night${daysBetween(stay.check_in, stay.check_out) > 1 ? "s" : ""} there` : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
+            const facts = [dayFacts(l, limitOf(l), p === "long", keptShort(t.legs, l.id), u, false), n ? days(n, "tip") : "", stay?.fixed && !rest ? `fixed night${daysBetween(stay.check_in, stay.check_out) > 1 ? "s" : ""} there` : "", temps([l.day])].filter(Boolean).join(", ").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/fuel stop/g, "fuel\u00a0stop");
             const body = (
               <>
                 <span className="w-[64px] shrink-0 text-sm leading-tight whitespace-nowrap text-muted"><b className="block text-base text-ink">{dayNo(start, l.day)}</b>{l.day === now ? <b className="text-sea-dark">Today</b> : dateCol(l.day)}</span>
@@ -108,7 +110,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
                   {places && <span className="block text-[15px] leading-snug text-muted">{places}</span>}
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug text-muted">
                     {facts}
-                    {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Planned after your answer" : problemTag(p, l, limitOf(l))}</span>}
+                    {p && <span className="tag">{p === "unplanned" && step?.newTowns ? "Planned after your answer" : problemTag(p, l, limitOf(l), u)}</span>}
                     {l.fuel && l.mode !== "air" && windDue(l.day, now) && <HeadWind tag legId={l.id} sig={`${l.day}:${l.fuel.route_km}`} />}
                   </span>
                 </span>

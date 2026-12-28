@@ -6,11 +6,13 @@ import "leaflet/dist/leaflet.css";
 import { mapPictures } from "./mapPictures";
 import { SCENIC_ICON } from "@/lib/scenic";
 import type { FuelStop } from "@/lib/types";
+import { useUnits } from "./UnitsProvider";
 
 export type TipPin = { lat: number; lon: number; label: string; scenic?: boolean };
 const NONE: TipPin[] = [];
 
 export default function RouteMap({ line, stops, tips = NONE, other, planFirst = true }: { tips?: TipPin[]; other?: [number, number][]; planFirst?: boolean; line: [number, number][]; stops: FuelStop[] }) {
+  const u = useUnits();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current || line.length < 2) return;
@@ -28,12 +30,12 @@ export default function RouteMap({ line, stops, tips = NONE, other, planFirst = 
     const dot = (color: string) => L.divIcon({ className: "", html: `<div style="width:16px;height:16px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 0 2px #0006"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
     L.marker(line[0], { icon: dot("#111111") }).addTo(map).bindPopup("Start");
     L.marker(line[line.length - 1], { icon: dot("#111111") }).addTo(map).bindPopup("Destination");
-    stops.forEach((s) => L.marker([s.lat, s.lon], { icon: dot(s.warn ? "#b42318" : "#facc15") }).addTo(map).bindPopup(`${s.km} km · ${s.name}`));
+    stops.forEach((s) => L.marker([s.lat, s.lon], { icon: dot(s.warn ? "#b42318" : "#facc15") }).addTo(map).bindPopup(`${u.d(s.km)} · ${u.say(s.name)}`));
     const pin = L.divIcon({ className: "", html: `<div style="width:14px;height:14px;border-radius:50%;background:white;border:4px solid #ea580c;box-shadow:0 0 2px #0006"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] });
     const scenic = L.divIcon({ className: "", html: `<svg viewBox="0 0 24 24" width="34" height="34" style="display:block;border-radius:50%;border:2px solid white;background:white;box-shadow:0 0 3px #0008">${SCENIC_ICON}</svg>`, iconSize: [34, 34], iconAnchor: [17, 17] });
     tips.forEach((t) => L.marker([t.lat, t.lon], { icon: t.scenic ? scenic : pin, title: t.label }).addTo(map).bindPopup(t.label));
     map.fitBounds(bounds, { padding: [20, 20] });
     return () => { map.remove(); };
-  }, [line, stops, tips, other, planFirst]);
+  }, [line, stops, tips, other, planFirst, u]);
   return <div ref={ref} className="relative isolate z-0 h-56 overflow-hidden bg-line" />;
 }

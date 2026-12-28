@@ -10,6 +10,7 @@
     "test:riders": "node test/isolation.mjs && node test/isolation.mjs app-only",
     "test:beta": "node test/beta.mjs",
     "test:names": "node --experimental-strip-types test/names.mjs",
+    "test:units": "node --experimental-strip-types test/units.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

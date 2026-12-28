@@ -8,6 +8,7 @@ import { useOpenSpots, useWaitingTips } from "@/lib/tipStore";
 import Icon from "./Icon";
 import { RowBody } from "./Screen";
 import { openSpotList, openTip } from "./TipHost";
+import { useUnits } from "./UnitsProvider";
 
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
@@ -25,11 +26,12 @@ export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string 
 
 /** The tips a riding day passes, in riding order. */
 export function DayTips({ tips }: { tips: (Tip & { km: number })[] }) {
+  const u = useUnits();
   if (!tips.length) return null;
   return (
     <section>
       <h2 className="h2 mb-2">Tips on this day</h2>
-      {tips.map((t) => <TipRow key={t.id} tip={t} sub={[t.place && cap(t.place.split(",")[0]), `${t.km} km from the start`].filter(Boolean).join(", ")} />)}
+      {tips.map((t) => <TipRow key={t.id} tip={t} sub={[t.place && cap(u.say(t.place.split(",")[0])), `${u.d(t.km)} from the start`].filter(Boolean).join(", ")} />)}
     </section>
   );
 }

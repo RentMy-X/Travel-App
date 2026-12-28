@@ -4,6 +4,7 @@ import { useState } from "react";
 import ChangeTrip from "@/components/ChangeTrip";
 import type { Vehicle } from "@/lib/types";
 import Replan from "@/components/Replan";
+import { useUnits } from "./UnitsProvider";
 
 // "Plan the stops again": hidden for now (Jesse, Dec 22: "leave it for future"). The code stays; set to true to bring it back.
 const SHOW_REPLAN = false;
@@ -13,6 +14,7 @@ const SHOW_REPLAN = false;
  * changing it re-plans every riding day, and chooses new towns when the app's own are too far apart for it (`shorter`: those bikes, with their km a day). Ids are compared as strings: bigint ids arrive from the database as text.
  */
 export default function TripBike({ tripId, bike, bikes, dayKm, shorter }: { tripId: number; bike: Vehicle | null; bikes: Vehicle[]; dayKm: number; shorter: Record<string, number> }) {
+  const u = useUnits();
   const current = bike ? String(bike.id) : "";
   const [choice, setChoice] = useState(current);
   const [saved, setSaved] = useState<{ name: string; few: boolean } | null>(null);
@@ -34,7 +36,7 @@ export default function TripBike({ tripId, bike, bikes, dayKm, shorter }: { trip
           {(save) => (
             <div className="space-y-3">
               <p>Ride the <b>{picked!.name}</b> for the whole trip? {shorter[choice]
-                ? `It rides up to ${shorter[choice]} km a day, so the app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.`
+                ? `It rides up to ${u.d(shorter[choice])} a day, so the app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.`
                 : "All days will be planned again with its limits."}</p>
               <div className="grid gap-2">
                 <button type="button" className="btn w-full" onClick={save}>Change bike</button>
@@ -48,8 +50,8 @@ export default function TripBike({ tripId, bike, bikes, dayKm, shorter }: { trip
           {saved && <p className="font-semibold">Saved. This trip now uses the {saved.name}. {saved.few ? "There were too few towns on the way for shorter days, so your towns stayed. Days that are too long are marked." : "Its days are planned again with the new limits."}</p>}
           {bike && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              <dt className="muted">Max per day</dt><dd>{dayKm} km</dd>
-              <dt className="muted">Fuel range</dt><dd>refuel every ~{bike.refuel_km} km, max {bike.max_km} km</dd>
+              <dt className="muted">Max per day</dt><dd>{u.d(dayKm)}</dd>
+              <dt className="muted">Fuel range</dt><dd>refuel every ~{u.d(bike.refuel_km)}, max {u.d(bike.max_km)}</dd>
             </dl>
           )}
           {SHOW_REPLAN && bike && (replan

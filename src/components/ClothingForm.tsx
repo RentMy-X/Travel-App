@@ -7,11 +7,16 @@ import { amountFor } from "@/lib/packing";
 import type { ClothingRule } from "@/lib/types";
 import { useWork } from "@/lib/useWork";
 import { openFresh } from "@/lib/working";
+import { useUnits } from "./UnitsProvider";
 
 const num = (s: string) => parseFloat(s.replace(",", "."));
-const WEATHER = [["cold", "Below", "12", "°C"], ["hot", "Above", "25", "°C"], ["rain", "Chance of rain from", "40", "%"]] as const;
+/** The amount to start with; the temperatures in °C. */
+const WEATHER = [["cold", "Below", 12], ["hot", "Above", 25], ["rain", "Chance of rain from", 40]] as const;
+
+const isTemp = (c?: string | null) => c === "cold" || c === "hot";
 
 export default function ClothingForm({ rule, activities }: { rule: ClothingRule | null; activities: string[] }) {
+  const u = useUnits();
   const [name, setName] = useState(rule?.name ?? "");
   const [byDays, setByDays] = useState(!rule || rule.days_per_item != null);
   const [days, setDays] = useState(String(rule?.days_per_item ?? 1));
@@ -19,7 +24,7 @@ export default function ClothingForm({ rule, activities }: { rule: ClothingRule 
   const [min, setMin] = useState(String(rule?.min_qty ?? 1));
   const [max, setMax] = useState(rule?.max_qty != null ? String(rule.max_qty) : "");
   const [cond, setCond] = useState<ClothingRule["cond"]>(rule?.cond ?? "always");
-  const [value, setValue] = useState(rule?.cond_value ?? "");
+  const [value, setValue] = useState(isTemp(rule?.cond) && rule?.cond_value ? String(u.deg(rule.cond_value)) : rule?.cond_value ?? "");
   const [error, setError] = useState("");
   const [pending, work] = useWork();
 
@@ -29,9 +34,12 @@ export default function ClothingForm({ rule, activities }: { rule: ClothingRule 
   const n = (d: number) => (byDays && !ok ? "–" : amountFor(now, d));
   const weather = cond === "cold" || cond === "hot" || cond === "rain";
   const pick = (c: ClothingRule["cond"], val: string) => { setCond(c); setValue(val); };
+  const first = (c: "cold" | "hot" | "rain") => { const n = WEATHER.find((w) => w[0] === c)![2]; return String(isTemp(c) ? u.deg(n) : n); };
+  /** What is typed, back in °C. Left alone, it stays what it was. */
+  const inC = () => (cond === rule?.cond && rule.cond_value && value === String(u.deg(rule.cond_value)) ? rule.cond_value : String(u.toC(num(value))));
   const save = () => work(async () => {
     if (byDays && !ok) return setError("Type how many days one lasts, for example 2 or 0.5.");
-    const r = await saveRule(Number(rule?.id ?? 0), { name, ...now, cond, cond_value: cond === "always" ? null : value.replace(",", ".") });
+    const r = await saveRule(Number(rule?.id ?? 0), { name, ...now, cond, cond_value: cond === "always" ? null : isTemp(cond) ? inC() : value.replace(",", ".") });
     if (r.error) return setError(r.error);
     openFresh("/settings/clothing");
   });
@@ -81,11 +89,11 @@ export default function ClothingForm({ rule, activities }: { rule: ClothingRule 
       <fieldset>
         <legend className="h2 mb-1">Pack it when</legend>
         {radio(cond === "always", "Always", () => pick("always", ""))}
-        {radio(weather, "It is cold, hot or rainy", () => { if (!weather) pick("cold", "12"); }, "You choose the temperature or the chance of rain")}
+        {radio(weather, "It is cold, hot or rainy", () => { if (!weather) pick("cold", first("cold")); }, "You choose the temperature or the chance of rain")}
         {weather && (
           <div className="space-y-2.5 pb-2">
-            <div className="flex flex-wrap gap-2">{([["cold", "Cold"], ["hot", "Hot"], ["rain", "Rainy"]] as const).map(([c, l]) => <button key={c} type="button" aria-pressed={cond === c} className={`chip ${cond === c ? "chip-on" : ""}`} onClick={() => pick(c, WEATHER.find((w) => w[0] === c)![2])}>{l}</button>)}</div>
-            <label className="flex items-center gap-2.5 font-semibold">{WEATHER.find((w) => w[0] === cond)![1]}<input className="input !w-20 text-center" value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} />{WEATHER.find((w) => w[0] === cond)![3]}</label>
+            <div className="flex flex-wrap gap-2">{([["cold", "Cold"], ["hot", "Hot"], ["rain", "Rainy"]] as const).map(([c, l]) => <button key={c} type="button" aria-pressed={cond === c} className={`chip ${cond === c ? "chip-on" : ""}`} onClick={() => pick(c, first(c))}>{l}</button>)}</div>
+            <label className="flex items-center gap-2.5 font-semibold">{WEATHER.find((w) => w[0] === cond)![1]}<input className="input !w-20 text-center" value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} />{isTemp(cond) ? u.degree : "%"}</label>
           </div>
         )}
         {radio(cond === "activity", "I plan a certain activity", () => { if (cond !== "activity") pick("activity", activities[0] ?? ""); }, "For example, swimming")}

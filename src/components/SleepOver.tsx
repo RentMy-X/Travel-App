@@ -13,6 +13,7 @@ import { days, type LaterStay } from "@/lib/tripSteps";
 import Icon from "./Icon";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
+import { useUnits } from "./UnitsProvider";
 
 type Town = { name: string; lat: number; lon: number; km?: number; fuel?: boolean };
 type How = "push" | "start" | `take-${number}` | `later-${number}`;
@@ -23,6 +24,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   laterStays: LaterStay[]; earlierStays: { id: number; name: string; nights: number }[]; accommodations: string[]; tripStart: string; tripEnd: string; today: string;
   fixed: Fixed | null; canStart: boolean; // a place on fixed days that comes after, and whether leaving earlier moves nothing that is fixed
 }) {
+  const u = useUnits();
   const router = useRouter();
   const [town, setTown] = useState<Town | null>(first);
   const [acc, setAcc] = useState<string | null>(null);
@@ -59,12 +61,12 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
       <div className="space-y-5">
         <section>
           <h2 className="h2 mb-2">Towns on your route</h2>
-          <p className="mb-2 text-[15px] leading-snug text-muted">Within {lim ? `${lim.limit} km${lim.borderLimit ? ` (${lim.borderLimit} km once over the border)` : ""}${lim.visits ? " (less after a visit)" : ""}` : `${dayKm} km`} of {from}, furthest first.</p>
+          <p className="mb-2 text-[15px] leading-snug text-muted">Within {lim ? `${u.d(lim.limit)}${lim.borderLimit ? ` (${u.d(lim.borderLimit)} once over the border)` : ""}${lim.visits ? " (less after a visit)" : ""}` : `${u.d(dayKm)}`} of {from}, furthest first.</p>
           {!towns && <p className="py-3"><Busy>Finding towns along the route…</Busy></p>}
           {towns && !offer.length && <p className="muted">No towns found. Search for a place below.</p>}
           {offer.map((t) => (
             <button key={t.name} type="button" className="row" onClick={() => setTown(t)}>
-              <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{t.name}</span><span className="block text-[15px] text-muted">{t.km} km from {from}{routeKm && t.km ? `, then ${routeKm - t.km} km` : ""}{t.fuel ? ", fuel" : ""}</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{t.name}</span><span className="block text-[15px] text-muted">{u.d(t.km!)} from {from}{routeKm && t.km ? `, then ${u.gap(routeKm, t.km)}` : ""}{t.fuel ? ", fuel" : ""}</span></span>
               <Icon name="next" size={18} className="text-[#8a8d90]" />
             </button>
           ))}
@@ -95,7 +97,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
     <div className="space-y-4">
       <div>
         <h2 className="h2">{off.at === "past" ? `${name} is past ${to}` : `${name} is where this day ${off.at === "start" ? "starts" : "ends"}`}</h2>
-        <p className="mt-1 leading-snug">{off.at === "past" ? `This day ends in ${to}. A night in ${name} first would make the road turn back.` : "A night there would leave a ride of only a few km."}</p>
+        <p className="mt-1 leading-snug">{off.at === "past" ? `This day ends in ${to}. A night in ${name} first would make the road turn back.` : "A night there would leave a ride of only a few {u.unit}."}</p>
       </div>
       {off.canEnd && (
         <div className="space-y-1.5">
@@ -115,12 +117,12 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
     <div className="space-y-6">
       <ol>
         <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="flag" size={20} /></span>
-          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber}: {from} to {name}{town.km ? <span className="block text-[15px] font-normal text-muted">{town.km} km</span> : null}</p></li>
+          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber}: {from} to {name}{town.km ? <span className="block text-[15px] font-normal text-muted">{u.d(town.km)}</span> : null}</p></li>
         <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="bed" size={20} /></span>
           <p className="flex-1 text-[17px] leading-snug font-semibold">Sleep in {name}</p>
           <button type="button" className="lnk self-start" onClick={() => setTown(null)}>Change</button></li>
         <li className="flex gap-3.5"><span className={dot}><Icon name="flag" size={20} /></span>
-          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber + 1}: {name} to {to}{town.km && routeKm ? <span className="block text-[15px] font-normal text-muted">{routeKm - town.km} km</span> : null}</p></li>
+          <p className="text-[17px] leading-snug font-semibold">Day {dayNumber + 1}: {name} to {to}{town.km && routeKm ? <span className="block text-[15px] font-normal text-muted">{u.gap(routeKm, town.km)}</span> : null}</p></li>
       </ol>
 
       {accommodations.length > 0 && (

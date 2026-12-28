@@ -7,6 +7,7 @@ import { Pause, TooLong } from "@/lib/suggestStops";
 import { chooseTowns, clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { dayLimits, loadTrip } from "@/lib/trips";
 import { owns } from "@/lib/own";
+import { units } from "@/lib/myUnits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -67,7 +68,7 @@ async function stops(req: Request, id: string, run: Run): Promise<Response> {
     return Response.json({ ok: true });
   } catch (e) {
     if (e instanceof Pause) return Response.json({ more: true });
-    if (e instanceof TooLong) return Response.json({ error: e.message, final: true }, { status: 422 });
+    if (e instanceof TooLong) return Response.json({ error: (await units()).say(e.message), final: true }, { status: 422 });
     console.error("Choosing towns failed", e);
     return Response.json({ error: `The towns along your route could not be looked up, because the map service didn't answer.${await nightsKept(id)}`, again: true }, { status: 502 });
   }

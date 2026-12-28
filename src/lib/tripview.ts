@@ -3,6 +3,7 @@ import { getWeather } from "./weather";
 import { clothingFor, hasSupport, laundryDays, loadTrip, syncClothing } from "./trips";
 import type { ClothingRule } from "./types";
 import { me } from "./riders";
+import { units } from "./myUnits";
 
 /** One clothing item as it is on the trip's packing list. */
 export type ShownClothing = { id: number; name: string; qty: number; why: string };
@@ -13,7 +14,7 @@ export async function tripWithWeather(id: number) {
   if (!t) return null;
   const wx = await getWeather(t.trip, t.legs, t.stays);
   const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active`;
-  const clothing = clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays());
+  const clothing = clothingFor(rules, t.trip, t.legs, wx.days, await laundryDays(), await units());
   if (t.trip.status !== "reviewed") await syncClothing(id, clothing.lines, hasSupport(t.trip, t.legs));
   // Show the clothing that is on the trip's packing list: hand-changed amounts as set, removed ones left out, and packed ones that the weather no longer asks for.
   // The database gives ids as text, so they are compared as text.

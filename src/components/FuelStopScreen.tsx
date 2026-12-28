@@ -11,9 +11,11 @@ import { NavigateBig } from "./Navigate";
 import { RowBody, RowLink } from "./Screen";
 import { emptyTip, openTip } from "./TipHost";
 import { Busy } from "./Spinner";
+import { useUnits } from "./UnitsProvider";
 
 /** One fuel stop: navigate, check if it's open, never use it again, or use another within reach. The rest of the day follows. */
 export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { legId: number; index: number; stop: FuelStop; fromKm: number; back: string }) {
+  const u = useUnits();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [list, setList] = useState<StationChoice[] | null>(null);
@@ -67,7 +69,7 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
         {towns?.length === 0 && <p className="muted">No other towns with fuel within reach of your last fill-up.</p>}
         {towns?.map((s) => (
           <button key={`${s.lat},${s.lon}`} type="button" className="row" onClick={() => send("choose", { lat: s.lat, lon: s.lon }, "Using this one and planning the rest of the day…")}>
-            <RowBody title={stopName(s.town)} sub={`${s.gap_km} km from the last fill-up`} />
+            <RowBody title={stopName(s.town, u)} sub={`${u.d(s.gap_km)} from the last fill-up`} />
           </button>
         ))}
       </section>
