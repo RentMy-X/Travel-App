@@ -7,7 +7,7 @@ export function ScreenHead({ title, sub, back, onBack, right }: { title: string;
     <>
     {/* Next skips the sticky header when it scrolls a new page to its top, and so left pages scrolled a little, with the first row behind the header (Jesse, Dec 26). This line is what it looks at instead. */}
     <div aria-hidden />
-    <header className="sticky top-0 z-[1000] bg-paper/95 backdrop-blur">
+    <header className="sticky top-[var(--beta-h)] z-[1000] bg-paper/95 backdrop-blur">
       <div className={`mx-auto flex max-w-xl items-center gap-1 ${back || onBack ? "px-2 py-2.5" : "px-5 pt-4 pb-2.5"}`}>
         {onBack && <button type="button" aria-label="Back" onClick={onBack} className="flex size-11 shrink-0 items-center justify-center rounded-xl active:bg-sand"><Icon name="back" size={24} /></button>}
         {back && <Link href={back} aria-label="Back" className="flex size-11 shrink-0 items-center justify-center rounded-xl active:bg-sand"><Icon name="back" size={24} /></Link>}
