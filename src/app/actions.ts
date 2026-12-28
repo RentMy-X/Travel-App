@@ -466,16 +466,42 @@ async function saveOnDefault(d: ItemInput, category: string): Promise<number> {
   return row.id;
 }
 
-/** Put an item on the rider's own list for future trips. An item of that name that is there already, or was taken off, is used again. */
-async function saveOnOwn(d: ItemInput, category: string, defaultId: number | null): Promise<number> {
+/**
+ * A new item on the rider's own list also goes onto the trips that are already planned and that it fits (Jesse, Dec 28), except trips that
+ * the rider has started packing for or that have begun. A trip that already knows the item, also as taken off, stays as it is.
+ */
+async function addToPlanned(itemId: number, exceptTrip: number | null) {
+  const [item] = await sql<PackingItem[]>`select * from travel.packing_items where id = ${itemId} and rider_id = ${await me()}`;
+  if (!item) return;
+  // A trip that hasn't moved to the new list yet gets the item when its packing list is opened (syncList).
+  const trips = await sql<{ id: number }[]>`select t.id from travel.trips t
+    where t.rider_id = ${await me()} and t.status <> 'reviewed' and t.new_list and t.start_date > ${today()} and t.id is distinct from ${exceptTrip}::bigint
+      and not exists (select 1 from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id) and n.version > t.version)
+      and not exists (select 1 from travel.trip_items x where x.trip_id = t.id and (x.packed or x.item_id = ${itemId} or lower(x.name) = lower(${item.name})))
+    order by t.start_date, t.id`;
+  for (const { id } of trips) {
+    const t = await loadTrip(id);
+    if (!t || !matchItems([item], t.trip, t.legs, t.stays).length) continue;
+    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
+      values (${id}, ${itemId}, ${item.name}, ${item.category}, ${item.qty}, ${locationFor(item.default_location, hasSupport(t.trip, t.legs), item.bike_ok)}, 'list', ${item.important}, ${item.sort})`;
+    revalidatePath(`/trips/${id}`, "layout");
+  }
+}
+
+/**
+ * Put an item on the rider's own list. An item of that name that is there already, or was taken off, is used again. When it is new on the
+ * list it also goes onto planned trips; exceptTrip: the trip it is being added on.
+ */
+async function saveOnOwn(d: ItemInput, category: string, defaultId: number | null, exceptTrip: number | null = null): Promise<number> {
   const vals = { name: d.name, category, qty: d.qty ?? 1, ...conditions(d), modes: [] as string[], kinds: [] as string[], active: true, ...(defaultId ? { default_id: defaultId } : {}) };
-  const [old] = await sql<{ id: number }[]>`select id from travel.packing_items where rider_id = ${await me()} and lower(name) = ${d.name.toLowerCase()} order by active desc, id limit 1`;
-  if (old) { await sql`update travel.packing_items set ${sql(vals)} where id = ${old.id}`; return old.id; }
+  const [old] = await sql<{ id: number; active: boolean }[]>`select id, active from travel.packing_items where rider_id = ${await me()} and lower(name) = ${d.name.toLowerCase()} order by active desc, id limit 1`;
+  if (old) { await sql`update travel.packing_items set ${sql(vals)} where id = ${old.id}`; if (!old.active) await addToPlanned(old.id, exceptTrip); return old.id; }
   const [row] = await sql<{ id: number }[]>`insert into travel.packing_items ${sql(vals)} returning id`;
+  await addToPlanned(row.id, exceptTrip);
   return row.id;
 }
 
-/** Add an item to a trip, and to the rider's list for future trips unless it is only for this one. */
+/** Add an item to a trip, and to the rider's list and other planned trips unless it is only for this one. */
 export async function addTripItem(tripId: number, input: ItemInput, source: "added" | "forgot" = "added"): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   const d = { ...input, name: input.name.trim() };
@@ -487,7 +513,7 @@ export async function addTripItem(tripId: number, input: ItemInput, source: "add
     where trip_id = ${tripId} and lower(name) = ${d.name.toLowerCase()} order by removed limit 1`;
   if (there && !there.removed && source === "added") return { error: `${d.name} is already on this trip's list.` };
   const category = await normaliseCategory(d.category);
-  const itemId = d.when === "once" ? null : await saveOnOwn(d, category, d.toDefault ? await saveOnDefault(d, category) : null);
+  const itemId = d.when === "once" ? null : await saveOnOwn(d, category, d.toDefault ? await saveOnDefault(d, category) : null, tripId);
   const c = conditions(d);
   if (there?.removed) await sql`delete from travel.trip_items where id = ${there.id}`;
   await sql`insert into travel.trip_items (trip_id, item_id, name, category, location, source, important)
@@ -1514,7 +1540,7 @@ export async function tellRoad(legId: number, from: number, to: number, surface:
   return {};
 }
 
-/** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one). Trips that have the item keep it as it is. */
+/** Save an item in Settings, on the rider's own list or on the Default list (id 0: a new one, which also goes onto planned trips). Trips that have the item keep it as it is. */
 export async function saveListItem(list: "own" | "default", id: number, input: ItemInput): Promise<{ error?: string }> {
   if (list === "own" && !(await owns("packing_items", id || null))) return GONE;
   const d = { ...input, name: input.name.trim(), qty: Math.max(1, Math.round(Number(input.qty) || 1)) };
