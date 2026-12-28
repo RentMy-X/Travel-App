@@ -5,6 +5,7 @@ import type { LocalTip, TipInput } from "@/lib/tipStore";
 import { FUEL_LABEL, NO_FUEL_DAYS, TIP_TYPES, tipDay, tipTime, type FuelStatus } from "@/lib/tips";
 import { fmtDay } from "@/lib/dates";
 import { mapsLink } from "@/lib/geo";
+import { OTHER_APPS } from "@/lib/nav";
 import { shrinkPhoto } from "@/lib/photo";
 import { askConfirm } from "./Confirm";
 import Icon from "./Icon";
@@ -101,6 +102,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
 
   const src = photo ?? (photo === undefined && start.has_photo ? `/api/tips/${start.id}/photo` : null);
   const when = [fmtDay(tipDay(t)).replace(",", ""), start.source === "gps" ? tipTime(t) : ""].filter(Boolean).join(", ");
+  const where = t.place ? t.place[0].toUpperCase() + t.place.slice(1) : t.source === "gps" ? "Where you tapped" : "The spot you chose";
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[1600] overflow-y-auto overscroll-contain bg-paper">
       <ScreenHead title={title} onBack={leave} sub={when} />
@@ -118,7 +120,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
         ) : (
           <section className="flex items-center gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-2.5">
             <Icon name="tip" />
-            <a href={mapsLink({ lat: t.lat!, lon: t.lon! })} target="_blank" rel="noreferrer" className="min-w-0 flex-1 leading-snug font-semibold break-words">{t.place ? t.place[0].toUpperCase() + t.place.slice(1) : t.source === "gps" ? "Where you tapped" : "The spot you chose"}</a>
+            {OTHER_APPS ? <a href={mapsLink({ lat: t.lat!, lon: t.lon! })} target="_blank" rel="noreferrer" className="min-w-0 flex-1 leading-snug font-semibold break-words">{where}</a> : <span className="min-w-0 flex-1 leading-snug font-semibold break-words">{where}</span>}
             {!fixed && <button type="button" className="lnk shrink-0" onClick={() => setPicking(true)}>Change</button>}
           </section>
         )}

@@ -5,6 +5,9 @@
  */
 import { haversineKm } from "./geo";
 
+/** For now Beeline is the only navigation app (Jesse, Dec 28): no buttons or links to Google Maps, Waze or the phone's own app. True brings them all back. */
+export const OTHER_APPS: boolean = false;
+
 /** A day on another road than the usual one: spots that keep Google Maps on it. */
 type Guided = { pref?: { guide?: [number, number][] }; calm?: { guide: [number, number][] } };
 const guideOf = (f: Guided) => f.pref?.guide ?? f.calm?.guide ?? [];
@@ -25,19 +28,17 @@ export function googleDir(points: NavPoint[]): string {
 }
 
 /**
- * A part of a day's road, from and to in km from the start, on Google Maps from where it begins to where it ends (Jesse, Dec 27).
- * Points in between keep Google on the same road. The saved line has a point about every km of road, so between two points the road
- * is at least 1 km long, however close they are on a twisty road.
+ * A part of a day's road, from and to in km from the start, for our own map (Jesse, Dec 28). `stored`: the line as the plan keeps it, with a
+ * point about every km of road, so between two of its points the road is at least 1 km long, however close they are on a twisty road.
  */
-export function stretchLink(f: { line: [number, number][]; route_km: number }, [from, to]: [number, number]): string | null {
-  if (f.line.length < 2 || !(to > from)) return null;
+export function stretchOf(line: [number, number][], route_km: number, [from, to]: [number, number], stored = false): [number, number][] {
+  if (line.length < 2 || !(to > from)) return [];
   const at = [0];
-  for (let i = 1; i < f.line.length; i++) at.push(at[i - 1] + Math.max(i < f.line.length - 1 ? 1 : 0, haversineKm(f.line[i - 1], f.line[i])));
-  const scale = f.route_km / (at[at.length - 1] || 1);
+  for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.max(stored && i < line.length - 1 ? 1 : 0, haversineKm(line[i - 1], line[i])));
+  const scale = route_km / (at[at.length - 1] || 1);
   const near = (km: number) => at.reduce((best, x, i) => (Math.abs(x * scale - km) < Math.abs(at[best] * scale - km) ? i : best), 0);
-  const picks = [...new Set(Array.from({ length: GOOGLE_MAX_STOPS + 2 }, (_, i) => near(from + ((to - from) * i) / (GOOGLE_MAX_STOPS + 1))))];
-  if (picks.length < 2) return null;
-  return googleDir(picks.map((i) => ({ lat: f.line[i][0], lon: f.line[i][1], label: "", kind: "via" })));
+  const a = Math.min(near(from), line.length - 2);
+  return line.slice(a, Math.max(near(to), a + 1) + 1);
 }
 
 /** Google Maps from where the rider is to a place on the day's own road, past the spots that keep it there. Null when that is the usual road. */

@@ -6,8 +6,8 @@ import { dayContext, dayNo, hasBeeline, short, stopName } from "@/lib/tripSteps"
 import { loadTrip } from "@/lib/trips";
 
 /** The way out when Beeline can't load a long day in one go: the same road in two files. */
-export default async function Parts({ params }: { params: Promise<{ id: string; leg: string }> }) {
-  const { id, leg: legId } = await params;
+export default async function Parts({ params, searchParams }: { params: Promise<{ id: string; leg: string }>; searchParams: Promise<{ back?: string }> }) {
+  const { id, leg: legId } = await params, { back } = await searchParams;
   const t = await loadTrip(+id), c = t && dayContext(t, legId);
   const base = `/trips/${id}/day/${legId}`;
   if (!t || !c) redirect(`/trips/${id}`);
@@ -15,7 +15,7 @@ export default async function Parts({ params }: { params: Promise<{ id: string; 
   const from = short(c.leg.from_place.name), to = short(c.leg.to_place.name), stop = middleStop(c.leg.fuel!), town = stop && stopName(stop.name);
   return (
     <>
-      <ScreenHead back={`${base}/beeline`} title="Beeline can't load the route?" sub={`${dayNo(c.start, c.leg.day)}, ${from} to ${to}`} />
+      <ScreenHead back={`${base}/beeline${back === "today" ? "?back=today" : ""}`} title="Beeline can't load the route?" sub={`${dayNo(c.start, c.leg.day)}, ${from} to ${to}`} />
       <Screen className="space-y-3 !pb-24">
         <p className="leading-snug text-muted">A long day can be too much for Beeline in one go. Send it in two parts, and open the second one {town ? "at your fuel stop" : "when the first one ends"}.</p>
         <div>
