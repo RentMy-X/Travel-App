@@ -1,5 +1,5 @@
 import { borderCountries, countryAt } from "./borders";
-import { amountFor, CATEGORIES } from "./packing";
+import { amountFor, onlyOvernight, CATEGORIES } from "./packing";
 import { borderDayKm, HOURS_SLACK, ownMost, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { rideClock } from "./hours";
 import { isLevel, type Level, levelFor } from "./levels";
@@ -351,18 +351,26 @@ export function crossesBorder(legs: Pick<Leg, "fuel" | "from_place" | "to_place"
   });
 }
 
+/** Out and home again on the same day, so nobody sleeps anywhere. A one-way ride of one day is not a day trip. */
+export function isDayTrip(trip: Trip, legs: Leg[]): boolean {
+  if (trip.start_date !== trip.end_date || trip.camping || !legs.length) return false;
+  const a = legs[0].from_place, b = legs[legs.length - 1].to_place;
+  return Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
+}
+
 /** Items on the rider's list that fit this trip. */
 export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[]): PackingItem[] {
   const modes = tripModes(trip, legs);
   const bikeOnlyTrip = bikeOnly(trip, legs);
   const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
   if (trip.camping) acc.push("Camping"); // asked once for the whole trip (Jesse, Dec 25)
-  const border = crossesBorder(legs);
+  const border = crossesBorder(legs), dayTrip = isDayTrip(trip, legs);
   return items.filter(
     (i) =>
       i.active &&
       (i.bike_ok || !bikeOnlyTrip) &&
       (!i.border || border) &&
+      !(dayTrip && onlyOvernight(i.name)) &&
       overlaps(i.modes, modes) &&
       overlaps(i.kinds, [trip.kind]) &&
       overlaps(i.activities, trip.activities) &&
@@ -386,9 +394,10 @@ export function clothingFor(
   const days = daysAway(trip);
   const washNote = (n: number) => (n > laundry ? `, washing every ${laundry} days` : "");
   const modes = tripModes(trip, legs);
-  const unknownWeather = weather.length === 0;
+  const unknownWeather = weather.length === 0, dayTrip = isDayTrip(trip, legs);
   const lines: ClothingLine[] = [];
   for (const r of rules.filter((x) => x.active).sort((a, b) => a.sort - b.sort)) {
+    if (dayTrip && onlyOvernight(r.name)) continue;
     let count = Math.min(days, laundry);
     let why = `${days} day${days === 1 ? "" : "s"} away${washNote(days)}`;
     const v = Number(r.cond_value);
@@ -468,14 +477,15 @@ export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
     const move = !t.new_list;
     if (move && (trip.start_date <= today() || rows.some((r) => r.packed))) return;
     const fits = new Map(fit.map((i) => [String(i.id), i]));
-    const border = new Set(master.filter((i) => i.border).map((i) => String(i.id)));
+    // These follow the route and the dates, which can still change: papers for a border, and what is only for a night away.
+    const follow = new Set(master.filter((i) => i.border || onlyOvernight(i.name)).map((i) => String(i.id)));
     for (const r of rows) {
       if (r.source === "clothing" || r.packed || r.removed) continue;
       const i = fits.get(String(r.item_id));
       if (r.source !== "list") {
         if (move && i) await tx`update travel.trip_items set category = ${i.category}, sort = ${i.sort}, important = ${i.important} where id = ${r.id}`;
       } else if (!i) {
-        if (move || border.has(String(r.item_id))) await tx`delete from travel.trip_items where id = ${r.id}`;
+        if (move || follow.has(String(r.item_id))) await tx`delete from travel.trip_items where id = ${r.id}`;
       } else if (move) {
         await tx`update travel.trip_items set name = ${i.name}, category = ${i.category}, sort = ${i.sort}, important = ${i.important},
           location = ${locationFor(i.default_location, support, i.bike_ok)} where id = ${r.id}`;
@@ -484,7 +494,7 @@ export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
     const have = new Set(rows.map((r) => String(r.item_id)));
     const names = new Set(rows.filter((r) => r.source === "added").map((r) => r.name.toLowerCase()));
     for (const i of fit) {
-      if (have.has(String(i.id)) || names.has(i.name.toLowerCase()) || !(move || i.border)) continue;
+      if (have.has(String(i.id)) || names.has(i.name.toLowerCase()) || !(move || follow.has(String(i.id)))) continue;
       await tx`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
         values (${trip.id}, ${i.id}, ${i.name}, ${i.category}, ${i.qty}, ${locationFor(i.default_location, support, i.bike_ok)}, 'list', ${i.important}, ${i.sort})`;
     }
