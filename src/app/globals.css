@@ -18,6 +18,8 @@
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
 :root { --trip-bar-h: 68px; } /* the bar at the bottom inside a trip */
+:root { --beta-h: 0px; }
+:root:has(#beta-bar) { --beta-h: 44px; } /* the green Beta banner at the top (BetaBar) */
 body { -webkit-tap-highlight-color: transparent; }
 
 @layer components {

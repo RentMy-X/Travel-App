@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import BetaBar from "@/components/BetaBar";
 import BottomNav from "@/components/BottomNav";
 import Nudge from "@/components/Nudge";
 import Working from "@/components/Working";
@@ -19,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#ea580c", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-ZA">
-      <body className="min-h-dvh pb-28 antialiased">{children}<BottomNav /><Nudge /><Suspense><Working /></Suspense><TipHost /><MarkOpened /><ConfirmHost /></body>
+      <body className="min-h-dvh pb-28 antialiased"><BetaBar />{children}<BottomNav /><Nudge /><Suspense><Working /></Suspense><TipHost /><MarkOpened /><ConfirmHost /></body>
     </html>
   );
 }
