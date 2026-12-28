@@ -225,13 +225,13 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
         {t.legs.some((l) => l.mode !== "car" && (gravelKm(l.fuel?.surface) || unknownKm(l.fuel?.surface))) && <Text style={st.muted}>{SURFACE_NOTE} Road surfaces: © OpenStreetMap contributors, {SURFACE_CREDIT}.</Text>}
 
         {clothing.lines.length > 0 && <View wrap={false}>
-          <Text style={st.h2}>Clothing rules used for this trip</Text>
+          <Text style={st.h2}>Clothing for this trip</Text>
           <View style={[st.row, st.bold]}>
             <Text style={{ width: 150 }}>Item</Text><Text style={{ width: 50 }}>Qty</Text><Text style={{ flex: 1 }}>Why</Text>
           </View>
           {clothing.lines.map((c) => (
-            <View key={c.rule.id} style={st.row}>
-              <Text style={{ width: 150 }}>{c.rule.name}</Text><Text style={{ width: 50 }}>{c.qty}</Text><Text style={{ flex: 1 }}>{c.why}</Text>
+            <View key={c.id} style={st.row}>
+              <Text style={{ width: 150 }}>{c.name}</Text><Text style={{ width: 50 }}>{c.qty}</Text><Text style={{ flex: 1 }}>{c.why}</Text>
             </View>
           ))}
         </View>}

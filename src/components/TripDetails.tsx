@@ -80,7 +80,7 @@ function SleepAndPlans({ tripId, stays, activities, accommodations, allActivitie
         {pending ? <Busy>Saving…</Busy> : "Save"}
       </button>
       {error && <p className="font-semibold text-alert">{error}</p>}
-      <p className="muted">Items that fit are added to your packing list, and clothing follows. Nothing is taken off the list.</p>
+      <p className="muted">Your packing list and clothing follow. Items you have already packed stay on the list.</p>
     </div>
   );
 }
@@ -242,7 +242,7 @@ export default function TripDetails(p: {
       )}
       {p.support != null && <SupportTick tripId={p.tripId} on={p.support} />}
       <Fold title="Camping" sub={p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No"} action={p.camping == null ? "Fill in" : "Change"}>
-        {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "Gear that is already on your packing list stays there. Take off what you leave at home." : undefined}
+        {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "With No, the camping gear comes off your packing list, except what you have already packed." : undefined}
           options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}
       </Fold>
       <Fold title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"} action={places || p.activities.length ? "Change" : "Fill in"}>
