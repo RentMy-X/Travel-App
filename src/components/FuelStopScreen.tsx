@@ -52,7 +52,7 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
       {error && <p className="font-semibold text-alert">{error}</p>}
       <NavigateBig place={stop} label={`Fuel: ${town}`} />
       <section>
-        {OTHER_APPS && <RowLink external href={googleCheck(stop)} icon="map" title="See what is open there" sub="Opens the fuel stations around it in Google Maps" />}
+        {OTHER_APPS && <RowLink external href={googleCheck(stop)} icon="map" title="See what is open there" sub="Opens the Refueling Points around it in Google Maps" />}
         <button type="button" className="row" onClick={() => openTip(emptyTip({ lat: stop.lat, lon: stop.lon, place: town, type: "fuel", station: true, radius_m: 150 }))}>
           <RowBody icon="tip" title="Add a tip about this stop" sub="Closed, no fuel, or a good stop" />
         </button>

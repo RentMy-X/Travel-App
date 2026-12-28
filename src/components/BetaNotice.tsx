@@ -12,7 +12,7 @@ export default function BetaNotice() {
     <Door title="This app is in Beta" sub="Please read this first.">
       <p className="text-[17px] leading-snug">Beta means that the app is still being tested, and it makes mistakes. Use it to plan, but check the plan yourself before you ride.</p>
       <Sand title="Check before you ride">
-        <p><b>Fuel:</b> a station can be closed, out of fuel or not there at all. Fill up earlier if you aren&apos;t sure of the next one.</p>
+        <p><b>Fuel:</b> a Refueling Point can be closed, out of fuel or not there at all. Fill up earlier if you aren&apos;t sure of the next one.</p>
         <p><b>Riding time:</b> the times are estimates, without your stops. Gravel, traffic, roadworks and bad weather take longer. Plan to arrive before dark.</p>
         <p><b>Gravel:</b> the app can miss a gravel section, or show tar as gravel. It doesn&apos;t know the condition of a road, and rain can change it within hours.</p>
         <p><b>Borders:</b> the app doesn&apos;t check opening hours, visas or the papers you need. Check those before you leave.</p>

@@ -70,7 +70,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf)} shortDay={shortDay} />
         {f && (
           <p className="muted">
-            Refuel about every {f.closer_km ? `${f.closer_km} km here, as stations can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
+            Refuel about every {f.closer_km ? `${f.closer_km} km here, as Refueling Points can be closed or dry,` : `${f.refuel_km} km`} and never ride more than {f.max_km} km on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
           </p>
         )}
         <ReportLink />
