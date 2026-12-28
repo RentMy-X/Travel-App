@@ -7,7 +7,7 @@ export type Signup = { id: number; name: string; phone: string | null; answers: 
 export type Answers = { id: string; at: string; answers: [string, string][] };
 
 const find = (a: [string, string][], q: RegExp) => a.find(([question, answer]) => q.test(question) && answer)?.[1] ?? null;
-/** The number for a wa.me link: digits with the country code. A number without one is South African. Null when it can't be a phone number. */
+/** The number for a wa.me link: digits with the country code. A number without one is read as South African when it looks like that. Null when it can't be a phone number, or when its country isn't clear: 3055551234 from Miami would reach somebody in Greece. */
 export function waNumber(typed: string | null): string | null {
   const plus = /^\s*(\+|00)/.test(typed ?? "");
   let n = (typed ?? "").replace(/\(0\)/g, "").replace(/\D/g, "");
@@ -15,8 +15,10 @@ export function waNumber(typed: string | null): string | null {
   else if (/^0\d{9}$/.test(n)) n = `27${n.slice(1)}`;
   else if (/^[6-8]\d{8}$/.test(n)) n = `27${n}`;
   n = n.replace(/^270(\d{9})$/, "27$1"); // +27 082 ...
-  return /^[1-9]\d{9,14}$/.test(n) ? n : null;
+  return (plus ? /^[1-9]\d{9,14}$/ : /^27\d{9}$/).test(n) ? n : null;
 }
+/** Is this number South African only because no country code was typed? French and Australian numbers can look the same. */
+export const countryGuessed = (typed: string | null) => waNumber(typed) !== null && !/^\s*(\+|00|27)/.test(typed ?? "");
 
 /** Null: the database has no sign-ups yet (db/0032_signups.sql). */
 async function there<T>(work: () => Promise<T>): Promise<T | null> {

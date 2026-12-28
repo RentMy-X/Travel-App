@@ -9,7 +9,7 @@ import { Problem } from "./Fields";
 import { LinkReady } from "./InviteForm";
 import { Busy } from "./Spinner";
 
-export default function SignupAdmin({ id, name, state, rider, phone }: { id: number; name: string; state: State; rider: number | null; phone: string | null }) {
+export default function SignupAdmin({ id, name, state, rider, phone, guessed }: { id: number; name: string; state: State; rider: number | null; phone: string | null; guessed: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
@@ -25,8 +25,9 @@ export default function SignupAdmin({ id, name, state, rider, phone }: { id: num
   return (
     <>
       <Problem>{error}</Problem>
+      {state !== "joined" && !phone && <p className="text-[15px] leading-snug"><b>Check the number.</b> The country code is missing or something is wrong with it, so you choose the chat in WhatsApp yourself.</p>}
+      {state !== "joined" && phone && guessed && <p className="text-[15px] leading-snug"><b>No country code was typed.</b> The app reads the number as South African: +{phone.replace(/^(\d\d)(\d\d)(\d{3})/, "$1 $2 $3 ")}. If {first} lives in another country, copy the link and send it yourself.</p>}
       {url && <LinkReady name={first} url={url} kind="invite" phone={phone ?? ""} />}
-      {url && !phone && <p className="text-[15px] leading-snug text-muted">The number can&apos;t be used as it was typed, so you choose the chat in WhatsApp yourself.</p>}
       {!url && state !== "joined" && (
         <section className="space-y-2.5">
           <button type="button" className="btn w-full" disabled={pending} onClick={() => (state === "invited" ? again() : link(() => inviteFromSignup(id)))}>{pending ? <Busy>One moment</Busy> : state === "invited" ? "Make a new invitation" : `Invite ${first}`}</button>

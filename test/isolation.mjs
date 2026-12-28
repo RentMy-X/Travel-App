@@ -406,6 +406,9 @@ if (!appOnly) {
   ok((await send("x".repeat(43), [row1("c", "Nobody", "1")])).status === 401 && (await all()).length === 2, "sign-ups come in with a wrong key");
   const page = (await get(token(4), "/admin/signups")).text; ok(page.includes("Nina Botha") && page.includes("&lt;b&gt;") && !page.includes("O'Neil <b>"), "the list of sign-ups is wrong");
   const [nina, sam] = await all();
+  // An invitation must not reach a stranger: a number is used only when its country is clear, and a guess is shown.
+  const says = async (typed) => { await sql`update travel.signups set phone = ${typed} where id = ${sam.id}`; const t = (await get(token(4), `/admin/signups/${sam.id}`)).text.replace(/<script[\s\S]*?<\/script>/g, ""); return t.includes("Check the number.") ? "check" : t.includes("No country code was typed.") ? "guess" : "sure"; };
+  for (const [typed, want] of [["3055551234", "check"], ["13055551234", "check"], ["12", "check"], ["0612345678", "guess"], ["82 123 4567", "guess"], ["27821234567", "sure"], ["+1 305 555 1234", "sure"], ["0049 171 1234567", "sure"], ["+264 81 123 4567", "sure"]]) ok(await says(typed) === want, `the number ${typed} should be "${want}"`);
   const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
   const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
   ok(links.length === 1 && (await sql`select 1 from travel.riders where name = 'Nina Botha'`).length === 1, "two taps on Invite make two invitations, or none");

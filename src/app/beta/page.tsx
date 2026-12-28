@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import css from "./beta.module.css";
 
 /** The Google Form where riders sign up. Their answers arrive on the Admin page (lib/signups.ts). */
@@ -17,12 +18,36 @@ const PARTS = [
   { look: css.orange, turn: -5, img: "trip", alt: "The app: a trip from Bloemfontein to L'Agulhas in four riding days", head: "Your trip, split into riding days",
     text: "Fill in where you want to go and what you ride. The app splits the route into days that suit your bike, and suggests towns to sleep in." },
   { look: `${css.yellow} ${css.flip}`, turn: 4, img: "day", alt: "The app: a day from Beaufort West to Montagu, with a map and a fuel stop in Laingsburg", head: "Fuel stops planned around your tank",
-    text: "Each day shows where to refuel, and points out twisty and gravel sections. Then send the day's route to Beeline, a separate app that does the navigating." },
+    text: "Each day shows where to refuel, and points out twisty roads. In Southern Africa it shows gravel sections too. Then send the day's route to Beeline, a separate app that does the navigating." },
   { look: css.stone, turn: -4, img: "pack", alt: "The app: a packing list with documents ticked off", head: "A packing list that knows the weather",
     text: "You get a list for this trip, with clothes based on the weather. Tick things off as you pack." },
 ];
 
+// A riding day in each part of the world, from real trips.
+const WORLD = [
+  { img: "day", place: "South Africa", alt: "The app: a riding day from Beaufort West to Montagu" },
+  { img: "usa", place: "USA", alt: "The app: a riding day in the USA" },
+  { img: "europe", place: "Europe", alt: "The app: a riding day in Europe" },
+];
+
 const SignUp = () => <a className={css.btn} href={FORM}>Sign up to test</a>;
+
+const World = () => (
+  <section className={css.world}>
+    <div className={css.in}>
+      <h2>Plan a trip in your part of the world</h2>
+      <div className={css.three}>
+        {WORLD.map((w) => (
+          <figure key={w.img}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <div className={css.small}><img src={`/beta/${w.img}.webp`} width={780} height={1600} alt={w.alt} /></div>
+            <figcaption>{w.place}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  </section>
+);
 
 /** Where riders land from the Facebook posts. Open to everybody, so nothing of a rider may ever be shown here. */
 export default function Beta() {
@@ -36,24 +61,27 @@ export default function Beta() {
         <div className={css.bottom}>
           <div className={css.in}>
             <p className={css.free}>Free beta test</p>
-            <p className={css.cost}>The full app, at no cost. Starting in South Africa.</p>
+            <p className={css.cost}>The full app, at no cost. Open to riders in any country.</p>
             <SignUp />
           </div>
         </div>
       </header>
       <main>
         {PARTS.map((p) => (
-          <section key={p.img} className={`${css.part} ${p.look}`}>
-            <div className={css.in}>
-              <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>
-              <div className={css.shot}>
-                <div className={css.phone} style={{ transform: `translateX(-50%) rotate(${p.turn}deg)` }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/beta/${p.img}.webp`} width={780} height={1600} alt={p.alt} />
+          <Fragment key={p.img}>
+            {p.img === "pack" && <World />}
+            <section className={`${css.part} ${p.look}`}>
+              <div className={css.in}>
+                <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>
+                <div className={css.shot}>
+                  <div className={css.phone} style={{ transform: `translateX(-50%) rotate(${p.turn}deg)` }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/beta/${p.img}.webp`} width={780} height={1600} alt={p.alt} />
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </Fragment>
         ))}
         <section className={css.offer}>
           <div className={css.in}>
