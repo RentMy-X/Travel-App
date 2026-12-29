@@ -35,7 +35,7 @@ for (let i = 0; ; i++) { try { if ((await fetch(`${URL0}/api/health`)).ok) break
 const { chromium } = createRequire("/")("playwright");
 const browser = await chromium.launch();
 async function screen(path, body) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   await ctx.addCookies([{ name: "travel_rider", value: TOKEN, domain: "localhost", path: "/" }]);
   await ctx.addInitScript(() => sessionStorage.setItem("opened", "1"));
   ctx.setDefaultTimeout(10000);
@@ -69,7 +69,7 @@ try {
   await Promise.all([
     screen("/trips/new", async (s) => {
       const from = s.p.locator("#pick-start"), to = s.p.locator("#pick-to");
-      await s.says("To go on, give your trip a name"); await s.p.locator("#trip-name input").fill("Jansenville and Surrounds");
+      await s.says("To go on, give your trip a name"); await s.p.locator("#trip-name input").fill("Jansenville and Surrounds"); await s.says("To go on, choose what kind of trip it is"); await s.p.getByRole("button", { name: /^Return/ }).click(); await s.button("Next").click();
       await from.getByRole("button", { name: "Change" }).click(); await s.says("To go on, choose where you start");
       await from.getByPlaceholder("Town, suburb, farm or camp site").fill("Oudtshoorn"); await s.says("To go on, tap Find under From");
       await s.find("Oudtshoorn", from); await s.says(ONE); await s.says("To go on, choose Oudtshoorn under From"); await s.p.waitForTimeout(700); await s.shot("1-one-result");
@@ -81,10 +81,10 @@ try {
       await from.getByPlaceholder("Town, suburb, farm or camp site").fill("Oudtshoor"); assert.equal(await s.p.getByText(ONE).count(), 0);
       await s.find("Oudtshoorn", from); await from.getByRole("button", { name: /Choose/ }).click(); await s.says("To go on, choose where you are going"); await s.shot("2-chosen");
       await s.find("Middelburg", to); await s.says(MANY); assert.equal(await to.getByText("Choose", { exact: true }).count(), 3); await s.says("To go on, choose the right Middelburg under To"); await s.p.waitForTimeout(700); await s.shot("3-several");
-      await to.getByRole("button", { name: /Mpumalanga/ }).click(); await to.getByText("Middelburg, Mpumalanga, South Africa").waitFor(); await s.says("You can change all of this later.");
+      await to.getByRole("button", { name: /Mpumalanga/ }).click(); await to.getByText("Middelburg, Mpumalanga, South Africa").waitFor(); await s.says("You can still go back and change this."); await s.button("Next").click();
       // A town on the way, looked for and not chosen, is not left out either.
-      await s.button("Add a town to visit or ride through").click(); await s.says("To go on, choose the town on the way, or remove it"); await s.find("Willowmore", s.p.locator("#via-0")); await s.says("To go on, choose Willowmore under On the way");
-      await s.p.locator("#via-0").getByRole("button", { name: "Remove" }).first().click(); await s.button("Next").click(); await s.says("How far, and when?"); await s.says("To go on, choose the day you leave");
+      await s.says("To go on, choose no or yes"); await s.p.getByRole("button", { name: /^Yes, I want/ }).click(); await s.says("To go on, choose stop 1, or remove it"); await s.find("Willowmore", s.p.locator("#via-0")); await s.says("To go on, choose Willowmore under Stop 1");
+      await s.p.locator("#via-0").getByRole("button", { name: "Remove" }).first().click(); await s.says("To go on, add a stop or tap No stops after all"); await s.p.getByRole("button", { name: "No stops after all" }).click(); await s.button("Next").click(); await s.says("How do you like to ride?"); await s.button("Next").click(); await s.says("Do you have dates?"); await s.says("To go on, choose the day you leave");
     }),
     screen("/trips/2001/day/2001/change?do=via", async (s) => {
       await s.find("Willowmore"); await s.says("To save, first choose Willowmore"); await s.off("Save", true); await s.shot("4-visit");

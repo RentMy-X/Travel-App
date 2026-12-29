@@ -2,7 +2,7 @@ import { addDays, daysBetween, UNDATED_START } from "./dates";
 import type { Pace } from "./limits";
 import type { Direction, Mode, Place, RoadLike, TripMode, Visit } from "./types";
 
-/** What the rider fills in on Plan a trip (three steps). */
+/** What the rider fills in on Plan a trip (components/PlanTrip.tsx). */
 /** `visit`: without a night, how long the rider stops there. `back`: a town on the way there that is also on the way back. */
 export type PlanStop = { place: Place | null; nights: number; visit?: Visit; back?: boolean };
 export type TripPlan = {
@@ -10,7 +10,8 @@ export type TripPlan = {
   start: Place | null; destination: Place | null;
   via: PlanStop[]; // towns to visit, ride through or sleep in on the way there (only when the app suggests the other towns)
   suggest: boolean; // the app finds the overnight towns; otherwise the rider's own stops
-  there: PlanStop[]; back: PlanStop[]; // own stops, before and after the destination
+  there: PlanStop[]; // own stops before the destination, when the app suggests none
+  back: PlanStop[]; // stops only on the way back
   loop: PlanStop[]; // the places on a loop
   bikeId: number | null; pace: Pace;
   ownKm: number | null; // with pace "own": the most km a day
@@ -64,7 +65,11 @@ export function buildPlan(p: TripPlan): Planned | null {
   if (!p.destination) return null;
   // A town on the way there is only on the way back too when the rider says so (Jesse, Dec 26): then for one night, the same visit, or to ride through.
   const there = p.suggest ? filled(p.via) : filled(p.there);
-  const back = p.suggest ? filled(p.via).filter((s) => s.back).reverse().map((s) => ({ place: { ...s.place, back: true }, nights: Math.min(1, s.nights), visit: s.visit })) : filled(p.back);
+  const again = p.suggest ? filled(p.via).filter((s) => s.back).reverse().map((s) => ({ place: { ...s.place, back: true }, nights: Math.min(1, s.nights), visit: s.visit })) : [];
+  const only = filled(p.back).map((s) => (p.suggest ? { ...s, place: { ...s.place, back: true } } : s));
+  // Towns from the way there and towns only on the way back: in the order of riding away from the destination.
+  const dest = p.destination, away = (s: { place: Place }) => Math.hypot(s.place.lat - dest.lat, (s.place.lon - dest.lon) * Math.cos((dest.lat * Math.PI) / 180));
+  const back = again.length && only.length ? [...again, ...only].sort((a, b) => away(a) - away(b)) : [...again, ...only];
   if (p.shape === "oneway") {
     there.forEach(sleep);
     ride(p.destination);

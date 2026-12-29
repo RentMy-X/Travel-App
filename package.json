@@ -16,6 +16,7 @@
     "test:search": "node --experimental-strip-types test/search.mjs",
     "test:pickmap": "node test/pickmap.mjs",
     "test:choose": "node test/choose.mjs",
+    "test:steps": "node test/steps.mjs",
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
     "test:switch": "test/switch.sh"
   },
