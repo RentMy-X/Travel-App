@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:riders": "node test/isolation.mjs && node test/isolation.mjs app-only",
     "test:beta": "node test/beta.mjs",
+    "test:onescreen": "node test/onescreen.mjs",
     "test:names": "node --experimental-strip-types test/names.mjs",
     "test:sort": "node test/sort.mjs",
     "test:units": "node --experimental-strip-types test/units.mjs",
@@ -16,6 +17,9 @@
     "test:search": "node --experimental-strip-types test/search.mjs",
     "test:pickmap": "node test/pickmap.mjs",
     "test:choose": "node test/choose.mjs",
+    "test:steps": "node test/steps.mjs",
+    "test:bends": "node --no-warnings --experimental-strip-types test/bends.mjs",
+    "test:shorter": "node --no-warnings --experimental-strip-types test/shorter.mjs",
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
     "test:switch": "test/switch.sh"
   },

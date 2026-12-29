@@ -9,14 +9,14 @@ export default async function Feedback({ params }: { params: Promise<{ form: str
   const { form } = await params, t = await myTest();
   if (!t || !isForm(form)) notFound();
   const f = FORMS[form], sent = !!t.feedback[form], open = openForm(t) === form;
+  if (open && !sent) return <FeedbackForm form={form} title={f.title} questions={f.questions} later={form === "first"} />;
   return (
     <>
-      <ScreenHead back="/beta-test" title={f.title} sub={sent || !open ? undefined : f.sub} />
+      <ScreenHead back="/beta-test" title={f.title} />
       <Screen className="space-y-5 !pb-24">
         {sent ? <p className="text-[17px] leading-snug">Thank you, your feedback was sent.{finished(t) ? " You have done everything: your first 6 months are free, from the day the app officially opens." : ""}</p>
-          : open ? <FeedbackForm form={form} questions={f.questions} later={form === "first"} />
-            : <p className="text-[17px] leading-snug">This questionnaire isn&apos;t open.</p>}
-        {(sent || !open) && <Link href="/beta-test" className="btn w-full">See what is done</Link>}
+          : <p className="text-[17px] leading-snug">This questionnaire isn&apos;t open.</p>}
+        <Link href="/beta-test" className="btn w-full">See what is done</Link>
       </Screen>
     </>
   );

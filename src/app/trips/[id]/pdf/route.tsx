@@ -8,7 +8,7 @@ import { tripWithWeather } from "@/lib/tripview";
 import { ridingLevels, vehicles } from "@/lib/trips";
 import { daysBetween, eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, today, tripDay } from "@/lib/dates";
 import { rideClock } from "@/lib/hours";
-import { gravelKm, gravelText, partText, SURFACE_CREDIT, SURFACE_NOTE, unknownKm } from "@/lib/gravel";
+import { gravelKm, gravelText, partText, SURFACE_CREDIT, SURFACE_NOTE, unknownKm, shorterText } from "@/lib/gravel";
 import { hoursText, paceKm, slowBorder, twistyCut } from "@/lib/limits";
 import { viaText } from "@/lib/visits";
 import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
@@ -213,7 +213,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
                   )}
                   {l.fuel?.ferry?.chosen === "ferry" && <Text>Ferry{ferryName(l.fuel.ferry.text) ? ` (${ferryName(l.fuel.ferry.text)})` : ""}: about {u.d(l.fuel.ferry.sea_km)} at sea, {l.fuel.ferry.sail_min} min sailing plus waiting. Check the ferry times.</Text>}
                   {l.fuel?.dest_note && <Text style={{ color: "#b45309" }}>{u.say(l.fuel.dest_note)}</Text>}
-                  {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{u.say(l.fuel.route_note)}</Text>}
+                  {l.fuel?.route_note && <Text style={{ color: "#b45309" }}>{l.fuel.route_alt ? `You chose the shorter route of ${u.d(l.fuel.route_alt.short_km)} (the usual one is ${u.d(l.fuel.route_alt.long_km)}). ${shorterText(l.fuel, u, "the shorter route")}` : u.say(l.fuel.route_note)}</Text>}
                   {l.mode !== "air" && l.mode !== "car" && twistyCut(l.fuel) && <Text>Twisty road: about {Math.round(twistyCut(l.fuel)!.share * 100)}% of this day, so allow extra time.</Text>}
                   {l.mode !== "air" && l.mode !== "car" && (gravelKm(f?.surface) > 0 || unknownKm(f?.surface) > 0) && <Text>Gravel road: {gravelText(f!.surface!, u)}. {[...f!.surface!.gravel.map((p) => partText(p, u)), ...f!.surface!.unknown.map((p) => `Unknown: ${partText(p, u).toLowerCase()}`)].join("; ")}.</Text>}
                   {borderOf(l) && <Text>Border crossing: {crossings(l.fuel).map((x) => `${x.from} to ${x.to}, about ${u.d(x.km)} from the start`).join("; ")}. {slowBorder(borderOf(l)!) ? "Day limit halved, so that a long wait doesn't mean riding after dark." : `Day limit ${u.d(100)} lower for time at the border.`}</Text>}

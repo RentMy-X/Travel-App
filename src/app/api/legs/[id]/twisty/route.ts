@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { fuelContext } from "@/app/actions";
-import { roadOf } from "@/lib/fuel";
-import { fixSig, lookAgain, SURFACE_V, touches, type Surface } from "@/lib/gravel";
+import { otherRoad, roadOf } from "@/lib/fuel";
+import { fixSig, lookAgain, lookAtShorter, SURFACE_V, touches, type Surface } from "@/lib/gravel";
 import { timeAgain } from "@/lib/roadsDb";
 import { surfaceOf } from "@/lib/surface";
 import { measureAgain, twisty, TWISTY_V } from "@/lib/twisty";
@@ -21,8 +21,17 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   try {
     const c = await fuelContext(+id);
     if ("error" in c || !c.fuel) return NextResponse.json({});
-    const f = c.fuel, { fixes } = c.tips, bends = measureAgain(f), surface = lookAgain(f, fixes), time = timeAgain(f);
-    if (!bends && !surface && !time) return NextResponse.json({});
+    const f = c.fuel, { fixes } = c.tips, bends = measureAgain(f), surface = lookAgain(f, fixes), time = timeAgain(f), shorter = lookAtShorter(f, fixes);
+    if (!bends && !surface && !time && !shorter) return NextResponse.json({});
+    if (shorter) {
+      // The road that the rider can still choose. When the map service now gives another one, its surface counts as unknown.
+      const a = f.route_alt!, line = await otherRoad(c.points, f).catch(() => null);
+      const s: Surface = (line && (await surfaceOf(line, a.short_km, fixes))) ?? { v: SURFACE_V, sig: "", gravel: [], unknown: [[0, a.short_km, a.short_km]], told: [] };
+      s.sig = fixSig(fixes.filter((x) => touches(x, a.other!)));
+      await sql`update travel.legs set fuel = jsonb_set(fuel, '{route_alt,surface}', ${sql.json(s as never)})
+        where id = ${+id} and fuel->'route_alt'->>'decided' = 'false' and (fuel->'route_alt'->>'short_km')::int = ${a.short_km} and (fuel->>'route_km')::int = ${f.route_km}`;
+      if (!bends && !surface && !time) return NextResponse.json({ done: true });
+    }
     // Another road now: what was measured before stays, and isn't asked for again.
     const road = await roadOf(c.points, f, fixes), now: Partial<FuelPlan> = {};
     if (bends) Object.assign(now, road ? twisty(road.line, f.route_km) : { twisty_at: f.twisty_at ?? [], twisty_v: TWISTY_V });

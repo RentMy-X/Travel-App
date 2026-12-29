@@ -32,7 +32,7 @@ const FUEL: { s: FuelStatus; sub: string }[] = [
 export default function TipForm({ start, waiting, close, save }: { start: TipDraft; waiting?: LocalTip; close: () => void; save: (t: TipInput, done: string) => Promise<void> }) {
   const u = useUnits();
   const [t, setT] = useState<TipDraft>(start);
-  const [todos, onTodo] = useTodos(); // a place looked for but not chosen
+  const [, onTodo] = useTodos();
   const [picking, setPicking] = useState(start.lat == null);
   const [photo, setPhoto] = useState<string | null | undefined>(waiting?.photo);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -73,6 +73,14 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
     return () => { live = false; };
   }, [wantStations, spot, start.source]);
 
+  // One thing per screen, so that nothing sits below the edge (Jesse, Dec 29). "Which Refueling Point?" only when there is something to choose from.
+  type Step = "about" | "found" | "which" | "note";
+  const steps: Step[] = ["about", ...(t.type === "fuel" ? ["found" as const] : []), ...(wantStations && (lookup === "busy" || stations?.length) ? ["which" as const] : []), "note"];
+  const [at, setAt] = useState<Step>("about");
+  const step = steps.includes(at) ? at : "note"; // the list of stations came back empty while it was open
+  const box = useRef<HTMLDivElement>(null);
+  const go = (s: Step) => { setError(null); setAt(s); box.current?.scrollTo(0, 0); };
+
   const title = start.isNew || !start.type ? "Add a tip" : "Tip";
   const editing = !!start.type && !start.isNew;
   const changed = JSON.stringify([t.type, t.fuel_status, t.note, t.lat, t.lon]) !== JSON.stringify([start.type, start.fuel_status, start.note, start.lat, start.lon]) || photo !== waiting?.photo;
@@ -82,12 +90,17 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
     client_id: t.client_id, lat: t.lat!, lon: t.lon!, accuracy_m: t.accuracy_m, source: t.source, place: t.place, type: t.type, fuel_status: t.type === "fuel" ? t.fuel_status : null,
     note: t.note.trim(), spotted_at: t.spotted_at, radius_m: t.type === "fuel" ? t.radius_m : 300, station: t.station, photo, ...more,
   });
+  /** What a screen still needs before the next one. */
+  const missing: Record<Step, string | false | null | undefined> = {
+    about: !t.type && "Choose what the tip is about.",
+    found: t.type === "fuel" && !t.fuel_status && "Choose what you found there.",
+    which: t.type === "fuel" && !fixed && !t.station && !!stations?.length && !t.noStation && "Choose which Refueling Point you mean.",
+    note: null,
+  };
+  const next = () => { if (missing[step]) setError(missing[step]); else go(steps[steps.indexOf(step) + 1]); };
   const submit = async () => {
-    if (picking && todos.place) return setError(`To save, first ${todos.place}.`);
-    if (t.lat == null) return setError("Choose the place first.");
-    if (!t.type) return setError("Choose what the tip is about.");
-    if (t.type === "fuel" && !t.fuel_status) return setError("Choose what you found there.");
-    if (t.type === "fuel" && !fixed && !t.station && stations?.length && !t.noStation) return setError("Choose which Refueling Point you mean.");
+    const open = steps.find((s) => missing[s]); // the list of stations can come in after its screen was passed
+    if (open) { go(open); return setError(missing[open] || null); }
     if (t.type === "other" && !t.note.trim() && !photo && !start.has_photo) return setError("Write what other riders should know.");
     setSaving("save");
     const out = t.type === "fuel" && (t.fuel_status === "closed" || t.fuel_status === "nofuel");
@@ -108,9 +121,10 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
   const when = [fmtDay(tipDay(t)).replace(",", ""), start.source === "gps" ? tipTime(t) : ""].filter(Boolean).join(", ");
   const where = t.place ? u.say(t.place[0].toUpperCase() + t.place.slice(1)) : t.source === "gps" ? "Where you tapped" : "The spot you chose";
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[1600] overflow-y-auto overscroll-contain bg-paper">
-      <ScreenHead title={title} onBack={leave} sub={when} />
-      <main className="mx-auto max-w-xl space-y-6 px-5 pt-1.5 pb-10">
+    <div ref={box} role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[1600] overflow-y-auto overscroll-contain bg-paper">
+      <ScreenHead title={title} sub={when} onBack={picking ? (t.lat != null ? () => setPicking(false) : leave) : step === "about" ? leave : () => go(steps[steps.indexOf(step) - 1])}
+        right={!start.isNew && !picking && <button type="button" aria-label="Delete this tip" className="min-h-12 shrink-0 px-3 font-semibold text-alert" disabled={!!saving} onClick={remove}>{saving === "delete" ? <Busy>Deleting</Busy> : "Delete"}</button>} />
+      <main className="mx-auto max-w-xl space-y-4 px-5 pt-1.5 pb-6">
         {picking ? (
           <section className="space-y-2">
             <h2 className="h2">Where is it?</h2>
@@ -121,21 +135,19 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
             }} /></PickArea>
             {t.lat != null && <button type="button" className="lnk" onClick={() => setPicking(false)}>Keep the place it had</button>}
           </section>
-        ) : (
+        ) : step === "about" ? (
+          <>
           <section className="flex items-center gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-2.5">
             <Icon name="tip" />
             {OTHER_APPS ? <a href={mapsLink({ lat: t.lat!, lon: t.lon! })} target="_blank" rel="noreferrer" className="min-w-0 flex-1 leading-snug font-semibold break-words">{where}</a> : <span className="min-w-0 flex-1 leading-snug font-semibold break-words">{where}</span>}
             {!fixed && <button type="button" className="lnk shrink-0" onClick={() => setPicking(true)}>Change</button>}
           </section>
-        )}
-
         {editing && !!start.fuel_status && ["closed", "nofuel"].includes(start.fuel_status) && (
           <button type="button" className="btn-ghost w-full" disabled={!!saving} onClick={reopen}>{saving === "open" ? <Busy>Saving</Busy> : start.fuel_status === "closed" ? "It is open again" : "There is fuel again"}</button>
         )}
-
         <section>
-          <h2 className="h2 mb-2.5">What is it about?</h2>
-          <div className="grid grid-cols-2 gap-2.5">
+          <h2 className="h2 mb-2">What is it about?</h2>
+          <div className="grid grid-cols-2 gap-2">
             {TIP_TYPES.map((x) => (
               <button key={x.type} type="button" aria-pressed={t.type === x.type} onClick={() => set({ type: x.type })}
                 className={`flex min-h-14 items-center gap-2.5 rounded-[14px] border-2 px-3 text-left leading-tight font-semibold ${t.type === x.type ? "border-sea bg-sand" : "border-line"}`}>
@@ -144,19 +156,16 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
             ))}
           </div>
         </section>
-
-        {t.type === "fuel" && (
+          </>
+        ) : step === "found" ? (
           <section className="space-y-2.5">
             <h2 className="h2">What did you find?</h2>
             {FUEL.map((f) => <Option key={f.s} on={t.fuel_status === f.s} pick={() => set({ fuel_status: f.s })} title={FUEL_LABEL[f.s]} sub={f.sub} />)}
           </section>
-        )}
-        {wantStations && !picking && (
+        ) : step === "which" ? (
           <section>
             <h2 className="h2 mb-2">Which Refueling Point?</h2>
             {lookup === "busy" && <p className="py-2"><Busy>Looking for the ones nearby</Busy></p>}
-            {lookup === "failed" && <p className="leading-snug text-muted">The ones nearby couldn&apos;t be looked up. You can save the tip anyway: it goes with the closest one to {t.source === "gps" ? "where you tapped" : "the spot you chose"}.</p>}
-            {stations?.length === 0 && <p className="leading-snug text-muted">The map doesn&apos;t know one here. The tip goes with the spot itself.</p>}
             {!!stations?.length && (
               <div role="radiogroup" aria-label="Which Refueling Point?">
                 {stations.map((s) => {
@@ -167,15 +176,19 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
               </div>
             )}
           </section>
-        )}
-
+        ) : (
+          <>
+          {wantStations && <div className="empty:hidden">
+            {lookup === "failed" && <p className="leading-snug text-muted">The ones nearby couldn&apos;t be looked up. You can save the tip anyway: it goes with the closest one to {t.source === "gps" ? "where you tapped" : "the spot you chose"}.</p>}
+            {stations?.length === 0 && <p className="leading-snug text-muted">The map doesn&apos;t know one here. The tip goes with the spot itself.</p>}
+          </div>}
         <section>
           <label className="h2 mb-2 block" htmlFor="tip-note">What should riders know?</label>
           <textarea id="tip-note" className="input min-h-28" maxLength={2000} value={t.note} onChange={(e) => set({ note: e.target.value })} placeholder={t.type === "food" ? "Great coffee, opens at 7" : t.type === "road" ? `Potholes for the next ${u.d(20)}` : t.type === "scenic" ? `Follows the river for about ${u.d(15)}` : "A few words are enough"} />
           {src && (
             <div className="mt-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="Your photo" className="max-h-72 w-full rounded-[14px] bg-line object-cover" />
+              <img src={src} alt="Your photo" className="max-h-56 w-full rounded-[14px] bg-line object-cover" />
               <button type="button" className="lnk" onClick={() => setPhoto(null)}>Remove the photo</button>
             </div>
           )}
@@ -190,12 +203,13 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
             setPhotoBusy(false);
           }} />
         </section>
+          </>
+        )}
 
         {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
-        <div>
-          <button type="button" className="btn w-full" disabled={!!saving || photoBusy} onClick={submit}>{saving === "save" ? <Busy>Saving</Busy> : "Save tip"}</button>
-          {!start.isNew && <button type="button" className="mt-1 min-h-12 w-full font-semibold text-alert" disabled={!!saving} onClick={remove}>{saving === "delete" ? <Busy>Deleting</Busy> : "Delete this tip"}</button>}
-        </div>
+        {!picking && (step === "note"
+          ? <button type="button" className="btn w-full" disabled={!!saving || photoBusy} onClick={submit}>{saving === "save" ? <Busy>Saving</Busy> : "Save tip"}</button>
+          : <button type="button" className="btn w-full" disabled={!!saving} onClick={next}>Next</button>)}
       </main>
     </div>
   );

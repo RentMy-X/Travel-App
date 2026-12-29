@@ -108,7 +108,7 @@ try {
   s = await open("/trips/2001/add?do=extend"); await pick(s); shows(s.tiles, SB, "Ride on after the last day"); await done(s, "Ride on");
 
   // Plan a trip: near the rider while nothing is chosen, else by the places chosen.
-  here = [43.77, 11.25]; s = await open("/trips/new"); await s.p.locator("#pick-start").getByRole("button", { name: "Change" }).click(); await pick(s); shows(s.tiles, { lat: 43.77, lon: 11.25 }, "Plan a trip, near the rider"); town = "Siena";
+  here = [43.77, 11.25]; s = await open("/trips/new"); await s.p.locator("#trip-name input").fill("Tuscany"); await s.p.getByRole("button", { name: /^Return/ }).click(); await s.p.getByRole("button", { name: "Next", exact: true }).click(); await s.p.locator("#pick-start").getByRole("button", { name: "Change" }).click(); await pick(s); shows(s.tiles, { lat: 43.77, lon: 11.25 }, "Plan a trip, near the rider"); town = "Siena";
   await tap(s, 150, 150); await s.p.waitForTimeout(300); await s.p.getByRole("button", { name: "Use this place" }).click(); await s.p.locator("#pick-start").getByText("Siena").waitFor(); here = [-29, 25];
   await pick(s); shows(s.tiles, { lat: 43.77, lon: 11.25 }, "Plan a trip, the other end"); await s.shot("3-plan"); await done(s, "Plan a trip");
   // Nobody knows where the rider is: the whole world, not South Africa.

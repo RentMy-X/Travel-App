@@ -80,7 +80,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Currently ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
-          {riding && leg.day >= today() && <RowLink href={`${base}/change?do=max`} icon="bend" title="Set your own maximum for this day" sub={leg.own_km ? `Currently ${u.d(leg.own_km)}` : "Ride slowly, stop and explore"} />}
+          {riding && leg.day >= today() && <RowLink href={`${base}/change?do=max`} icon="bend" title="Set your own maximum for this day" sub={leg.own_km ? `Currently ${u.d(leg.own_km)}` : "Ride slowly, with enough time to stop and explore"} />}
           {t.trip.pace === "own" && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Change your maximum for the whole trip" sub={`Currently ${u.d(t.trip.own_km!)} a day`} />}
           {!lim.own && (lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Currently at a leisurely pace, 60% of the bike's limit" />}
           {bikeDay && <RowLink href={`${base}/roads`} icon="gravel" title="Choose tar or gravel" sub={currentRoad(roadLike(t.trip, leg))} />}

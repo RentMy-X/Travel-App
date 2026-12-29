@@ -15,7 +15,11 @@ import { slowCountry } from "./limits";
  * Britain, Norway, Switzerland, Iceland, the USA, Canada, Australia, New Zealand, Japan and South Korea (Natural Earth 1:50m, public domain).
  */
 export const SLOW_KMH = 50;
-/** Twisty road there is slower still (Jesse, Dec 27: Chiang Mai to Mae Hong Son, half of it twisty, takes 6 hours for 223 km). In the fast countries the map service's time already has it. */
+/**
+ * Twisty road is slower still (Jesse, Dec 27: Chiang Mai to Mae Hong Son, half of it twisty, takes 6 hours for 223 km). Since Dec 29 in the
+ * fast countries too: the map service's time leaves the bends out, and gave 1.6 hours for 146 km of Highway 1 that takes about 3. A twisty day
+ * also has a lower km limit (limits.ts twistyCut). They don't add up: the stricter of the km and the hours counts (trips.ts dayLimits).
+ */
 export const TWISTY_KMH = 30;
 /** Gravel, in every country, by the rider's level (Jesse, Dec 27), and road with an unknown surface, which counts as gravel. The rider isn't told about the speeds. */
 export const GRAVEL_KMH: Record<Level, number> = { beginner: 30, intermediate: 40, experienced: 50 };
@@ -102,11 +106,15 @@ export function rideClock(road: Road, level: Level): Clock {
   const scale = road.route_km / (km.reduce((a, b) => a + b, 0) || 1);
   const usual = road.route_km / (minutesOf(road) / 60), tar = tarOf(road), slow = Math.min(SLOW_KMH, tar), bends = Math.min(TWISTY_KMH, usual), twisty = twistyShare(road);
   const gravel = Math.min(GRAVEL_KMH[level], usual), rough = gravelShare(road.surface);
+  // In the fast countries: bends at TWISTY_KMH and the rest at up to FAST_KMH, but the whole road never quicker than by the map service's own time.
+  const bendy = Math.min(road.twisty_km ?? 0, road.route_km), rest = road.route_km - bendy;
+  const all = Math.max(road.route_km / tar, rest / FAST_KMH + bendy / bends), open = rest > 0.5 ? rest / (all - bendy / bends) : tar;
   const cumKm = [0], cumH = [0];
   km.forEach((d, i) => {
-    const s = fast[i] ? 0 : twisty(cumKm[i] + (d * scale) / 2), g = rough(cumKm[i], cumKm[i] + d * scale);
+    const s = twisty(cumKm[i] + (d * scale) / 2), g = rough(cumKm[i], cumKm[i] + d * scale);
+    const other = fast[i] ? open : slow;
     cumKm.push(cumKm[i] + d * scale);
-    cumH.push(cumH[i] + d * scale * (s / bends + (1 - s) * (g / gravel + (1 - g) / (fast[i] ? tar : slow))));
+    cumH.push(cumH[i] + d * scale * (s / bends + (1 - s) * (g / Math.min(gravel, other) + (1 - g) / other)));
   });
   const between = (xs: number[], ys: number[], x: number) => {
     if (x <= 0) return 0;
@@ -118,7 +126,7 @@ export function rideClock(road: Road, level: Level): Clock {
   return { total: cumH[cumH.length - 1], at, reach: (from, hours) => between(cumH, cumKm, at(from) + hours) };
 }
 
-/** Riding minutes for a road in a fast country: the map service's, but never faster than FAST_KMH. */
+/** Riding minutes for a road in a fast country: the map service's, but never faster than FAST_KMH. Without the bends, which rideClock adds. */
 export const minutesOf = (r: { route_km: number; ride_min?: number }) => Math.max(r.ride_min ?? 0, (r.route_km / FAST_KMH) * 60) || 1;
 
 /** Km an hour on the tar of a road: on our own road (lib/finder.ts) slower through towns, else the map service's average. */

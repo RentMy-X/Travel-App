@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { saveSleepAndPlans, setCamping, setGroup, setGroupLevel, setSupportVehicle } from "@/app/actions";
+import { setCamping, setGroup, setGroupLevel, setSupportVehicle } from "@/app/actions";
 import type { RoadLike, Vehicle } from "@/lib/types";
 import { type Level, levelFor, levelName, upTo } from "@/lib/levels";
 import { ROADS } from "@/lib/roads";
 import { SURFACE_NOTE } from "@/lib/gravel";
 import type { Step } from "@/lib/tripSteps";
 import { isUndated } from "@/lib/dates";
-import { RowBody } from "./Screen";
+import { RowBody, RowLink } from "./Screen";
+import type { Sleep } from "./SleepSteps";
 import Option from "./Option";
 import { kmOf, OwnOption } from "./OwnKm";
 import { type Pace as PaceKind, ownWrong } from "@/lib/limits";
@@ -31,57 +32,6 @@ export function Fold({ title, sub, action = "Change", start = false, children }:
         <RowBody title={title} sub={sub} right={<span className="font-semibold text-sea-dark">{open ? "Close" : action}</span>} />
       </button>
       {open && <div className="pt-1 pb-5">{children(() => setOpen(false))}</div>}
-    </div>
-  );
-}
-
-function Chips({ options, isOn, pick }: { options: string[]; isOn: (o: string) => boolean; pick: (o: string) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((o) => <button key={o} type="button" aria-pressed={isOn(o)} className={`chip ${isOn(o) ? "chip-on" : ""}`} onClick={() => pick(o)}>{o}</button>)}
-    </div>
-  );
-}
-
-type Sleep = { id: number; place: string; nights: string; accommodation: string | null };
-
-function SleepAndPlans({ tripId, stays, activities, accommodations, allActivities, onDone }: {
-  tripId: number; stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[]; onDone: () => void;
-}) {
-  const [sleeps, setSleeps] = useState(stays);
-  const [acts, setActs] = useState(activities);
-  const [other, setOther] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useWork();
-  const actList = [...new Set([...allActivities, ...acts])];
-  const set = (id: number, accommodation: string | null) => setSleeps(sleeps.map((s) => (s.id === id ? { ...s, accommodation } : s)));
-  return (
-    <div className="space-y-5">
-      {sleeps.map((s) => (
-        <div key={s.id} className="space-y-2">
-          <p className="font-semibold">{s.place} <span className="font-normal text-muted">{s.nights}</span></p>
-          <Chips options={accommodations} isOn={(o) => s.accommodation === o} pick={(o) => set(s.id, s.accommodation === o ? null : o)} />
-          <input className="input" aria-label={`Another kind of place in ${s.place}`} placeholder="Or type another" value={accommodations.includes(s.accommodation ?? "") ? "" : s.accommodation ?? ""} onChange={(e) => set(s.id, e.target.value || null)} />
-        </div>
-      ))}
-      <div className="space-y-2">
-        <p className="font-semibold">Anything planned?</p>
-        <Chips options={actList} isOn={(o) => acts.includes(o)} pick={(o) => setActs(acts.includes(o) ? acts.filter((x) => x !== o) : [...acts, o])} />
-        <div className="flex gap-2">
-          <input className="input" placeholder="Add another activity" value={other} onChange={(e) => setOther(e.target.value)} />
-          <button type="button" className="btn-ghost" disabled={!other.trim()} onClick={() => { setActs([...new Set([...acts, other.trim()])]); setOther(""); }}>Add</button>
-        </div>
-      </div>
-      <button type="button" className="btn w-full" disabled={pending}
-        onClick={() => run(async () => {
-          setError(null);
-          const r = await saveSleepAndPlans(tripId, sleeps.map(({ id, accommodation }) => ({ id, accommodation })), other.trim() ? [...acts, other.trim()] : acts);
-          if (r.error) setError(r.error); else onDone();
-        })}>
-        {pending ? <Busy>Saving…</Busy> : "Save"}
-      </button>
-      {error && <p className="font-semibold text-alert">{error}</p>}
-      <p className="muted">Your packing list and clothing follow. Items you have already packed stay on the list.</p>
     </div>
   );
 }
@@ -198,7 +148,7 @@ export default function TripDetails(p: {
   tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
   support: boolean | null; // null: not a motorcycle trip
-  stays: Sleep[]; activities: string[]; accommodations: string[]; allActivities: string[];
+  stays: Sleep[]; activities: string[];
   roads: { value: RoadLike; replans: boolean; other: number } | null; // null: none of it lies where the app can look for roads
   month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean;
   levels: { own: Level; group: Level | null } | null; // null: not in a group, or no gravel on the way
@@ -248,9 +198,8 @@ export default function TripDetails(p: {
         {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "With No, the camping gear comes off your packing list, except what you have already packed." : undefined}
           options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}
       </Fold>
-      <Fold title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"} action={places || p.activities.length ? "Change" : "Fill in"}>
-        {(close) => <SleepAndPlans {...p} onDone={close} />}
-      </Fold>
+      <RowLink href={`/trips/${p.tripId}/details/sleep`} title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"}
+        right={<span className="font-semibold text-sea-dark">{places || p.activities.length ? "Change" : "Fill in"}</span>} />
     </section>
   );
 }
