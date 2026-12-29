@@ -19,6 +19,7 @@
 html, body { background: var(--color-paper); color: var(--color-ink); }
 :root { --trip-bar-h: 68px; } /* the bar at the bottom inside a trip */
 :root { --beta-h: 0px; }
+[role="dialog"] { --beta-h: 0px; } /* a screen on top of everything covers the banner, so its heading starts at the very top */
 :root:has(#beta-bar) { --beta-h: 44px; } /* the green Beta banner at the top (BetaBar) */
 body { -webkit-tap-highlight-color: transparent; }
 

@@ -6,6 +6,7 @@ import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
 import PickArea, { type Area } from "./PickArea";
 import PlacePicker, { useTodos } from "./PlacePicker";
+import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
@@ -29,8 +30,8 @@ function Count({ label, value, min, onChange }: { label: string; value: number; 
 }
 
 /** One of the four ways to make a trip longer (picked on the "Add to this trip" screen). Later days move back where needed. */
-export default function AddDays({ kind, firstStopId, tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, home, firstStop, accommodations }: {
-  kind: AddKind;
+export default function AddDays({ kind, back, title, sub, firstStopId, tripId, start: tripStart, end: tripEnd, today, stops, departures, endPlace, home, firstStop, accommodations }: {
+  kind: AddKind; back: string; title: string; sub: string;
   firstStopId?: number | null; // the stop to start with, for extra nights
   tripId: number;
   start: string; end: string; today: string;
@@ -70,6 +71,11 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
     : kind === "extend" && !place && !(stayLonger && extra >= 1) ? `First choose where you ride to, or stay longer in ${endPlace}.`
     : null;
   const ready = !missing;
+  // A new stop takes three short screens, so that nothing sits below the edge (Jesse, Dec 29): which ride and place, the nights, how the trip grows.
+  // Without dates there is nothing to choose on the last one, so its button is on the second.
+  const [step, setStep] = useState(0);
+  const steps = kind === "stop" ? (isUndated(tripStart) ? 2 : 3) : 1, last = step === steps - 1;
+  const go = (n: number) => { setStep(n); window.scrollTo(0, 0); };
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
   const undated = isUndated(tripStart);
@@ -96,7 +102,9 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   );
 
   return (
-    <div className="space-y-4">
+    <>
+    <ScreenHead title={title} sub={steps > 1 ? `Step ${step + 1} of ${steps}` : sub} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back })} />
+    <Screen>
 
       {kind === "nights" && (
         <>
@@ -112,7 +120,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
         </>
       )}
 
-      {kind === "stop" && (
+      {kind === "stop" && step === 0 && (
         <>
           <p className="label">On which ride?</p>
           <div className="flex flex-wrap gap-2">
@@ -122,13 +130,18 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
           </div>
           {/* The chosen ride, or all of the trip's stops while none is chosen. Another ride is another map. */}
           <PickArea {...(at?.area ?? { places: departures.flatMap((d) => d.area?.places ?? []) })}><PlacePicker key={legId} label="New stop" onTodo={(t) => onTodo("place", t)} value={place} onChange={setPlace} /></PickArea>
+        </>
+      )}
+      {kind === "stop" && step === 1 && place && (
+        <>
+          <h2 className="h2">{short(place.name)}</h2>
           <Count label="Nights there" value={n} min={1} onChange={setN} />
           {accChips}
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] leading-snug">
             <input type="checkbox" className="size-5 shrink-0 accent-sea" checked={mustBe} onChange={(e) => setMustBe(e.target.checked)} />
             <span>I have to be there on exactly {n > 1 ? "these days" : "this day"}</span>
           </label>
-          <p className="muted">You ride to the new stop and carry on after {n} night{n > 1 ? "s" : ""}.</p>
+          {!undated && <p className="muted">You carry on after {n} night{n > 1 ? "s" : ""}.</p>}
         </>
       )}
 
@@ -170,10 +183,10 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
       )}
 
       {missing && <p className="font-medium" role="status">{missing}</p>}
-      {grows ? (
+      {!last ? <button type="button" className="btn w-full" disabled={!ready} onClick={() => go(step + 1)}>Next</button> : grows ? (
         pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
           <div className="space-y-2">
-            {!undated && <p className="label">How should the trip grow?</p>}
+            {!undated && (kind === "stop" ? <h2 className="h2 pb-1">How should the trip grow?</h2> : <p className="label">How should the trip grow?</p>)}
             {fixed && <p className="muted">{fixed.place} is fixed on {fixed.days}. {canEarlier ? "Starting earlier keeps it there." : "Ending later moves it."}</p>}
             <button type="button" className={fixed && canEarlier ? "btn-ghost w-full" : "btn w-full"} disabled={!ready} onClick={() => save("later")}>
               {undated ? `Make the trip ${daysBetween(tripStart, tripEnd) + 1 + n} days` : <>End later: {fmtRange(tripStart, addDays(tripEnd, n))}</>}
@@ -186,6 +199,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
             <p className="muted">
               {undated ? "The" : "End later: the"} days after the stop move back {n} day{n > 1 ? "s" : ""}.
               {canEarlier ? ` Start earlier: the days up to the stop move ${n} day${n > 1 ? "s" : ""} earlier, the end date stays.` : ""}
+              {undated && kind === "stop" ? " New or changed days are planned by themselves." : ""}
             </p>
           </div>
         )
@@ -193,7 +207,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
         <button type="button" className="btn w-full" disabled={!ready || pending} onClick={() => save()}>{pending ? <Busy>Saving…</Busy> : kind === "extend" && isHome ? "Add ride home" : "Add days"}</button>
       )}
       {note}
-      <p className="muted">New or changed days are planned by themselves.</p>
-    </div>
+      {last && !(undated && kind === "stop") && <p className="muted">New or changed days are planned by themselves.</p>}
+    </Screen>
+    </>
   );
 }
