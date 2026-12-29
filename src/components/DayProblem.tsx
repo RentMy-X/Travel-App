@@ -16,6 +16,7 @@ import LongDay, { sleepHref } from "./LongDay";
 import { lateVisit, VISIT_TEXT } from "@/lib/visits";
 import { Busy } from "./Spinner";
 import { hoursText, limitState } from "@/lib/limits";
+import { shorterText } from "@/lib/gravel";
 import { useUnits } from "./UnitsProvider";
 
 export const FERRY_TIMES = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
@@ -129,7 +130,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
       const via = (t?: string[], d = "") => (t?.length ? `Via ${t.join(" and ")}` : d);
       return (
         <section className="problem">
-          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {u.gap(a.long_km, a.short_km)} shorter. The shorter road may include {a.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}.</p></div>
+          <div><H>Two roads for this day</H><p className="mt-1 leading-snug">One is {u.gap(a.long_km, a.short_km)} shorter. {shorterText(f, u)}</p></div>
           <button type="button" className="btn w-full" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `${via(a.short_via, "The shorter road")}, ${u.d(a.short_km)}`)}</button>
           <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `${via(a.long_via, "The usual road")}, ${u.d(a.long_km)}`)}</button>
           {err}
@@ -138,7 +139,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
     }
     return (
       <section className="problem">
-        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {u.d(a.long_km)}. A shorter one of {u.d(a.short_km)} may include gravel or dirt road riding, or a smaller border post.</p></div>
+        <div><H>Two ways to ride this day</H><p className="mt-1 leading-snug">The usual route is {u.d(a.long_km)}. A shorter one of {u.d(a.short_km)} is possible too. {shorterText(f, u, "the shorter route")}</p></div>
         <button type="button" className="btn w-full" disabled={pending} onClick={() => run("long", () => setRouteChoice(leg.id, "long"))}>{label("long", `Keep the usual route (${u.d(a.long_km)})`)}</button>
         <button type="button" className="btn w-full !bg-ink" disabled={pending} onClick={() => run("short", () => setRouteChoice(leg.id, "short"))}>{label("short", `Take the shorter route (${u.d(a.short_km)})`)}</button>
         {err}

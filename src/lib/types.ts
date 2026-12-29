@@ -126,7 +126,9 @@ export type FuelPlan = {
     /** "shorter": a clearly shorter road than the quickest one (towns where each runs), not a long way round. */
     kind?: "shorter"; short_via?: string[]; long_via?: string[]; short_border?: boolean;
     /** The line of the road the plan does not use, for the map while the rider still has to choose. */
-    other?: [number, number][] };
+    other?: [number, number][];
+    /** Gravel on the shorter road, while the rider still has to choose. Null outside the area of the data (gravel.ts inArea). */
+    surface?: Surface | null };
   /**
    * The rider wants mostly tar or mostly gravel (Jesse, Dec 27; fuel.ts liked). `found`: false when the app could not look for such a road.
    * `guide`: this is another road than the usual one, and these spots keep Google Maps on it. `park_km`: on small roads in a national park.

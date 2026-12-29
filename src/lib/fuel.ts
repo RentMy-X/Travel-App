@@ -9,7 +9,7 @@ import { closerParts, crossesElsewhere } from "./borders";
 import { shortFerry, shortSail } from "./ferry";
 import { fastNear } from "./hours";
 import { twisty } from "./twisty";
-import { gravelKm, unknownKm, type Fix, type Surface } from "./gravel";
+import { gravelKm, inArea, unknownKm, type Fix, type Surface } from "./gravel";
 import { surfaceOf } from "./surface";
 import { sideRoads } from "./sideRoad";
 import { findRoad, guides, type RoadPref } from "./finder";
@@ -55,7 +55,7 @@ export type RouteChoice = "short" | "long" | null;
 /** Ferry or road (Jesse, Dec 24): the road route is used unless the rider picks the ferry, there is no other way, or a short ferry saves a long detour (Dec 27). */
 export type FerryChoice = "ferry" | "road" | null;
 export type FerryInfo = NonNullable<FuelPlan["ferry"]>;
-type Routed = { line: [number, number][]; km: number; min?: number; tarKmh?: number | null; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>;
+type Routed = { line: [number, number][]; km: number; min?: number; tarKmh?: number | null; note?: string; alt?: NonNullable<FuelPlan["route_alt"]>; altLine?: [number, number][]; // the shorter road in full detail, while the rider still has to choose
   ferry?: FerryInfo; sea?: [number, number][]; pref?: FuelPlan["pref"]; calm?: FuelPlan["calm"] };
 
 /** Km along the line of each ferry crossing, [from, to]. */
@@ -144,9 +144,9 @@ async function route(points: Place[], choice: RouteChoice = null, ferryChoice: F
   try {
     const o = await osrm(points);
     if (o.km < g.km * 0.85 && !o.ferries.length) {
-      const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice };
-      if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(o.line) }) } };
-      return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). It may include gravel or dirt road riding, or a smaller border post: check it before you go.` };
+      const alt = { short_km: Math.round(o.km), long_km: Math.round(g.km), decided: !!choice, ...(inArea(o.line) ? { short_border: crossesElsewhere(o.line, g.line) } : {}) };
+      if (choice !== "short") return { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(o.line) }) }, ...(choice ? {} : { altLine: o.line }) };
+      return { ...o, alt: { ...alt, chosen: "short" }, note: `You chose the shorter route of ${Math.round(o.km)} km (the usual one is ${Math.round(g.km)} km). Check it before you go.` };
     }
   } catch (e) { console.error("OSRM check failed", e); }
   return g;
@@ -166,21 +166,21 @@ export async function shorterRoad(points: Place[], g: { line: [number, number][]
   // Jesse (Dec 25): warn that the shorter road may be rougher; name a smaller border post when it crosses a border somewhere the usual road does not.
   const shortBorder = crossesElsewhere(s.line, g.line);
   const alt = { short_km: Math.round(s.km), long_km: Math.round(g.km), decided: !!choice, kind: "shorter" as const, short_via: shortVia, long_via: longVia, short_border: shortBorder };
-  return choice === "short" ? { line: s.line, km: s.km, min: s.min, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(s.line) }) } };
+  return choice === "short" ? { line: s.line, km: s.km, min: s.min, alt: { ...alt, chosen: "short" } } : { ...g, alt: { ...alt, chosen: "long", ...(choice ? {} : { other: thinLine(s.line) }) }, ...(choice ? {} : { altLine: s.line }) };
 }
 
 /** The line as it is stored: a point about every 1 km. */
-const thinLine = (line: [number, number][]) => sample(line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
+export const thinLine = (line: [number, number][]) => sample(line, 1).map((s) => [+s.pt[0].toFixed(4), +s.pt[1].toFixed(4)] as [number, number]);
 
 /**
- * The road a day's plan does not use, while the rider still has to choose (Jesse, Dec 26: both on the map). For plans
- * made before that line was stored; null when the map service now gives a different road than the one on the button.
+ * The road a day's plan does not use, while the rider still has to choose (Jesse, Dec 26: both on the map), in full detail. For plans
+ * made before its line or its surface was stored; null when the map service now gives a different road than the one on the button.
  */
 export async function otherRoad(points: Place[], f: FuelPlan): Promise<[number, number][] | null> {
   const a = f.route_alt;
   const r = f.ferry ? await gRoute(points) : a?.kind === "shorter" ? await gRoute(points, false, "short") : await osrm(points);
   const km = f.ferry ? f.ferry.ride_km + f.ferry.sea_km : a?.short_km;
-  return km && Math.abs(r.km - km) <= 5 ? thinLine(r.line) : null;
+  return km && Math.abs(r.km - km) <= 5 ? r.line : null;
 }
 
 /** Up to two towns on `a` where it runs more than 8 km away from `b` (to tell the two roads apart). */
@@ -208,7 +208,7 @@ export async function roadOf(points: Place[], f: FuelPlan, fixes: Fix[] = []): P
 }
 
 /** Surfaces are extra: a day is planned without them when the file can't be read. Undefined: look again later. */
-async function surfaces(r: Routed, fixes: Fix[] = []): Promise<{ surface?: Surface | null }> {
+async function surfaces(r: Pick<Routed, "line" | "km" | "sea">, fixes: Fix[] = []): Promise<{ surface?: Surface | null }> {
   try { return { surface: await surfaceOf(r.line, Math.round(r.km), fixes, r.sea) }; } catch (e) { console.error("Road surfaces failed", e); return {}; }
 }
 
@@ -591,7 +591,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     ...(r.min ? { ride_min: Math.round(r.min) } : {}),
     ...(r.tarKmh !== undefined ? { tar_kmh: r.tarKmh } : {}),
     ...(r.note ? { route_note: r.note } : {}),
-    ...(r.alt ? { route_alt: r.alt } : {}),
+    ...(r.alt ? { route_alt: { ...r.alt, ...(r.altLine ? await surfaces({ line: r.altLine, km: r.alt.short_km }, opts.fixes) : {}) } } : {}),
     ...(r.pref ? { pref: r.pref } : {}),
     ...(r.calm ? { calm: r.calm } : {}),
     ...(r.ferry ? { ferry: r.ferry } : {}),
