@@ -12,6 +12,7 @@ import BikeIcon from "./BikeIcon";
 import MyTripsButton from "./MyTripsButton";
 import Option from "./Option";
 import { kmOf, OwnOption } from "./OwnKm";
+import PickArea from "./PickArea";
 import PlacePicker from "./PlacePicker";
 import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
@@ -252,7 +253,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   return (
     <>
       <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of 3`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
-      <Screen className="space-y-6 !pb-40">
+      <PickArea places={[p.start, ...(p.shape === "loop" ? p.loop : [...(p.suggest ? via : p.there), ...p.back]).map((s) => s.place), p.shape === "loop" ? null : p.destination]}><Screen className="space-y-6 !pb-40">
         {resumed && (
           <p className="flex items-center justify-between gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1 text-[15px] leading-snug">
             <span>Your answers from last time are still here.</span><button type="button" className="lnk shrink-0" onClick={startOver}>Start over</button>
@@ -391,7 +392,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
             {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
           </>
         )}
-      </Screen>
+      </Screen></PickArea>
 
       <div className="fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-xl px-5 py-3">

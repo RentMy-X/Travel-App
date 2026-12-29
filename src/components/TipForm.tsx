@@ -10,6 +10,7 @@ import { shrinkPhoto } from "@/lib/photo";
 import { askConfirm } from "./Confirm";
 import Icon from "./Icon";
 import Option from "./Option";
+import PickArea from "./PickArea";
 import PlacePicker from "./PlacePicker";
 import { ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
@@ -111,11 +112,11 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
         {picking ? (
           <section className="space-y-2">
             <h2 className="h2">Where is it?</h2>
-            <PlacePicker label="A town, a place name or a spot on the map" value={null} onChange={(p) => {
+            <PickArea places={[t.lat != null ? { lat: t.lat, lon: t.lon! } : null]}><PlacePicker label="A town, a place name or a spot on the map" value={null} onChange={(p) => {
               if (!p) return;
               set({ lat: p.lat, lon: p.lon, place: p.name, source: "place", accuracy_m: null, station: false, noStation: false, radius_m: 300 });
               setSpot({ lat: p.lat, lon: p.lon }); setPicking(false);
-            }} />
+            }} /></PickArea>
             {t.lat != null && <button type="button" className="lnk" onClick={() => setPicking(false)}>Keep the place it had</button>}
           </section>
         ) : (

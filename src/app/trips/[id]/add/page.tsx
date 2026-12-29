@@ -3,6 +3,7 @@ import AddDays, { type AddKind } from "@/components/AddDays";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { addDays, daysBetween, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { dayNo, short } from "@/lib/tripSteps";
+import { rideArea } from "@/lib/pickArea";
 import { fixedAround } from "@/lib/fixedDays";
 import { loadTrip, options } from "@/lib/trips";
 
@@ -34,7 +35,7 @@ export default async function Add({ params, searchParams }: { params: Promise<{ 
         <Screen>
           <AddDays kind={kind} firstStopId={legs.find((l) => String(l.id) === q.stop)?.id} tripId={trip.id} start={start} end={end} today={today()} accommodations={await options("accommodation")}
             stops={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: short(l.to_place.name), nights: nightsAt(l), ...around(l, true) }))}
-            departures={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: `${short(l.from_place.name)} to ${short(l.to_place.name)}`, nights: 0, ...around(l, false) }))}
+            departures={legs.map((l) => ({ legId: l.id, label: dayNo(start, l.day), place: `${short(l.from_place.name)} to ${short(l.to_place.name)}`, nights: 0, area: rideArea(l), ...around(l, false) }))}
             endPlace={last} home={legs.length && home !== last ? legs[0].from_place : null} firstStop={legs.length ? short(legs[0].to_place.name) : ""} />
         </Screen>
       </>

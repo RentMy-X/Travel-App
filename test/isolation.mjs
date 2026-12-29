@@ -51,6 +51,7 @@ const APIS = {
   "/api/alerts": { list: true, tries: () => [["/api/alerts"]] },
   "/api/route-km": { any: true, tries: () => [["/api/route-km", json({})]] },
   "/api/tips/near": { any: true, tries: () => [["/api/tips/near"]] },
+  "/api/here": { any: true, tries: () => [["/api/here"]] },
   "/api/tips": { list: true, tries: (o) => [["/api/tips"], ["/api/tips", json({ client_id: uuid(o + 1), deleted: true })], ["/api/tips", json({ client_id: uuid(o + 1), lat: 1, lon: 1, type: "food", place: "Taken over", note: "Taken over" })],
     ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
   "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },

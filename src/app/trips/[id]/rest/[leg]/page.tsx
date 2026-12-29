@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import FixedMark from "@/components/FixedMark";
+import PickArea from "@/components/PickArea";
+import { rideArea } from "@/lib/pickArea";
 import RestDay from "@/components/RestDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { iso, tripDay } from "@/lib/dates";
@@ -30,8 +32,8 @@ export default async function Rest({ params }: { params: Promise<{ id: string; l
             <p className="text-[17px] font-semibold">{tripDay(start, d).replace(" · ", ", ").replace(/, (\d)/, " $1")}</p>
             <p className="muted">No riding, or local riding only.</p>
             {run.next.mode !== "air" && (
-              <RestDay legId={run.next.id} day={d} dayLabel={dayNo(start, d).toLowerCase()}
-                stops={laterEnds(t, j, d, true).filter((x) => x.place.name === run.next.to_place.name || x.km <= (x.home ? homeTo : reach))} />
+              <PickArea {...rideArea(run.next)}><RestDay legId={run.next.id} day={d} dayLabel={dayNo(start, d).toLowerCase()}
+                stops={laterEnds(t, j, d, true).filter((x) => x.place.name === run.next.to_place.name || x.km <= (x.home ? homeTo : reach))} /></PickArea>
             )}
           </section>
         ))}
