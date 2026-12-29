@@ -4,6 +4,7 @@ import { Busy } from "./Spinner";
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import MyTripsButton from "./MyTripsButton";
+import PickArea from "./PickArea";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
@@ -166,7 +167,7 @@ export default function Wizard(props: {
       )}
 
       {step === "places" && (
-        <section className="space-y-4">
+        <PickArea places={[d.start, ...(d.direction === "circular" ? d.stops.map((s) => s.place) : [...d.via.filter((v) => v.name), d.destination])]}><section className="space-y-4">
           <h2 className="h1">Where?</h2>
           <div id="pick-start"><PlacePicker label="Start" value={d.start} onChange={(p) => { setHint(null); set({ start: p }); }} recent={props.recent} /></div>
           {d.direction === "circular" ? (
@@ -216,7 +217,7 @@ export default function Wizard(props: {
               {d.mode !== "air" && <p className="muted">Via points steer the route for fuel stops. Match them to the route in your GPS app.</p>}
             </>
           )}
-        </section>
+        </section></PickArea>
       )}
 
       {step === "dates" && (

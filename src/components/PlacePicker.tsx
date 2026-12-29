@@ -2,11 +2,12 @@
 
 import { Busy } from "./Spinner";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { MapLoading } from "./Spinner";
 import { searchPlaces } from "@/app/actions";
 import type { Place } from "@/lib/types";
+import { usePickArea } from "./PickArea";
 
 // Where the phone is, for listing the closest places first. Asked once per visit; null if the rider says no.
 let here: Promise<[number, number] | null> | null = null;
@@ -22,6 +23,9 @@ function whereAmI(): Promise<[number, number] | null> {
   return here;
 }
 
+/** The same, or else roughly where the internet connection is. */
+const roughly = async () => (await whereAmI()) ?? ((await fetch("/api/here", { signal: AbortSignal.timeout(6000) }).then((r) => r.json()).catch(() => null)) as { at?: [number, number] | null } | null)?.at ?? null;
+
 const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <MapLoading className="mt-2 h-72 rounded-xl" /> });
 
 /** Search OpenStreetMap for a town, suburb (the rider may, the app itself names cities only: lib/cities.ts), small place or place to stay, and pick one. */
@@ -35,6 +39,16 @@ export default function PlacePicker({
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [pickOnMap, setPickOnMap] = useState(false);
+  const area = usePickArea(), found = hits?.[0] ? [hits[0].lat, hits[0].lon] as [number, number] : null;
+  // Only a map with nothing else to open on needs to know where the rider is; undefined until that is known.
+  const [near, setNear] = useState<[number, number] | null | undefined>(undefined);
+  const lost = !area.line && !found && !area.places?.some(Boolean), wait = pickOnMap && lost && near === undefined;
+  useEffect(() => {
+    if (!wait) return;
+    let live = true;
+    roughly().then((p) => { if (live) setNear(p); });
+    return () => { live = false; };
+  }, [wait]);
 
   const search = () =>
     start(async () => {
@@ -89,8 +103,9 @@ export default function PlacePicker({
       )}
       {err && <p className="mt-2 text-sm text-alert">{err}</p>}
       {!pickOnMap && <button type="button" className="mt-1 lnk" onClick={() => setPickOnMap(true)}>Can&apos;t find it? Pick it on the map</button>}
-      {pickOnMap && (
-        <MapPick initialName={q} center={hits?.[0] ? [hits[0].lat, hits[0].lon] : null}
+      {wait && <MapLoading className="mt-2 h-72 rounded-xl" />}
+      {pickOnMap && !wait && (
+        <MapPick typed={q} area={area} found={found} here={near ?? null}
           onPick={(p) => { onChange(p); setPickOnMap(false); setHits(null); setQ(""); }} onCancel={() => setPickOnMap(false)} />
       )}
       {hits && hits.length > 0 && (
