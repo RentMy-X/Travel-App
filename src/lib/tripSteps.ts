@@ -21,7 +21,7 @@ export const short = (n: string) => n.split(",")[0];
 function gravelOf(days: FuelPlan[]): string {
   const all = days.map(shorterGravel), one = days.length === 1;
   if (all.some((x) => x.gravel)) return one ? " The shorter one has some gravel or dirt road." : " Some of the shorter ones have gravel or dirt road.";
-  return all.some((x) => x.unknown) ? ` The app doesn't know the road surface ${one && all[0].all ? "there" : "everywhere"}.` : "";
+  return all.some((x) => x.unknown) ? one && all[0].all ? " The road surface there isn't known." : " Not all of the road surface is known." : "";
 }
 /** What a day without a ride to another town is called (Jesse, Dec 26). */
 export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${short(town)}` : ""}`;

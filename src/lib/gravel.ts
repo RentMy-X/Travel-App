@@ -65,7 +65,7 @@ export function shorterText(f: FuelPlan, u: Units, road = "the shorter road"): s
   const a = f.route_alt!, { gravel, unknown, all } = shorterGravel(f), border = a.short_border ?? a.kind !== "shorter";
   return [
     gravel && `About ${u.d(gravel)} of ${road} is gravel or dirt road.`,
-    all ? "The app doesn't know the road surface here, so check it before you go." : unknown && `The app doesn't know the surface of ${gravel ? "another " : ""}${u.d(unknown)}${gravel ? "" : ` of ${road}`}, so check it before you go.`,
+    all ? "The road surface here isn't known, so check it before you go." : unknown && `The surface of ${gravel ? "another " : ""}${u.d(unknown)}${gravel ? "" : ` of ${road}`} isn't known, so check it before you go.`,
     border && `${road[0].toUpperCase()}${road.slice(1)} may use a smaller border post.`,
   ].filter(Boolean).join(" ");
 }

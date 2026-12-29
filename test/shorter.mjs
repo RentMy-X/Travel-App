@@ -31,11 +31,11 @@ const { unitsFor, METRIC } = await import("../src/lib/units.ts");
 // ---------- The texts ----------
 const u = unitsFor(METRIC), s = (gravel, unknown) => ({ v: 1, sig: "", told: [], gravel: gravel ? [[0, gravel, gravel]] : [], unknown: unknown ? [[0, unknown, unknown]] : [] });
 const alt = (surface, more = {}) => ({ route_alt: { short_km: 100, long_km: 150, chosen: "long", decided: false, kind: "shorter", surface, ...more } });
-const NOT_KNOWN = "The app doesn't know the road surface here, so check it before you go.";
+const NOT_KNOWN = "The road surface here isn't known, so check it before you go.";
 assert.equal(shorterText(alt(s(0, 0)), u), "");
 assert.equal(shorterText(alt(s(35, 0)), u), "About 35 km of the shorter road is gravel or dirt road.");
-assert.equal(shorterText(alt(s(35, 12)), u), "About 35 km of the shorter road is gravel or dirt road. The app doesn't know the surface of another 12 km, so check it before you go.");
-assert.equal(shorterText(alt(s(0, 12)), u), "The app doesn't know the surface of 12 km of the shorter road, so check it before you go.");
+assert.equal(shorterText(alt(s(35, 12)), u), "About 35 km of the shorter road is gravel or dirt road. The surface of another 12 km isn't known, so check it before you go.");
+assert.equal(shorterText(alt(s(0, 12)), u), "The surface of 12 km of the shorter road isn't known, so check it before you go.");
 for (const x of [null, undefined, s(0, 100)]) assert.equal(shorterText(alt(x), u), NOT_KNOWN);
 assert.equal(shorterText(alt(s(0, 0), { short_border: true }), u), "The shorter road may use a smaller border post.");
 assert.equal(shorterText(alt(null, { kind: undefined }), u), `${NOT_KNOWN} The shorter road may use a smaller border post.`);
@@ -94,7 +94,7 @@ try {
   await day(P("Ceres, Western Cape", -33.369, 19.311), P("Sutherland, Northern Cape", -32.393, 20.662));
   let p = await open(DAY); await box(p).getByText("Two roads for this day").waitFor({ timeout: 60000 });
   let t = await box(p).innerText(); console.log(t);
-  assert.match(t, /One is \d+ km shorter\. About 1\d\d km of the shorter road is gravel or dirt road\.\n/); assert(!/may include|doesn't know/.test(t));
+  assert.match(t, /One is \d+ km shorter\. About 1\d\d km of the shorter road is gravel or dirt road\.\n/); assert(!/may include|isn't known/.test(t));
   await shot(p, "1-gravel");
   p = await open("/trips/2001"); await p.getByText("The shorter one has some gravel or dirt road.").first().waitFor();
   // A plan from before this: looked up once more by itself.
@@ -109,13 +109,13 @@ try {
   await day(P("Bloemfontein, Free State", -29.1183, 26.2141), P("De Aar, Northern Cape", -30.6496, 24.0123));
   p = await open(DAY); await box(p).getByText("Two roads for this day").waitFor({ timeout: 60000 }); t = await box(p).innerText(); console.log(t);
   assert.match(t, /One is \d+ km shorter\.\n/); assert(!/gravel|dirt|surface/i.test(t)); await shot(p, "2-tar");
-  p = await open("/trips/2001"); await p.getByText("has a usual route and a shorter one.", { exact: false }).first().waitFor(); assert.equal(await p.getByText(/shorter one has some gravel|know the road surface/).count(), 0);
+  p = await open("/trips/2001"); await p.getByText("has a usual route and a shorter one.", { exact: false }).first().waitFor(); assert.equal(await p.getByText(/shorter one has some gravel|surface there|surface is known/).count(), 0);
 
   // Where the app has no data.
   await day(P("Santa Barbara, California", 34.4208, -119.6982), P("Monterey, California", 36.6002, -121.8947));
   p = await open(DAY); await box(p).getByText("Two roads for this day").waitFor({ timeout: 60000 }); t = await box(p).innerText(); console.log(t);
   assert(t.includes(`shorter. ${NOT_KNOWN}`)); assert(!/gravel/.test(t)); assert.equal((await plan()).route_alt.surface, null); await shot(p, "3-not-known");
-  p = await open("/trips/2001"); await p.getByText("The app doesn't know the road surface there.").first().waitFor();
+  p = await open("/trips/2001"); await p.getByText("The road surface there isn't known.").first().waitFor();
 
   // The usual road goes a long way round, and the second map service has a shorter one.
   await day(P("Oudtshoorn, Western Cape", -33.59, 22.2), P("Prince Albert, Western Cape", -33.2247, 22.0297));
