@@ -102,7 +102,7 @@ export async function createTrip(d: Draft): Promise<{ error: string } | void> {
   redirect(`/trips/${tripId}`);
 }
 
-/** A new trip from "Plan a trip" (three steps, Jesse Dec 25). The app fills in the overnight towns once the trip is open. */
+/** A new trip from "Plan a trip". The app fills in the overnight towns once the trip is open. */
 export async function createPlannedTrip(p: TripPlan): Promise<{ error: string } | void> {
   const name = p.name.trim().slice(0, NAME_MAX);
   if (!name) return { error: NO_NAME };
