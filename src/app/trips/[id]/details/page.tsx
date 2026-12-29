@@ -16,7 +16,7 @@ import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
-import { dayLimits, options, riderLevel, vehicles } from "@/lib/trips";
+import { dayLimits, riderLevel, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
 import { me } from "@/lib/riders";
@@ -35,8 +35,6 @@ export default async function Details({ params, searchParams }: { params: Promis
   const start = iso(trip.start_date), end = iso(trip.end_date);
   const limitOf = await dayLimits();
   const vs = await vehicles();
-  const accommodations = await options("accommodation");
-  const allActivities = await options("activity");
   // Versions (Reset): every version of this trip, oldest first.
   const versions = await sql<{ id: number; version: number; start_date: string; end_date: string }[]>`
     select id, version, start_date::text as start_date, end_date::text as end_date from travel.trips
@@ -75,7 +73,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}
           support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? trip.mode === "moto_support" : null}
           stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
-          activities={trip.activities} accommodations={accommodations} allActivities={allActivities}
+          activities={trip.activities}
           month={trip.month ?? null} group={!!trip.is_group} levels={trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null} camping={trip.camping ?? null}
           newTowns={newTownsStep(t, limitOf, today(), u)} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
           roads={bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null}

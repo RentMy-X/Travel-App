@@ -108,7 +108,7 @@ ok(!/THABO|2027-01/.test((await get(ADMIN, `/admin/beta/${TESTER}`)).text), "an 
 r = await act(TESTER, "answerRide", ["2027-01-08", true]); ok(/"ridden":2/.test(r.text), "the second day isn't counted");
 r = await get(TESTER, "/"); ok(r.text.includes("2 of 3 done") && !asks(r) && r.text.includes("How were your first rides?"), "after two days: no tick, still asks, or no questionnaire");
 await shot("4-first", TESTER, "/beta-test/first", "2027-01-09T16:00:00+02:00", async (p) => {
-  await p.getByRole("button", { name: "About right" }).click(); await p.getByRole("button", { name: "Send", exact: true }).click(); await p.waitForTimeout(500);
+  await p.getByRole("button", { name: "About right" }).click(); for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Next", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(500);
   ok(await p.getByText("Question 2 has no answer yet.").count() === 1, "a missing answer isn't pointed out"); });
 r = await act(TESTER, "sendFeedback", ["first", { days: "About right", fuel: "Something else" }], "/beta-test/first"); ok(/"missing":2/.test(r.text), "an answer that isn't there is taken");
 r = await act(TESTER, "sendFeedback", ["last", {}], "/beta-test/first"); ok(/closed/.test(r.text), "the last questionnaire is open in January");
