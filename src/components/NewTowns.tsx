@@ -10,11 +10,11 @@ import type { FixAsk, FixChoice } from "@/lib/fixedDays";
 import type { Progress } from "@/lib/progress";
 import { postProgress, whyFailed } from "@/lib/progressClient";
 
-type Props = { tripId: number; head?: string; title: string; sub: string; after?: string; reveal?: boolean; back?: boolean; pin?: { stayId: number; place: string; days: string } };
+type Props = { tripId: number; head?: string; title: string; sub: string; after?: string; back?: boolean; pin?: { stayId: number; place: string; days: string } };
 type Ask = { ask: FixAsk; plan: unknown; sig: string };
 
 /**
- * The question "New towns?" with its two answers. `pin`: the destination, with a tick to keep it on its days. `reveal` scrolls to it when it has just come up on a long page.
+ * The question "New towns?" with its two answers. `pin`: the destination, with a tick to keep it on its days.
  * `back`: the question is whether the way back passes a town again. Each question starts afresh: the box must never keep
  * the progress of the one before it (Jesse, Dec 26: a question without buttons).
  */
@@ -22,17 +22,15 @@ export default function NewTowns(p: Props) {
   return <Question key={`${p.back}:${p.title}`} {...p} />;
 }
 
-function Question({ tripId, head, title, sub, after, reveal = false, back = false, pin }: Props) {
+function Question({ tripId, head, title, sub, after, back = false, pin }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<"yes" | "keep" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [pinned, setPinned] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(later.current), []);
-  useEffect(() => { if (reveal) box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [reveal]);
 
   const answer = async (keep: boolean, fix?: FixChoice) => {
     if (busy) return;
@@ -55,9 +53,9 @@ function Question({ tripId, head, title, sub, after, reveal = false, back = fals
   };
 
   const working = busy === "yes";
-  if (ask && !busy) return <div ref={box}><FixedQuestion ask={ask.ask} pick={(k) => answer(false, k)} keep={back ? "Keep it that way" : "Keep my towns"} onKeep={() => { setAsk(null); answer(true); }} /></div>;
+  if (ask && !busy) return <div><FixedQuestion ask={ask.ask} pick={(k) => answer(false, k)} keep={back ? "Keep it that way" : "Keep my towns"} onKeep={() => { setAsk(null); answer(true); }} /></div>;
   return (
-    <div ref={box} className="space-y-3.5">
+    <div className="space-y-3.5">
       <div>
         {head && !working && <p className="text-sm font-semibold text-sea-dark">{head}</p>}
         <h2 className="mt-0.5 mb-1 text-2xl leading-tight font-bold">{working ? (back ? "Planning your way home" : "Choosing new towns") : title}</h2>

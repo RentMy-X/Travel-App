@@ -15,10 +15,8 @@ export default async function OwnItemPage({ params }: { params: Promise<{ id: st
   if (!i && id !== "new") notFound();
   const back = "/settings/packing";
   return (
-    <>
-      <ItemForm target={{ on: "own", id: i ? Number(i.id) : 0 }} categories={await categories()} activities={await options("activity")}
-        admin={!i?.default_id && (await isAdmin())} start={i && toInput(i)} done={back} />
-      {i?.active && <RemoveButton action={setOwnActive.bind(null, i.id, false)} back={back} title={i.name} question="Take it off your list?" note="It no longer comes along on new trips. Trips that have it keep it, and you can put it back.">Take it off my list</RemoveButton>}
-    </>
+    <ItemForm target={{ on: "own", id: i ? Number(i.id) : 0 }} categories={await categories()} activities={await options("activity")}
+      admin={!i?.default_id && (await isAdmin())} start={i && toInput(i)}
+      done={back} remove={i?.active && <RemoveButton action={setOwnActive.bind(null, i.id, false)} back={back} title={i.name} question="Take it off your list?" note="It no longer comes along on new trips. Trips that have it keep it, and you can put it back.">Remove</RemoveButton>} />
   );
 }

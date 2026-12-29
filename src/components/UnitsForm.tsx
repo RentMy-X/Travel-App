@@ -18,13 +18,13 @@ export default function UnitsForm({ now }: { now: UnitChoice }) {
   const set = (c: Partial<UnitChoice>) => { setPick({ ...pick, ...c }); setSaved(false); };
   return (
     <div className="space-y-6">
-      <section className="space-y-3" role="group" aria-label="Distances">
-        <h2 className="h2">Distances</h2>
-        {DIST.map(([k, title]) => <Option key={k} on={pick.dist === k} pick={() => set({ dist: k })} title={title} sub={unitsFor({ ...pick, dist: k }).d(380)} />)}
+      <section role="group" aria-label="Distances">
+        <h2 className="h2 mb-2">Distances</h2>
+        <div className="grid grid-cols-2 gap-2.5">{DIST.map(([k, title]) => <Option key={k} on={pick.dist === k} pick={() => set({ dist: k })} title={title} sub={unitsFor({ ...pick, dist: k }).d(380)} />)}</div>
       </section>
-      <section className="space-y-3" role="group" aria-label="Temperatures">
-        <h2 className="h2">Temperatures</h2>
-        {TEMP.map(([k, title]) => <Option key={k} on={pick.temp === k} pick={() => set({ temp: k })} title={title} sub={unitsFor({ ...pick, temp: k }).temps(14, 27, "–", true)} />)}
+      <section role="group" aria-label="Temperatures">
+        <h2 className="h2 mb-2">Temperatures</h2>
+        <div className="grid grid-cols-2 gap-2.5">{TEMP.map(([k, title]) => <Option key={k} on={pick.temp === k} pick={() => set({ temp: k })} title={title} sub={unitsFor({ ...pick, temp: k }).temps(14, 27, "–", true)} />)}</div>
       </section>
       <div className="space-y-3">
         <button type="button" className="btn w-full" disabled={pending || unitsKey(pick) === unitsKey(now)}

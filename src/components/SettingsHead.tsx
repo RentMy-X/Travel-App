@@ -1,11 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ScreenHead } from "./Screen";
+import { StepScreenHead as ScreenHead } from "./Steps";
 
 const TITLES: Record<string, string> = {
   "/settings/clothing": "Clothing amounts", "/settings/packing": "Packing list", "/settings/packing/default": "Packing list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
-  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/account": "Your account", "/settings/level": "Riding level", "/settings/units": "Units",
+  "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/more/hours": "Riding hours a day", "/settings/more/day": "General daily limit", "/settings/more/trips": "Air and car trips", "/settings/account": "Your account", "/settings/level": "Riding level", "/settings/units": "Units",
 };
 
 /** `allModes`: air and car trips are switched on, so a vehicle can also be a car. */
@@ -19,5 +19,5 @@ export default function SettingsHead({ allModes }: { allModes: boolean }) {
     return <ScreenHead back={c ? "/settings/clothing" : def ? "/settings/packing/default" : "/settings/packing"}
       title={c ? (isNew ? "Add a clothing item" : "Change a clothing item") : isNew ? "Add an item" : "Change an item"} sub={c ? "Clothing amounts" : def ? "Default list" : "Your own list"} />;
   }
-  return <ScreenHead back={path === "/settings/checklist" ? "/settings/more" : "/settings"} title={TITLES[path] ?? `${path === "/settings/vehicle/new" ? "Add a " : ""}${allModes ? "vehicle" : "motorcycle"}`.replace(/^./, (c) => c.toUpperCase())} />;
+  return <ScreenHead back={["/settings/checklist", "/settings/more/day", "/settings/more/trips"].includes(path) ? "/settings/more" : "/settings"} title={TITLES[path] ?? `${path === "/settings/vehicle/new" ? "Add a " : ""}${allModes ? "vehicle" : "motorcycle"}`.replace(/^./, (c) => c.toUpperCase())} />;
 }

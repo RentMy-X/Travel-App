@@ -30,7 +30,7 @@ export default async function Join({ params }: { params: Promise<{ token: string
   }
   return (
     <Door title={`Welcome, ${link.name}`} sub={`${link.by ?? "The admin"} invited you to join the beta testing group for this motorcycle trip planning app.`}>
-      <p className="leading-snug">Create your own account here. You only do this once. After that, you can log in whenever you like and plan as many trips as you want.</p>
+      <p className="leading-snug">You only create your account once.</p>
       <DoorForm way={{ on: "join", token }} button="Create my account">
         <Sand title="What others can see"><p>Your trips, bikes and packing list are only for you. The app counts totals for all riders together, such as trips planned and km. Tips are shared without your name, after a check.</p></Sand>
       </DoorForm>

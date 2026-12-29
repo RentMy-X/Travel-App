@@ -5,6 +5,7 @@ import { useWork } from "@/lib/useWork";
 import { finishReview, neverPack, setItem } from "@/app/actions";
 import ItemForm from "./ItemForm";
 import { Screen, ScreenHead } from "./Screen";
+import { Stepped, StepScreenHead } from "./Steps";
 import { Busy } from "./Spinner";
 import type { TripItem } from "@/lib/types";
 
@@ -20,8 +21,15 @@ export default function Review({ tripId, trip, admin, early, reviewed, notes, it
   const [text, setText] = useState(notes);
   const [, tick] = useTransition();
   const [pending, start] = useWork();
+  const [adding, setAdding] = useState(false); // the short steps of something that was forgotten
   const go = (n: number) => { setStep(n); window.scrollTo(0, 0); };
 
+  if (adding) return (
+    <Stepped>
+      <StepScreenHead title={TITLES[1]} onBack={() => setAdding(false)} />
+      <Screen><ItemForm target={{ on: "forgot", tripId }} categories={categories} admin={admin} onAdded={() => { setAdding(false); window.scrollTo(0, 0); }} /></Screen>
+    </Stepped>
+  );
   return (
     <>
       <ScreenHead back={`/trips/${tripId}`} title={TITLES[step]} sub={`${trip}, question ${step + 1} of 3`} />
@@ -51,7 +59,7 @@ export default function Review({ tripId, trip, admin, early, reviewed, notes, it
         {step === 1 && (
           <>
             {forgot.length > 0 && <p><b>Noted so far:</b> {forgot.map((f) => f.name).join(", ")}.</p>}
-            <ItemForm target={{ on: "forgot", tripId }} categories={categories} admin={admin} />
+            <button type="button" className="btn-ghost w-full" onClick={() => { setAdding(true); window.scrollTo(0, 0); }}>{forgot.length ? "Add another item" : "Add an item"}</button>
           </>
         )}
         {step === 2 && (
