@@ -23,9 +23,15 @@ export const touches = (f: Pick<Fix, "line">, line: [number, number][]) =>
 export const fixSig = (fixes: Pick<Fix, "id">[]) => fixes.map((f) => f.id).sort((a, b) => a - b).join(".");
 
 /** A saved plan whose surface has to be looked up: never done, done another way, or riders have told more (or less) about the road since. */
-export function lookAgain(f: FuelPlan | null | undefined, fixes: Fix[]): boolean {
+export function lookAgain(f: Pick<FuelPlan, "line" | "surface"> | null | undefined, fixes: Fix[]): boolean {
   if (!f?.line || !inArea(f.line)) return false;
   return !f.surface || f.surface.v !== SURFACE_V || f.surface.sig !== fixSig(fixes.filter((x) => touches(x, f.line)));
+}
+
+/** The same for the shorter road that the rider can still choose. */
+export function lookAtShorter(f: FuelPlan | null | undefined, fixes: Fix[]): boolean {
+  const a = f?.route_alt;
+  return !!a?.other && !a.decided && lookAgain({ line: a.other, surface: a.surface }, fixes);
 }
 
 /** Several days' roads as one, each starting `at` this many km. */
@@ -44,6 +50,26 @@ export function gravelText(s: Surface, u: Units): string {
   const a = g ? `${u.d(g)} in ${n === 1 ? "one stretch" : `${n} stretches`}` : "";
   return a && x ? `${a}, and ${u.d(x)} with an unknown surface` : a || (x ? `${u.d(x)} with an unknown surface` : "None left after your answer");
 }
+/** Gravel on the shorter one of a day's two roads: km that the app knows of, and whether (some of) its surface isn't known. */
+export function shorterGravel(f: FuelPlan): { gravel: number; unknown: number; all: boolean } {
+  const a = f.route_alt!, s = a.chosen === "short" ? f.surface : a.surface;
+  if (!s) return { gravel: 0, unknown: a.short_km, all: true };
+  const unknown = Math.round(unknownKm(s));
+  return { gravel: Math.round(gravelKm(s)), unknown, all: unknown > a.short_km * 0.9 };
+}
+/**
+ * What to know about the shorter road (Jesse, Dec 25 and 29): gravel only where the app knows there is some, and where it doesn't know the
+ * surface it says so. `road`: what the text calls it.
+ */
+export function shorterText(f: FuelPlan, u: Units, road = "the shorter road"): string {
+  const a = f.route_alt!, { gravel, unknown, all } = shorterGravel(f), border = a.short_border ?? a.kind !== "shorter";
+  return [
+    gravel && `About ${u.d(gravel)} of ${road} is gravel or dirt road.`,
+    all ? "The app doesn't know the road surface here, so check it before you go." : unknown && `The app doesn't know the surface of ${gravel ? "another " : ""}${u.d(unknown)}${gravel ? "" : ` of ${road}`}, so check it before you go.`,
+    border && `${road[0].toUpperCase()}${road.slice(1)} may use a smaller border post.`,
+  ].filter(Boolean).join(" ");
+}
+
 /** "From 97 to 251 km"; "Between" when there is other road in it. */
 export const partText = ([a, b, km]: [number, number, number?], u: Units) => (km !== undefined && km < b - a - 1 && u.n(a) !== u.n(b) ? `Between ${u.span(a, b, "and")}` : u.part(a, b));
 

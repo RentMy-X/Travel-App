@@ -5,7 +5,8 @@ import { appNight, askNewTowns, bigger, destination, passedAgain } from "./newTo
 import { fixedAround, stayDays } from "./fixedDays";
 import { daysBetween, fmtDay, iso, isUndated, restDays, today, tripDay } from "./dates";
 import type { DayLimit, dayLimits } from "./trips";
-import type { Leg, Stay, Trip } from "./types";
+import type { FuelPlan, Leg, Stay, Trip } from "./types";
+import { shorterGravel } from "./gravel";
 import type { Balance } from "@/components/BalanceDays";
 import type { LaterEnd } from "@/components/ChangeEnd";
 import type { Units } from "./units";
@@ -16,6 +17,12 @@ type LimitOf = Awaited<ReturnType<typeof dayLimits>>;
 type T = { trip: Trip; legs: Leg[]; stays: Stay[] };
 
 export const short = (n: string) => n.split(",")[0];
+/** What the app knows about gravel on the shorter roads of these days (gravel.ts shorterText), in one line. */
+function gravelOf(days: FuelPlan[]): string {
+  const all = days.map(shorterGravel), one = days.length === 1;
+  if (all.some((x) => x.gravel)) return one ? " The shorter one has some gravel or dirt road." : " Some of the shorter ones have gravel or dirt road.";
+  return all.some((x) => x.unknown) ? ` The app doesn't know the road surface ${one && all[0].all ? "there" : "everywhere"}.` : "";
+}
 /** What a day without a ride to another town is called (Jesse, Dec 26). */
 export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${short(town)}` : ""}`;
 /** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". With `u` for the screen, a distance in it ("22 km from Parys") is in the rider's units. */
@@ -226,7 +233,7 @@ export function nextStep(t: T, limitOf: LimitOf, today: string, u: Units): Step 
         if (crowKm([l.from_place, ...l.via, l.to_place]) > FAR_KM) return step("Add overnight stops", `${dayNo(start, l.day)} is far too long for one day. Add stops on the way, then the app plans the days.`, "Add a stop", "add overnight stops", `${base}/add`);
         return step(each ? `Plan ${same.length} days` : `Plan ${nameOf(l)}`, `${daysText} couldn't be planned yet: the map service didn't answer.`, `Open ${nameOf(l)}`, each ? `plan ${same.length} days` : `plan ${nameOf(l)}`);
       case "ferry": return step(each ? "Choose ferry or road" : `Ferry or road on ${nameOf(l)}?`, `${daysText} can go by ferry or by road.`, `Choose for ${nameOf(l)}`, "choose ferry or road");
-      case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one that may include gravel or dirt road riding.`, `Choose for ${nameOf(l)}`, "choose a route");
+      case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one.${gravelOf(same.map((x) => x.l.fuel!))}`, `Choose for ${nameOf(l)}`, "choose a route");
       case "ferryTime": return step("Check the ferry times", `How much of ${nameOf(l)} the ferry takes decides how far you can still ride.`, `Open ${nameOf(l)}`, "check the ferry times");
       case "side": {
         const s = lim.hours!.side!, name = short(s.place.name);

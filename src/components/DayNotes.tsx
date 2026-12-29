@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useWork } from "@/lib/useWork";
 import { acceptOverLimit, directDay, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
 import { ferryName } from "@/lib/ferry";
+import { shorterText } from "@/lib/gravel";
 import { borderDayKm, hoursText, limitState, slowBorder } from "@/lib/limits";
 import type { DayLimit } from "@/lib/trips";
 import type { Leg } from "@/lib/types";
@@ -92,11 +93,11 @@ export default function DayNotes({ leg, limit, base, night, shortDay }: { leg: L
   }
   const via = (t?: string[]) => (t?.length ? ` via ${t.join(" and ")}` : "");
   if (alt?.decided && alt.kind === "shorter") notes.push({
-    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter road${via(alt.short_via)}, ${u.d(alt.short_km)}. It may include ${alt.short_border ? "gravel or dirt road riding, or a smaller border post" : "gravel or dirt road riding"}, so check it before you go.` : `You take the road${via(alt.long_via)}, ${u.d(alt.long_km)}.`,
+    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter road${via(alt.short_via)}, ${u.d(alt.short_km)}. ${shorterText(f, u, "this road")}`.trim() : `You take the road${via(alt.long_via)}, ${u.d(alt.long_km)}.`,
     action: alt.chosen === "short" ? change("alt", `Take the road${via(alt.long_via)} instead (${u.d(alt.long_km)})`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the road${via(alt.short_via)} instead (${u.d(alt.short_km)})`, () => setRouteChoice(leg.id, "short")),
   });
   else if (alt?.decided) notes.push({
-    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter route of ${u.d(alt.short_km)}. It may include gravel or dirt road riding, or a smaller border post, so check it before you go.` : `You take the usual route of ${u.d(alt.long_km)}.`,
+    key: "alt", icon: "route", text: alt.chosen === "short" ? `You take the shorter route of ${u.d(alt.short_km)}. ${shorterText(f, u, "this route")}` : `You take the usual route of ${u.d(alt.long_km)}.`,
     action: alt.chosen === "short" ? change("alt", `Take the usual route instead (${u.d(alt.long_km)})`, () => setRouteChoice(leg.id, "long")) : change("alt", `Take the shorter route instead (${u.d(alt.short_km)})`, () => setRouteChoice(leg.id, "short")),
   });
   if (!alt && f.route_note) notes.push({ key: "rn", icon: "route", text: u.say(f.route_note) });
