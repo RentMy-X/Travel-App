@@ -41,7 +41,11 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   accommodations: string[];
 }) {
   const router = useRouter();
-  const [legId, setLegId] = useState<number | null>(firstStopId ?? null);
+  const [legId, setLegId] = useState<number | null>(() => {
+    // With only one to choose from it is chosen already.
+    const from = kind === "nights" ? stops : kind === "stop" ? departures : [];
+    return firstStopId ?? (from.length === 1 ? from[0].legId : null);
+  });
   const [place, setPlace] = useState<Place | null>(null);
   const [n, setN] = useState(1);
   const [after, setAfter] = useState(0);
@@ -53,7 +57,15 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
 
   const isHome = !!home && !!place && place.name === home.name;
   const short = (n: string) => n.split(",")[0];
-  const ready = kind === "nights" ? !!legId : kind === "stop" ? !!legId && !!place : kind === "extend" ? !!place || (stayLonger && extra >= 1) : true;
+  // What the rider still has to choose; the save button waits for it and the line above the button says so.
+  const missing =
+    kind === "nights" && !legId ? "First choose where you want to stay longer."
+    : kind === "stop" && !legId && !place ? "First choose the ride and the new stop."
+    : kind === "stop" && !legId ? "First choose the ride, under \"On which ride?\"."
+    : kind === "stop" && !place ? "First choose the new stop."
+    : kind === "extend" && !place && !(stayLonger && extra >= 1) ? `First choose where you ride to, or stay longer in ${endPlace}.`
+    : null;
+  const ready = !missing;
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
   const undated = isUndated(tripStart);
@@ -152,6 +164,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
         </>
       )}
 
+      {missing && <p className="font-medium" role="status">{missing}</p>}
       {grows ? (
         pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
           <div className="space-y-2">
