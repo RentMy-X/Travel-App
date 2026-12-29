@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import OpenList from "@/components/OpenList";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { finished, testers } from "@/lib/beta";
 import { fmtDay } from "@/lib/dates";
@@ -40,13 +41,12 @@ export default async function Admin() {
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />
         </section>
         <section>
-          <h2 className="h2 mb-2">Riders</h2>
-          {riders.map((r) => {
+          {([["Riders", riders.filter((r) => r.joined)], ["Invited, not joined yet", riders.filter((r) => !r.joined)]] as const).map(([title, list]) => list.length > 0 && <OpenList key={title} id={`admin-${title}`} title={title} count={list.length}>{list.map((r) => {
             const sub = !r.joined ? (r.link ? "Invited, link not used yet" : "Invited, link out of date") : [r.blocked && "Blocked", r.is_admin && "Admin", `Joined ${fmtDay(r.joined, { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean).slice(0, 2).join(", ");
             return r.id === me.id
               ? <div key={r.id} className="row active:!bg-transparent"><RowBody icon="user" title={r.name} sub="Admin, this is you" right={<span />} /></div>
               : <RowLink key={r.id} href={`/admin/rider/${r.id}`} icon="user" title={r.name} sub={sub} />;
-          })}
+          })}</OpenList>)}
           <div className="border-t border-line pt-3.5"><Link href="/admin/invite" className="btn w-full">Invite a rider</Link></div>
         </section>
         <section>

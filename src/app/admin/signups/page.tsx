@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import OpenList from "@/components/OpenList";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { isAdmin } from "@/lib/admin";
 import { fmtDay } from "@/lib/dates";
@@ -25,13 +26,12 @@ export default async function Signups() {
         </section>}
         {link.late && <p role="alert" className="rounded-xl bg-sun-light px-3.5 py-2.5 leading-snug font-semibold">The form hasn&apos;t reported for more than a day. New sign-ups may be missing. Connect it again below.</p>}
         {link.seen && !all.length && <p>Nobody has signed up yet.</p>}
-        {GROUPS.map(([state, title]) => {
+        <section>{GROUPS.map(([state, title]) => {
           const list = all.filter((s) => s.state === state);
-          return list.length > 0 && <section key={state}>
-            <h2 className="h2 mb-2">{title} ({list.length})</h2>
+          return list.length > 0 && <OpenList key={state} id={`signups-${state}`} title={title} count={list.length} open={state === "new"}>
             {list.map((s) => <RowLink key={s.id} href={`/admin/signups/${s.id}`} icon="user" title={s.name} sub={about(s)} />)}
-          </section>;
-        })}
+          </OpenList>;
+        })}</section>
         {link.seen && <p className="text-[15px] leading-snug text-muted">The form last reported on {fmtDay(link.seen.slice(0, 10))} at {link.seen.slice(11)}. <Link href="/admin/signups/connect" className="lnk">Connect it again</Link></p>}
       </Screen>
     </>
