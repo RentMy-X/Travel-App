@@ -124,6 +124,19 @@ try {
   await old(); p = await open(DAY); await box(p).getByText(/About 2\d km of the shorter route/).waitFor();
   await box(p).getByRole("button", { name: /Take the shorter route/ }).click(); await box(p).getByText("Two ways").waitFor({ state: "detached", timeout: 60000 });
   await p.getByText(/You take the shorter route of 71 km\. About 2\d km of this route is gravel or dirt road\./).waitFor(); await pdf();
+
+  // Trips planned before bends counted slower in the fast countries: the longer time shows at once, and the days and nights stay as they are.
+  await day(P("Asheville, North Carolina", 35.5951, -82.5515), P("Roanoke, Virginia", 37.271, -79.9414));
+  const line = Array.from({ length: 415 }, (_, i) => [35.5951 + (1.676 * i) / 414, -82.5515 + (2.61 * i) / 414]);
+  const ridge = { route_km: 220, ride_min: 160, line, stops: [], warnings: [], max_km: 300, refuel_km: 250, final_gap_km: 220, vehicle: "T-Bike", closer_km: 0, dest_fuel: true, twisty_km: 50, twisty_at: [[20, 70]], twisty_v: 99, surface: null, side: [] };
+  await sql`update travel.legs set fuel = ${sql.json(ridge)}, fuel_at = now() where id = 2001`;
+  const nights = async () => sql`select id, day, to_place->>'name' as town, fuel->>'route_km' as km from travel.legs where trip_id = 2001 order by seq`, before = await nights();
+  p = await open(DAY); await p.getByText(/220 km, about 3½ hours of riding/).waitFor(); assert.equal(await box(p).count(), 0); // 170 km at 90 and 50 km at 30; was 2½
+  p = await open("/trips/2001"); await p.getByText("Asheville - Roanoke").first().waitFor(); await p.waitForTimeout(1500);
+  assert.deepEqual(await nights(), before);
+  // 400 km with 120 of it twisty: over the lower km limit before and after, so one question about a long day, not two.
+  await sql`update travel.legs set fuel = ${sql.json({ ...ridge, route_km: 400, twisty_km: 120, twisty_at: [[20, 140]] })} where id = 2001`;
+  p = await open(DAY); await box(p).waitFor(); assert.equal(await box(p).count(), 1); console.log((await box(p).innerText()).replace(/\n+/g, " | "));
   assert.deepEqual(errors, []);
   console.log("✓ the screens");
 } finally { await browser.close(); await sql.end(); }
