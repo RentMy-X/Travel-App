@@ -19,7 +19,7 @@ export type TripPlan = {
   endDate: string; // back home, or (one way) staying until; "" = not given
   stayNights: number; // without dates: nights at the destination of a return trip
   month: number | null;
-  group: boolean; camping: boolean;
+  group: boolean; camping: boolean | null; // null: no night away was planned, so it wasn't asked
   support: boolean; // a support vehicle comes along; which one doesn't matter (Jesse, Dec 27)
   name: string;
 };
@@ -65,7 +65,7 @@ export function buildPlan(p: TripPlan): Planned | null {
   if (!p.destination) return null;
   // A town on the way there is only on the way back too when the rider says so (Jesse, Dec 26): then for one night, the same visit, or to ride through.
   const there = p.suggest ? filled(p.via) : filled(p.there);
-  const again = p.suggest ? filled(p.via).filter((s) => s.back).reverse().map((s) => ({ place: { ...s.place, back: true }, nights: Math.min(1, s.nights), visit: s.visit })) : [];
+  const again = there.filter((s) => s.back).reverse().map((s) => ({ place: p.suggest ? { ...s.place, back: true } : s.place, nights: Math.min(1, s.nights), visit: s.visit }));
   const only = filled(p.back).map((s) => (p.suggest ? { ...s, place: { ...s.place, back: true } } : s));
   // Towns from the way there and towns only on the way back: in the order of riding away from the destination.
   const dest = p.destination, away = (s: { place: Place }) => Math.hypot(s.place.lat - dest.lat, (s.place.lon - dest.lon) * Math.cos((dest.lat * Math.PI) / 180));

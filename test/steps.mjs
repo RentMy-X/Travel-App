@@ -67,54 +67,72 @@ async function phone(name, draft) {
   return s;
 }
 const dates = async (s, back) => { await s.p.locator("#leave input").fill("2027-05-01"); if (back) await s.p.locator("#back-home input").fill(back); };
-const last = async (s, camp) => { await s.says("Step 6 of 7"); await s.fits("6-who"); await s.next(); await s.says("Step 7 of 7"); if (camp) await s.tap("Yes"); await s.fits("7-camp"); };
+const camps = (s) => s.p.getByLabel(/Camping on the way/);
+const last = async (s, camp) => { await s.says("Step 6 of 6"); await camps(s).waitFor(); if (camp) await camps(s).check(); await s.fits("6-who"); };
 
 try {
   // One way, no stops: nothing is chosen beforehand, and Next waits for each answer.
   let s = await phone("oneway");
-  await s.says("Step 1 of 7"); assert.equal(await s.p.locator("#trip-kind [aria-pressed=true]").count(), 0); await s.says("To go on, give your trip a name");
-  await s.p.locator("#trip-name input").fill("Santa Barbara to Monterey"); await s.says("To go on, choose what kind of trip it is"); await s.next(); await s.says("Step 1 of 7"); await s.fits("1-name"); assert.equal(await s.p.evaluate(() => scrollY), 0, "the first step moved away");
-  await s.tap("One way"); await s.fits("1-chosen"); await s.next(); await s.says("Step 2 of 7");
-  await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.fits("2-where"); await s.next(); await s.says("Step 3 of 7");
-  await s.says("To go on, choose no or yes"); await s.says("Do you want to stop anywhere on the way to Monterey?"); await s.fits("3-stops"); await s.next(); await s.says("Step 3 of 7");
+  await s.says("Step 1 of 6"); assert.equal(await s.p.locator("#trip-kind [aria-pressed=true]").count(), 0); await s.says("To go on, give your trip a name");
+  await s.p.locator("#trip-name input").fill("Santa Barbara to Monterey"); await s.says("To go on, choose what kind of trip it is"); await s.next(); await s.says("Step 1 of 6"); await s.fits("1-name"); assert.equal(await s.p.evaluate(() => scrollY), 0, "the first step moved away");
+  await s.tap("One way"); await s.fits("1-chosen"); await s.next(); await s.says("Step 2 of 6");
+  await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.fits("2-where"); await s.next(); await s.says("Step 3 of 6");
+  await s.says("To go on, choose who finds the towns"); await s.says("Where will you stop on the way to Monterey?"); await s.fits("3-stops"); await s.next(); await s.says("Step 3 of 6");
   // Back and on again: every answer is still there. A changed mind about stops leaves none behind.
-  await s.p.getByRole("button", { name: "Back" }).click(); await s.says("Step 2 of 7"); await s.next();
-  await s.tap("Yes, I want"); await s.says("To go on, choose stop 1, or remove it"); await s.find("#via-0", "Cambria"); await s.tap("No stops after all");
-  assert.equal(await s.p.getByText("Where will you sleep on the way?").count(), 0);
-  await s.next(); await s.says("Step 4 of 7"); await s.p.getByText(/About 1 riding day/).first().waitFor(); await s.fits("4-ride"); await s.next(); await s.says("Step 5 of 7"); await s.fits("5-dates-empty"); await dates(s); await s.fits("5-dates"); await s.next();
+  await s.p.getByRole("button", { name: "Back" }).click(); await s.says("Step 2 of 6"); await s.next();
+  await s.tap("Suggest towns, and"); await s.says("To go on, choose stop 1, or remove it"); await s.find("#via-0", "Cambria"); await s.tap("Choose again"); await s.tap("Suggest towns for me"); await s.fits("3-chosen");
+  await s.next(); await s.says("Step 4 of 6"); await s.p.getByText(/About 1 riding day/).first().waitFor(); await s.fits("4-ride"); await s.next(); await s.says("Step 5 of 6"); await s.fits("5-dates-empty"); await dates(s); await s.fits("5-dates"); await s.next();
   // One day, so no night away and no question about camping.
-  await s.says("Step 6 of 6"); await s.fits("6-who"); assert.deepEqual(await s.made(), { name: "Santa Barbara to Monterey", direction: "oneway", suggest_stops: true, camping: false, is_group: false, legs: ["Santa Barbara Monterey"] });
+  await s.says("Step 6 of 6"); await s.fits("6-who"); assert.equal(await camps(s).count(), 0); assert.deepEqual(await s.made(), { name: "Santa Barbara to Monterey", direction: "oneway", suggest_stops: true, camping: null, is_group: false, legs: ["Santa Barbara Monterey"] });
 
   // Return: a night on the way there, a visit there and back, and a stop on the way back only.
   s = await phone("return"); await s.p.locator("#trip-name input").fill("Coast"); await s.tap("Return"); await s.next();
   await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next();
-  await s.tap("Yes, I want"); await s.find("#via-0", "San Luis Obispo"); await s.tap("Visit, about 2 hours"); await s.p.locator("#via-0").getByRole("checkbox").check(); await s.p.evaluate(() => scrollTo(0, 0));
+  await s.tap("Suggest towns, and"); await s.find("#via-0", "San Luis Obispo"); await s.tap("Visit, about 2 hours"); await s.p.locator("#via-0").getByRole("checkbox").check(); await s.p.evaluate(() => scrollTo(0, 0));
   if (SHOTS) await s.fits("3-one-stop").then(() => tooLong.pop());
   await s.tap("Add another stop"); await s.find("#via-1", "Cambria"); await s.p.locator("#via-1").getByRole("button", { name: "Sleep there" }).click();
   await s.tap("Add a stop on the way back only"); await s.says("To go on, choose stop 1 on the way back, or remove it"); await s.find("#back-0", "Carmel");
   await s.next(); await s.tap("Leisurely"); await s.next(); await dates(s, "2027-05-09"); await s.fits("5-dates"); await s.next(); await last(s);
   assert.deepEqual(await s.made(), { name: "Coast", direction: "return", suggest_stops: true, camping: false, is_group: false, legs: ["Santa Barbara (San Luis Obispo 2h) Cambria", "Cambria Monterey", "Monterey (Carmel back) (San Luis Obispo 2h back) Santa Barbara"] });
 
+  // Only the rider's own stops: the app adds nothing. One night there and back, and one on the way back only.
+  s = await phone("own"); await s.p.locator("#trip-name input").fill("Mine"); await s.tap("Return"); await s.next();
+  await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next();
+  await s.tap("I have my own stops"); await s.says("The app adds no other towns."); await s.find("#via-0", "Cambria"); await s.p.locator("#via-0").getByRole("checkbox").check();
+  await s.tap("Add a stop on the way back only"); await s.find("#back-0", "Carmel"); await s.next(); await s.next(); await s.tap("Not yet"); await s.fits("5-not-yet"); await s.next(); await last(s);
+  assert.deepEqual(await s.made(), { name: "Mine", direction: "return", suggest_stops: false, camping: false, is_group: false, legs: ["Santa Barbara Cambria", "Cambria Monterey", "Monterey Carmel", "Carmel Cambria", "Cambria Santa Barbara"] });
+
   // Loop: only the start in step 2, and the places straight away in step 3. No dates, own maximum, a group that camps.
   s = await phone("loop"); await s.p.locator("#trip-name input").fill("Round"); await s.tap("Loop"); await s.next(); assert.equal(await s.p.locator("#pick-to").count(), 0);
-  await s.find("#pick-start", "Santa Barbara"); await s.next(); await s.says("Which places do you want to visit?"); await s.says("To go on, choose stop 1, or remove it"); assert.equal(await s.p.getByText("No, no stops").count(), 0);
+  await s.find("#pick-start", "Santa Barbara"); assert(await s.p.getByLabel(/Suggest towns for me/).isChecked()); await s.fits("2-where"); await s.next(); await s.says("Which places do you want to visit?"); await s.says("To go on, choose stop 1, or remove it"); assert.equal(await s.p.getByText("I have my own stops").count(), 0);
   await s.find("#loop-0", "Cambria"); await s.fits("3-one-stop"); await s.tap("Add another stop"); await s.find("#loop-1", "Monterey"); await s.next();
   await s.tap("My own maximum"); await s.p.locator("#own-km input").fill("200"); await s.p.waitForTimeout(500); await s.fits("4-own"); await s.next(); await s.tap("Not yet"); await s.fits("5-not-yet"); await s.next(); await s.tap("A group"); await last(s, true);
   assert.deepEqual(await s.made(), { name: "Round", direction: "circular", suggest_stops: true, camping: true, is_group: true, legs: ["Santa Barbara Cambria", "Cambria Monterey", "Monterey Santa Barbara"] });
 
   // The same ride with leisurely days takes two, and staying on at the end is a night away too: then camping is asked.
   for (const [pace, until] of [["Leisurely", ""], ["Longer days", "2027-05-03"]]) {
-    s = await phone("nights"); await s.p.locator("#trip-name input").fill("Nights"); await s.tap("One way"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("No, no stops"); await s.next();
+    s = await phone("nights"); await s.p.locator("#trip-name input").fill("Nights"); await s.tap("One way"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("Suggest towns for me"); await s.next();
     await s.p.getByText(/About 1 riding day/).first().waitFor(); await s.tap(pace); await s.next(); await dates(s, until); await s.next(); await last(s, true); assert.equal((await s.made()).camping, true);
   }
   // Out and back on one day: no camping either.
-  s = await phone("dayout"); await s.p.locator("#trip-name input").fill("Day out"); await s.tap("Return"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("No, no stops"); await s.next(); await s.next();
-  await dates(s, "2027-05-01"); await s.next(); await s.says("Step 6 of 6"); assert.equal((await s.made()).direction, "sameday");
+  s = await phone("dayout"); await s.p.locator("#trip-name input").fill("Day out"); await s.tap("Return"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("Suggest towns for me"); await s.next(); await s.next();
+  await dates(s, "2027-05-01"); await s.next(); await s.says("Step 6 of 6"); { const t = await s.made(); assert.equal(t.direction, "sameday"); assert.equal(t.camping, null); }
+
+  // Without a night away camping isn't asked. When the trip gets one later, the trip asks, and after the answer no more.
+  await sql`update travel.trips set pace = 'longer', camping = null where id = 2001`; await sql`update travel.stays set accommodation = null where trip_id = 2001`;
+  const page = async () => (await fetch(`${URL0}/trips/2001`, { headers: { cookie: `travel_rider=${TOKEN}` } })).text();
+  assert((await page()).includes("Will you camp?"), "a night added later: camping isn't asked");
+  { const ctx = await browser.newContext({ viewport: { width: 360, height: 660 }, deviceScaleFactor: SHOTS ? 2 : 1 }); await ctx.addCookies([{ name: "travel_rider", value: TOKEN, domain: "localhost", path: "/" }]);
+    const q = await ctx.newPage(); await q.goto(`${URL0}/trips/2001`); await q.getByText("Will you camp?").first().waitFor(); if (SHOTS) await q.screenshot({ path: `${SHOTS}/later-camping.png` });
+    await q.getByRole("link", { name: "Yes or no" }).click(); await q.getByRole("button", { name: /^Yes/ }).click(); const save = q.getByRole("button", { name: "Save" }); if (await save.count()) await save.click();
+    for (let i = 0; i < 40 && !(await sql`select camping from travel.trips where id = 2001`)[0].camping; i++) await q.waitForTimeout(100);
+    await ctx.close(); }
+  assert.equal((await sql`select camping from travel.trips where id = 2001`)[0].camping, true); assert(!(await page()).includes("Will you camp?"), "camping is asked again");
 
   // Answers kept from before this change: the places stay, the kind of trip and the stops are asked.
   const P = (q) => ({ name: `${q}, California, United States`, lat: FOUND[q][0].lat, lon: FOUND[q][0].lon });
   s = await phone("old", { p: { shape: "return", name: "Old", start: P("Santa Barbara"), destination: P("Monterey"), suggest: false, there: [{ place: P("Cambria"), nights: 1 }], back: [{ place: P("Carmel"), nights: 0 }], loop: [], bikeId: 2001, pace: "longer", dated: true, startDate: "2027-05-01", endDate: "2027-05-09", stayNights: 2 }, via: [], sameBack: false, step: 1 });
-  await s.says("Your answers from last time are still here."); await s.says("To go on, choose what kind of trip it is"); await s.tap("Return"); await s.next(); await s.next(); await s.says("To go on, choose no or yes"); await s.tap("Yes, I want"); await s.next(); await s.next(); await s.next(); await s.says("Step 6 of 7"); await s.next();
+  await s.says("Your answers from last time are still here."); await s.says("To go on, choose what kind of trip it is"); await s.tap("Return"); await s.next(); await s.next(); await s.says("To go on, choose who finds the towns"); await s.tap("Suggest towns, and"); await s.next(); await s.next(); await s.next(); await s.says("Step 6 of 6");
   assert.deepEqual((await s.made()).legs, ["Santa Barbara Cambria", "Cambria Monterey", "Monterey (Carmel back) Santa Barbara"]);
   assert.deepEqual(tooLong, [], "Steps that need scrolling");
   console.log("The steps of a new trip are fine");

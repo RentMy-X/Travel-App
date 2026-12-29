@@ -22,14 +22,16 @@ import { visitShare } from "@/lib/visits";
 import { useUnits } from "./UnitsProvider";
 
 /** The steps, one thing at a time: riders miss what is further down, so each fits on a phone without scrolling (Jesse, Dec 29). */
-const NAME = 0, WHERE = 1, STOPS = 2, RIDE = 3, DATES = 4, WHO = 5, CAMP = 6;
-const TITLES = ["Name and kind of trip", "Where are you riding?", "Stops on the way", "How do you like to ride?", "Do you have dates?", "Who is riding?", "Will you camp?"];
-const LATER = ["You can still go back and change this.", "You can still go back and change this.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."];
+const NAME = 0, WHERE = 1, STOPS = 2, RIDE = 3, DATES = 4, WHO = 5;
+const TITLES = ["Name and kind of trip", "Where are you riding?", "Towns and stops", "How do you like to ride?", "Do you have dates?", "Who is coming along?"];
+const LATER = ["You can still go back and change this.", "You can still go back and change this.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."];
 const SHAPES: [TripPlan["shape"], string, string][] = [["return", "Return", "To a place and back to the start, mostly by the same route"], ["loop", "Loop", "A circle route past several places, back to the start"], ["oneway", "One way", "You end somewhere else"]];
 const town = (p: Place | null | undefined) => (p ? p.name.split(",")[0] : "");
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** Extra explanation, left out on a small phone, where it would push the step off the screen. */
 const ROOM = "[@media(max-height:780px)]:hidden";
+/** Who finds the towns to sleep in: the app, the app with stops of the rider's own, or only the rider (Jesse, Dec 29: riders don't always know their route). */
+type Towns = "app" | "both" | "own";
 const DRAFT = "plan-trip-draft";
 const emptyStop = (nights = 1): PlanStop => ({ place: null, nights });
 
@@ -80,6 +82,16 @@ function Stops({ id, list, recent, min = 0, fresh = 1, alsoBack, add, onChange, 
   );
 }
 
+/** Something that is on or off, with a big tick box. */
+function Tick({ label, sub, on, onChange }: { label: string; sub: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-[68px] cursor-pointer items-center justify-between gap-3 py-1 text-[17px] leading-snug font-semibold">
+      <span>{label}<span className="block text-[15px] font-normal text-muted">{sub}</span></span>
+      <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
 const KIND = {
   return: <><path d="M15 31L45 12M38 11.5L45 12L42 18.5M53 21L22 41M25 34.5L22 41L29 41.5" /><circle cx="56" cy="12" r="5" /></>,
   loop: <><path d="M12 40C2 16 24 6 34 10S62 14 58 28 32 50 12 40" /><circle cx="34" cy="10" r="4" /><circle cx="58" cy="28" r="4" /></>,
@@ -104,7 +116,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   });
   const [p, setP] = useState(fresh);
   const [via, setVia] = useState<PlanStop[]>([]);
-  const [stops, setStops] = useState<boolean | null>(null); // any stops on the way: no or yes, never assumed (Jesse, Dec 29)
+  const [towns, setTowns] = useState<Towns | null>(null); // never assumed: riders missed it (Jesse, Dec 29)
+  const stops = towns === "both" || towns === "own";
   const [pickBike, setPickBike] = useState(false);
   const [hint, setHint] = useState<string | null>(null); // Next was tapped too early: the line about it turns red
   const [todos, onTodo] = useTodos();
@@ -115,35 +128,37 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   // What is filled in is kept on this phone, so leaving halfway (My Trips, a closed app) loses nothing. Gone once the trip is made.
   const [loaded, setLoaded] = useState(false);
   const [resumed, setResumed] = useState(false);
-  const draft = JSON.stringify({ v: 2, p, via, stops, step });
+  const draft = JSON.stringify({ v: 3, p, via, towns, step });
   useEffect(() => {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null");
       if (d?.p) {
         const has = (list: Vehicle[], id: unknown) => list.find((v) => String(v.id) === String(id))?.id;
-        const old = d.v !== 2; // from before the kind of trip and the stops were steps of their own: asked again, the places stay
+        const old = !(d.v >= 2); // from before the kind of trip and the stops were steps of their own: asked again, the places stay
         // Drafts from before the visits hold only the places.
         const list = ((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }));
         const mine = old && d.p.suggest === false; // the rider's own stops had lists of their own
-        setP({ ...fresh, ...d.p, ...(old ? { shape: null, suggest: true, there: [], back: mine && !d.sameBack ? d.p.back ?? [] : [] } : {}), bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId });
+        setP({ ...fresh, ...d.p, ...(old ? { shape: null, suggest: d.p.shape !== "loop" || d.p.suggest !== false, there: [], back: mine && !d.sameBack ? d.p.back ?? [] : [] } : {}), bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId });
         setVia(mine ? ((d.p.there ?? []) as PlanStop[]).map((x) => (d.sameBack ? { ...x, back: true } : x)) : list);
-        setStops(old ? null : d.stops ?? null); setStep(old || !d.p.name?.trim() ? NAME : d.step ?? NAME); setResumed(true);
+        setTowns(old ? null : d.v === 2 ? (d.stops == null ? null : d.stops ? "both" : "app") : d.towns ?? null); setStep(old || !d.p.name?.trim() ? NAME : Math.min(d.step ?? NAME, WHO)); setResumed(true);
       }
     } catch { /* nothing usable was kept */ }
     setLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
   }, []);
-  const untouched = JSON.stringify({ v: 2, p: fresh, via: [], stops: null, step: 0 });
+  const untouched = JSON.stringify({ v: 3, p: fresh, via: [], towns: null, step: 0 });
   const keep = () => { try { if (draft === untouched) localStorage.removeItem(DRAFT); else localStorage.setItem(DRAFT, draft); } catch { /* private mode */ } };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when an answer changes
   useEffect(() => { if (loaded) keep(); }, [loaded, draft]);
-  const startOver = () => { setP(fresh); setVia([]); setStops(null); setResumed(false); go(NAME); };
+  const startOver = () => { setP(fresh); setVia([]); setTowns(null); setResumed(false); go(NAME); };
 
   const plan: TripPlan = useMemo(() => ({
     ...p, shape: p.shape ?? "return",
-    via: stops ? via.filter((v) => v.place) : [],
+    suggest: p.shape === "loop" ? p.suggest : towns !== "own",
+    via: towns === "both" ? via.filter((v) => v.place) : [],
+    there: towns === "own" ? via.filter((v) => v.place) : [],
     back: stops && p.shape === "return" ? p.back.filter((v) => v.place) : [],
-  }), [p, via, stops]);
+  }), [p, via, stops, towns]);
   const built = useMemo(() => buildPlan(plan), [plan]);
 
   const bike = bikes.find((b) => b.id === p.bikeId) ?? null;
@@ -186,7 +201,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   const ridingDays = (km: number, pace: Pace): number | null => {
     if (!shapeOnly) return null;
     const own = pace === "own", stretch = stretchKm(km, pace), list = legKm(shapeOnly, own);
-    return known(list) ? list.reduce((a, x, i) => { const l = shapeOnly.legs[i], d = dayOn(l, km, own); return a + daysFor(x + visitKm(l, d, pace), d, d < km ? 0 : stretch); }, 0) : null;
+    return plan.suggest && known(list) ? list.reduce((a, x, i) => { const l = shapeOnly.legs[i], d = dayOn(l, km, own); return a + daysFor(x + visitKm(l, d, pace), d, d < km ? 0 : stretch); }, 0) : null;
   };
   const ownDays = calm && !noOwn ? ridingDays(limit, "own") : null;
   const paceSub = (km: number, pace: Pace = "longer") => {
@@ -200,7 +215,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
     const list = legKm(built);
     const kmKnown = known(list);
     const total = daysBetween(built.start, built.end) + 1;
-    if (built.direction === "sameday") {
+    if (!plan.suggest || built.direction === "sameday") {
       const perDay = new Map<string, { km: number; max: number; day: number }>();
       if (kmKnown) built.legs.forEach((l, i) => { const d = perDay.get(l.day) ?? { km: 0, max: limit, day: limit }, day = Math.min(d.day, dayOn(l, limit)); perDay.set(l.day, { km: d.km + list[i], day, max: d.max - (d.day - day) - visitKm(l, day, p.pace) }); });
       const over = [...perDay.values()].filter((x) => x.km > x.max + (x.day < limit ? 0 : stretchKm(limit, p.pace)));
@@ -222,9 +237,9 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
     return { warn: true, text: `${plural(total, "day")} ${total === 1 ? "is" : "are"} ${need - total} too few for this pace. ${p.pace === "own" ? "Choose a higher maximum, or come home later." : p.pace === "leisurely" ? "Choose longer days, or come home later." : "Come home later if you can."} If you go on, the trip ends around ${fmtDay(addDays(built.start, need - 1))}.` };
   })();
 
-  // Camping is only asked when a night away is planned (Jesse, Dec 29). While the distance isn't known, the app can't tell, and asks.
-  const noNights = !!built && !built.stays.length && (built.direction === "sameday" || (!noOwn && ridingDays(limit, p.pace) === 1));
-  const lastStep = Math.max(step, noNights ? WHO : CAMP);
+  // Camping is only asked when a night away is planned (Jesse, Dec 29). While the distance isn't known, the app can't tell, and asks. A night that
+  // comes later is asked about on the trip (lib/tripSteps.ts).
+  const noNights = !!built && !built.stays.length && (!plan.suggest || built.direction === "sameday" || (!noOwn && ridingDays(limit, p.pace) === 1));
 
   // A warning about the dates must not stay hidden behind the bottom bar.
   const warning = step === DATES && summary?.warn ? summary.text : null;
@@ -242,10 +257,10 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
       if (p.shape !== "loop" && !p.destination) return wait("pick-to", "under To", "choose where you are going");
     }
     if (step === STOPS) {
-      if (p.shape !== "loop" && stops == null) return ["To go on, choose no or yes", "stops"];
+      if (p.shape !== "loop" && !towns) return ["To go on, choose who finds the towns", "stops"];
       const lists: [string, PlanStop[]][] = p.shape === "loop" ? [["loop", p.loop]] : !stops ? [] : [["via", via], ...(p.shape === "return" ? [["back", p.back] as [string, PlanStop[]]] : [])];
       for (const [id, l] of lists) { const i = l.findIndex((s) => !s.place); if (i >= 0) { const back = id === "back" ? " on the way back" : ""; return wait(`${id}-${i}`, `under Stop ${i + 1}${back}`, `choose stop ${i + 1}${back}, or remove it`); } }
-      if (lists.length && !lists.some(([, l]) => l.length)) return ["To go on, add a stop or tap No stops after all", "stops"];
+      if (lists.length && !lists.some(([, l]) => l.length)) return ["To go on, add a stop or tap Choose again", "stops"];
     }
     if (step === RIDE) {
       if (!bike) return ["To go on, choose a motorcycle", "bike"];
@@ -259,6 +274,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
     return null;
   })();
 
+  /** Stops of the rider's own: the first one is there to fill in. */
+  const mine = (t: Towns) => { setHint(null); setTowns(t); if (!via.length && !p.back.length) setVia([emptyStop(t === "own" ? 1 : 0)]); };
   const go = (n: number) => { setHint(null); setError(null); setStep(n); window.scrollTo(0, 0); };
   // One save at a time: a second tap while the first is still saving would make the trip twice.
   const saving = useRef(false);
@@ -274,14 +291,14 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
       if (!todos[missing[1]]) el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
-    if (step < lastStep) return go(step + 1);
+    if (step < WHO) return go(step + 1);
     if (saving.current) return;
     saving.current = true;
     setResumed(false);
     try { localStorage.removeItem(DRAFT); } catch { /* private mode */ }
     start(async () => {
       try {
-        const r = await createPlannedTrip(step < CAMP ? { ...plan, camping: false } : plan);
+        const r = await createPlannedTrip(noNights ? { ...plan, camping: null } : plan);
         if (r?.error) { setError(r.error); keep(); }
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
@@ -296,7 +313,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
 
   return (
     <>
-      <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of ${lastStep + 1}`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
+      <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of ${WHO + 1}`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
       <PickArea places={[p.start, ...(p.shape === "loop" ? p.loop : stops ? [...via, ...(p.shape === "return" ? p.back : [])] : []).map((s) => s.place), p.shape === "loop" ? null : p.destination]}><Screen className="space-y-5 !pb-40 [@media(max-height:780px)]:space-y-4">
         {resumed && (
           <p className="flex items-center justify-between gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1 text-[15px] leading-snug">
@@ -318,6 +335,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
           <div className="space-y-3.5">
             <div id="pick-start"><PlacePicker label="From" onTodo={(t) => onTodo("pick-start", t)} value={p.start} recent={recent} onChange={(x) => set({ start: x })} /></div>
             {p.shape !== "loop" && <div id="pick-to"><PlacePicker label="To" onTodo={(t) => onTodo("pick-to", t)} value={p.destination} recent={recent} onChange={(x) => set({ destination: x })} /></div>}
+            {p.shape === "loop" && <div className="border-y border-line"><Tick label="Suggest towns for me" sub={p.suggest ? "Where a ride is too long for one day" : "Currently only your own places"} on={p.suggest} onChange={(suggest) => set({ suggest })} /></div>}
           </div>
         )}
 
@@ -329,20 +347,21 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         ) : (
           <>
             <section id="stops" className="space-y-2.5">
-              <h2 className="h2">{stops ? "Where do you want to stop?" : `Do you want to stop anywhere on the way to ${town(p.destination)}?`}</h2>
-              {!stops && <>
-              <Option on={stops === false} pick={() => { setHint(null); setStops(false); }} title="No, no stops" sub={`Straight to ${town(p.destination)}`} />
-              <Option on={false} pick={() => { setHint(null); setStops(true); if (!via.length && !p.back.length) setVia([emptyStop(0)]); }} title="Yes, I want to add stops" sub="To visit, sleep or just ride through" />
+              <h2 className="h2">{stops ? "Where do you want to stop?" : `Where will you stop on the way to ${town(p.destination)}?`}</h2>
+              {stops ? <p className="muted">{towns === "own" ? "The app adds no other towns." : "The app finds a town for the other nights."}</p> : <>
+                <Option on={towns === "app"} pick={() => { setHint(null); setTowns("app"); }} title="Suggest towns for me" sub="The app finds a town for each night" />
+                <Option on={false} pick={() => mine("both")} title="Suggest towns, and add my stops" sub="Places you want to visit, sleep in or ride through" />
+                <Option on={false} pick={() => mine("own")} title="I have my own stops" sub="You add them all, in order" />
               </>}
             </section>
-            {stops && <Stops id="via" onTodo={onTodo} list={via} recent={recent} fresh={0} alsoBack={p.shape === "return"} onChange={(l) => { setHint(null); setVia(l); }} />}
+            {stops && <Stops id="via" onTodo={onTodo} list={via} recent={recent} fresh={towns === "own" ? 1 : 0} alsoBack={p.shape === "return"} onChange={(l) => { setHint(null); setVia(l); }} />}
             {stops && p.shape === "return" && (
               <section className="space-y-3">
                 {p.back.length > 0 && <h2 className="h2">Only on the way back</h2>}
-                <Stops id="back" onTodo={onTodo} list={p.back} recent={recent} fresh={0} add={p.back.length ? undefined : "Add a stop on the way back only"} onChange={(back) => set({ back })} />
+                <Stops id="back" onTodo={onTodo} list={p.back} recent={recent} fresh={towns === "own" ? 1 : 0} add={p.back.length ? undefined : "Add a stop on the way back only"} onChange={(back) => set({ back })} />
               </section>
             )}
-            {stops && <button type="button" className="lnk" onClick={() => { setHint(null); setStops(false); }}>No stops after all</button>}
+            {stops && <button type="button" className="lnk" onClick={() => { setHint(null); setTowns(null); }}>Choose again</button>}
           </>
         ))}
 
@@ -409,20 +428,9 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               <Option on={!p.group} pick={() => set({ group: false })} title="Just me" sub="Your packing list holds everything" />
               <Option on={p.group} pick={() => set({ group: true })} title="A group" sub="You can split shared gear on the packing list" />
             </section>
-            <section className="border-y border-line py-1">
-              <label className="flex min-h-16 cursor-pointer items-center justify-between gap-3 text-[17px] font-semibold">
-                <span>Support vehicle comes along<span className="block text-[15px] font-normal text-muted">Big items go in the vehicle</span></span>
-                <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={p.support} onChange={(e) => set({ support: e.target.checked })} />
-              </label>
-            </section>
-          </>
-        )}
-
-        {step === CAMP && (
-          <>
-            <section className="space-y-2.5">
-              <Option on={!p.camping} pick={() => set({ camping: false })} title="No" sub="Hotels, guesthouses or friends" />
-              <Option on={p.camping} pick={() => set({ camping: true })} title="Yes" sub="Tent and camping gear go on the packing list" />
+            <section className="divide-y divide-line border-y border-line">
+              <Tick label="Support vehicle comes along" sub="Big items go in the vehicle" on={p.support} onChange={(support) => set({ support })} />
+              {!noNights && <Tick label="Camping on the way" sub="Tent and camping gear go on the packing list" on={!!p.camping} onChange={(camping) => set({ camping })} />}
             </section>
             {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
           </>
@@ -435,10 +443,10 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
           <div className="flex gap-3">
             <div className="-ml-2"><MyTripsButton /></div>
             <button type="button" className={`btn flex-1 ${missing ? "opacity-50" : ""}`} aria-disabled={!!missing} disabled={pending} onClick={next}>
-              {pending ? <Busy>Saving your trip…</Busy> : step < lastStep ? "Next" : "Plan my route"}
+              {pending ? <Busy>Saving your trip…</Busy> : step < WHO ? "Next" : "Plan my route"}
             </button>
           </div>
-          {!missing && <p className={`${ROOM} pt-1.5 text-center text-[15px] text-muted`}>{LATER[step === lastStep ? CAMP : step]}</p>}
+          {!missing && <p className={`${ROOM} pt-1.5 text-center text-[15px] text-muted`}>{LATER[step]}</p>}
         </div>
       </div>
     </>

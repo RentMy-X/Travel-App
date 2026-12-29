@@ -256,6 +256,8 @@ export function nextStep(t: T, limitOf: LimitOf, today: string, u: Units): Step 
     }
   };
   if (open.length) return decide(open);
+  // A trip planned without a night away wasn't asked about camping; now it has one (Jesse, Dec 29). Trips from before that question have no pace.
+  if (trip.camping == null && trip.pace && !all.length && t.stays.some((s) => !s.accommodation)) return { head: NEXT, title: "Will you camp?", sub: "Your trip now has a night away. With camping, the gear goes on your packing list.", button: "Yes or no", href: `${base}/details?edit=camping`, line: "Next: will you camp?", todo: true };
   if (all.length) return { title: "Working out your route", sub: `${days(all.length)} still to plan, with fuel stops. It goes by itself and can take a minute for each day.`, line: "Route being worked out", todo: false };
   return null;
 }
