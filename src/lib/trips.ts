@@ -10,8 +10,9 @@ import { isMunicipality } from "./names";
 import { stopTown } from "./cities";
 import { geoapifyKey, gTownsAround } from "./geoapify";
 import { haversineKm } from "./geo";
+import { openSides, SIDE_HOURS } from "./sideRoad";
 import { sameTown, visitShare } from "./visits";
-import type { ClothingRule, Leg, Mode, PackingItem, Place, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
+import type { ClothingRule, Leg, Mode, PackingItem, Place, SideRoad, Stay, Trip, TripItem, Vehicle, WeatherDay } from "./types";
 import { me } from "./riders";
 import { fixSavedNames } from "./savedNames";
 
@@ -186,7 +187,9 @@ export type DayLimit = {
    * Riding hours (lib/hours.ts), for a day with a road: the day's own, and the most it can have (less with a ferry or visits). `km`: how far
    * those hours go on this road. `binds`: they run out before the km do, so `km` above is that distance. `byKm`: the limit in km alone.
    */
-  hours?: { total: number; max: number; km: number; binds: boolean; byKm: DayLimit };
+  hours?: { total: number; max: number; km: number; binds: boolean; byKm: DayLimit;
+    /** A place on the way at the end of a long side road (lib/sideRoad.ts), with the riding hours it adds; `total` and `route_km` are the day without it. */
+    side?: { place: SideRoad["place"]; km: number; extra: number; total: number; route_km: number } };
 };
 /** A day's limit with the rider's own maximum: the lower of the two (lib/limits.ts). The border stays, because the screens name it. */
 function ownLimit(full: DayLimit, own: number): DayLimit {
@@ -194,7 +197,7 @@ function ownLimit(full: DayLimit, own: number): DayLimit {
   return { km: own, own, longKm: full.km, bike: full.bike, maxHours: full.maxHours, border: full.border, fullKm: full.fullKm, ferry: full.ferry,
     ...(full.hours ? { hours: { ...full.hours, binds: false, byKm: ownLimit(full.hours.byKm, own) } } : {}) };
 }
-type LimitLeg = { own_km?: number | null; from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string } } | null; twisty_choice?: string | null; twisty_for?: number | null;
+type LimitLeg = { own_km?: number | null; from_place?: Place; via?: Place[]; vehicle_id: number | null; trip_id?: number | string; mode?: string; fuel?: { line?: [number, number][]; route_km?: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; ferry?: { chosen: string }; side?: SideRoad[] } | null; twisty_choice?: string | null; twisty_for?: number | null;
   ferry_time?: string | null; ferry_time_for?: number | null; over_ok_km?: number | null };
 export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) => DayLimit> {
   const general = await maxDayKm(), maxHours = await maxRideHours();
@@ -209,13 +212,15 @@ export async function dayLimits(): Promise<(leg: LimitLeg, newRoad?: boolean) =>
   const at = (leg: LimitLeg, leisurely: boolean): DayLimit => {
     const lim = inKm(leg, leisurely), f = leg.fuel;
     if (leg.mode === "air" || leg.mode === "car" || !f?.line?.length || !f.route_km) return lim;
-    const total = rideClock({ ...f, line: f.line, route_km: f.route_km }, levelOf(leg.trip_id)).total;
+    const level = levelOf(leg.trip_id), total = rideClock({ ...f, line: f.line, route_km: f.route_km }, level).total;
+    const side = openSides(leg).map((s) => { const on = rideClock(s, level).total; return { place: s.place, km: s.km, extra: total - on, total: on, route_km: s.route_km }; })
+      .filter((s) => s.extra >= SIDE_HOURS).sort((a, b) => b.extra - a.extra)[0];
     const ferry = lim.ferry?.time === "2h" ? 0.75 : lim.ferry?.time === "half" ? 0.5 : 1;
     const off = leg.from_place ? visitShare({ from: leg.from_place, via: leg.via ?? [] }) : 0;
     const max = Math.max(1, maxHours * (ferry - off));
     const km = Math.max(50, Math.round((f.route_km * max) / total)), inTime = total <= max + HOURS_SLACK;
     const binds = km < lim.km && !(inTime && lim.km <= f.route_km);
-    const hours = { total, max, km, binds, byKm: lim };
+    const hours = { total, max, km, binds, byKm: lim, ...(side ? { side } : {}) };
     if (!binds) return { ...lim, hours };
     const tw = lim.twisty && lim.twisty.lowKm < km ? { ...lim.twisty, beforeKm: Math.min(lim.twisty.beforeKm, km) } : undefined;
     return { ...lim, km: inTime ? Math.max(km, Math.min(lim.km, f.route_km)) : km, twisty: tw, hours };

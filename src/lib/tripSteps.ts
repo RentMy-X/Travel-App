@@ -11,7 +11,7 @@ import type { LaterEnd } from "@/components/ChangeEnd";
 import type { Units } from "./units";
 
 /** What the rider still has to decide on a riding day, worked out in one place so every screen says the same. */
-export type Problem = "bike" | "unplanned" | "ferry" | "route" | "ferryTime" | "visit" | "long" | "balance";
+export type Problem = "bike" | "unplanned" | "ferry" | "route" | "ferryTime" | "side" | "visit" | "long" | "balance";
 type LimitOf = Awaited<ReturnType<typeof dayLimits>>;
 type T = { trip: Trip; legs: Leg[]; stays: Stay[] };
 
@@ -66,6 +66,7 @@ export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   if (f.ferry && !f.ferry.only && !f.ferry.decided) return "ferry";
   if (f.route_alt && !f.route_alt.decided) return "route";
   if (lim.ferry && !lim.ferry.time && !f.ferry?.quick) return "ferryTime";
+  if (lim.hours?.side) return "side";
   // A visit that leaves little time to ride: sleep there? Not when the day still gets where it has to be.
   const tooLong = ["over", "far"].includes(limitState(l, lim.km));
   if ((tooLong || appNight(t, l)) && lateVisit(l, lim)) return "visit";
@@ -93,6 +94,7 @@ export function problemTag(p: Problem, l: Leg, lim: DayLimit, u: Units): string 
     case "ferry": return "Ferry or road?";
     case "route": return "Choose a route";
     case "ferryTime": return "Check the ferry times";
+    case "side": return "Long side road";
     case "visit": return `Sleep in ${short(lateVisit(l, lim)?.place.name ?? "")}?`;
     case "long": return lim.hours?.binds ? `About ${hoursText(lim.hours.total - lim.hours.max)} too long` : `${u.gap(l.fuel!.route_km, lim.km)} too long`;
     case "balance": return l.fuel!.route_km < TINY_KM ? `Only ${u.d(l.fuel!.route_km)}` : "Short, then long";
@@ -120,7 +122,8 @@ export function dayFacts(l: Leg, lim: DayLimit, long: boolean, shortOk: boolean,
 /** The places on the way, on their own line under a day's start and end: "Via De Aar, visiting Bloemfontein". Empty when there are none. */
 export function dayPlaces(l: Leg): string {
   const parts = l.from_place.visit ? [`first visiting ${short(l.from_place.name)}`] : [];
-  l.via.forEach((v, i) => parts.push(`${v.visit ? "visiting " : i && !l.via[i - 1].visit ? "" : "via "}${short(v.name)}`));
+  const via = l.via.filter((v) => v.side !== "past");
+  via.forEach((v, i) => parts.push(`${v.visit ? "visiting " : i && !via[i - 1].visit ? "" : "via "}${short(v.name)}`));
   const s = parts.join(", ");
   return s && s[0].toUpperCase() + s.slice(1);
 }
@@ -225,6 +228,10 @@ export function nextStep(t: T, limitOf: LimitOf, today: string, u: Units): Step 
       case "ferry": return step(each ? "Choose ferry or road" : `Ferry or road on ${nameOf(l)}?`, `${daysText} can go by ferry or by road.`, `Choose for ${nameOf(l)}`, "choose ferry or road");
       case "route": return step(each ? `Choose a route for ${same.length} days` : `Choose a route for ${nameOf(l)}`, `${daysText} ${each ? "have" : "has"} a usual route and a shorter one that may include gravel or dirt road riding.`, `Choose for ${nameOf(l)}`, "choose a route");
       case "ferryTime": return step("Check the ferry times", `How much of ${nameOf(l)} the ferry takes decides how far you can still ride.`, `Open ${nameOf(l)}`, "check the ferry times");
+      case "side": {
+        const s = lim.hours!.side!, name = short(s.place.name);
+        return step(`${name} is on a long side road`, `Riding in and back the same way takes about ${hoursText(s.extra)} on ${nameOf(l)}.`, `Open ${nameOf(l)}`, `ride to ${name}, or stay on the main road?`);
+      }
       case "visit": {
         const name = short(lateVisit(l, lim)?.place.name ?? "");
         return step(`Sleep in ${name}?`, `On ${nameOf(l)} you get there late, so little time is left to ride on.`, `Open ${nameOf(l)}`, `sleep in ${name}?`);

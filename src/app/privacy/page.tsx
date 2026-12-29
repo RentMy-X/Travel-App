@@ -18,7 +18,7 @@ export default function Privacy() {
   return (
     <main className="mx-auto -mb-28 max-w-xl space-y-3 px-5 pt-7 pb-[calc(56px+env(safe-area-inset-bottom))] text-[17px] leading-normal break-words">
       <h1 className="text-[40px] leading-none font-extrabold tracking-tight">Privacy</h1>
-      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 28 December 2026</p>
+      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 29 December 2026</p>
 
       <section className="space-y-2 rounded-2xl bg-sand p-4">
         <h2 className="h2">In short</h2>
@@ -26,6 +26,7 @@ export default function Privacy() {
           <li>Your details are only used to run the app and the beta test.</li>
           <li>They are never sold, and there are no adverts or advertising trackers.</li>
           <li>Other riders can&apos;t see your trips.</li>
+          <li>An AI assistant helps me with the WhatsApp messages. It tells you that it&apos;s an AI.</li>
           <li>You can ask what is kept about you, and have it deleted, at any time.</li>
         </List>
       </section>
@@ -37,6 +38,16 @@ export default function Privacy() {
       <p>The sign-up form asks for your name, WhatsApp number, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
       <p>Your answers are only used to choose testers and to contact them about the test, on WhatsApp. They aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
       <p>The answers are kept in Google Forms, with a copy in the app that only an admin can open.</p>
+
+      <H>When we message on WhatsApp</H>
+      <p>My AI assistant, called Carrie, helps me with the test. Carrie is Claude, an AI made by the company Anthropic.</p>
+      <List>
+        <li><b>What it does:</b> it sends invitations and welcome messages for me, and it reads and answers the private messages that testers send me. It answers questions about using the app. Complaints, promises, and anything about money or personal matters wait for me.</li>
+        <li><b>What it sees:</b> our private chat with its pictures and voice messages, your sign-up answers, and what admins see in the app. The assistant turns voice messages into text, and deletes its copy of the recording afterwards.</li>
+        <li><b>If you don&apos;t want this:</b> say so in our chat or by email. From then on, the assistant leaves your chat to me.</li>
+      </List>
+      <p>Once you have joined, your name and number are saved in my Google Contacts, so that I know who is writing.</p>
+      <p>You also get a link to the WhatsApp group for testers. Joining it is your choice. The other members can then see your number and your WhatsApp name. You can leave the group at any time.</p>
 
       <H>When you use the app</H>
       <Rows rows={[
@@ -62,6 +73,7 @@ export default function Privacy() {
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
         <li><b>Admins</b> see your sign-up answers, your name, when you joined and when you accepted the safety warning. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates.</li>
+        <li><b>My AI assistant</b> sees what admins see, and our private WhatsApp chat.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
 
@@ -69,7 +81,9 @@ export default function Privacy() {
       <p>These companies and organisations do part of the work. The map and weather services get places and dates, but not your name, email or phone number.</p>
       <Rows rows={[
         ["Supabase and Vercel", "Store the app's data and run the app, both in Ireland. Like any website host, Vercel also sees technical details such as your internet (IP) address."],
-        ["Google Forms and WhatsApp", "Your sign-up answers, and the messages between us."],
+        ["Google Forms and Google Contacts", "Your sign-up answers. Once you have joined, also your name and number."],
+        ["WhatsApp", "The messages between us, and the group for testers."],
+        ["Anthropic", "The company behind Claude, my AI assistant. It processes what the assistant reads and writes, and it is based in the United States."],
         ["Geoapify", "Maps, routes, fuel stops and place searches."],
         ["OpenStreetMap services", "Used when Geoapify doesn't answer. If map pictures come from there, OpenStreetMap also sees your IP address."],
         ["MET Norway and Open-Meteo", "The weather for places on your trip."],
@@ -81,6 +95,8 @@ export default function Privacy() {
       <List>
         <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
         <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
+        <li><b>Your name and number in my contacts:</b> deleted together with your sign-up answers, unless we already knew each other or you want to stay in touch.</li>
+        <li><b>Our WhatsApp messages:</b> kept in our chat, until you ask me to delete them.</li>
         <li><b>Your account and trips:</b> kept until you delete them.</li>
         <li><b>Your acceptance of the safety warning:</b> kept with your account, and deleted with it.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
@@ -89,7 +105,7 @@ export default function Privacy() {
 
       <H>Deleting your details</H>
       <p>In the app, go to Settings, then Your account, to delete your login, trips and bikes. This can&apos;t be undone. Tips that were already approved stay for other riders, without a link to you.</p>
-      <p>Your sign-up answers are separate from your account. Ask for those to be deleted at <b>{EMAIL}</b>.</p>
+      <p>Your sign-up answers, your number in my contacts and our WhatsApp messages are separate from your account. Ask for those to be deleted at <b>{EMAIL}</b>.</p>
 
       <H>What stays on your phone</H>
       <p>One cookie keeps you logged in, for up to a year. The phone also keeps a trip you haven&apos;t finished filling in, how far you are on today&apos;s ride, and tips that wait for signal. Logging out clears this.</p>

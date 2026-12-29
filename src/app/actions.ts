@@ -22,6 +22,7 @@ import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { buildPlan, type TripPlan } from "@/lib/newTrip";
 import { clothingFor, hasSupport, laundryDays, loadTrip, locationFor, dayLimits, maxDayKm, matchItems, normaliseCategory, ridingLevels, syncClothing, tripModes } from "@/lib/trips";
 import { lateVisit, samePlace, sameTown, viaKm } from "@/lib/visits";
+import { asksSide, openSides, turnPlace } from "@/lib/sideRoad";
 import { dayNo, endKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
@@ -32,7 +33,7 @@ import { rememberDays, restoreDays } from "@/lib/undoTowns";
 import { calmRoads, otherRoads } from "@/lib/changeTrip";
 import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
-import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, Vehicle } from "@/lib/types";
+import type { ClothingRule, FuelPlan, PackingItem, Place, RoadLike, SideRoad, Vehicle } from "@/lib/types";
 import { keepUnits, units } from "@/lib/myUnits";
 import { readUnits, type UnitChoice, unitsFor } from "@/lib/units";
 
@@ -834,6 +835,30 @@ export async function rideOnAfterVisit(legId: number): Promise<{ error?: string 
   if (!c?.late) return { error: "This day changed. Reload the page." };
   await setLegVia(legId, c.leg.via.map((v) => (samePlace(v, c.late!.place) ? { ...v, go: true } : v)));
   return {};
+}
+
+/** The question about a long side road (lib/sideRoad.ts), for the place it was asked about. Looked up again, so that an old screen can't act on a changed day. */
+async function answerSide(legId: number, place: { lat: number; lon: number }, to: (v: Place, s: SideRoad) => Place): Promise<{ error?: string }> {
+  const [leg] = await sql<{ via: Place[]; fuel: FuelPlan | null }[]>`select via, fuel from travel.legs where id = ${legId}`;
+  const s = leg && openSides(leg).find((x) => x.place.lat === place?.lat && x.place.lon === place?.lon);
+  if (!s) return { error: "This day changed. Reload the page." };
+  await setLegVia(legId, leg.via.map((v) => (asksSide(v) && samePlace(v, s.place) ? to(v, s) : v)));
+  return {};
+}
+/** "Stay on the main road": the day passes the turn-off instead, and is planned again. */
+export async function passSideRoad(legId: number, place: { lat: number; lon: number }): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  const r = await answerSide(legId, place, turnPlace);
+  if (r.error) return r;
+  const plan = await planLegFuel(legId);
+  const [leg] = await sql<{ trip_id: number }[]>`select trip_id from travel.legs where id = ${legId}`;
+  if (leg) revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  return plan;
+}
+/** "Ride there anyway": the app doesn't ask again. */
+export async function rideSideRoad(legId: number, place: { lat: number; lon: number }): Promise<{ error?: string }> {
+  if (!(await owns("legs", legId))) return GONE;
+  return answerSide(legId, place, (v) => ({ ...v, side: "go" }));
 }
 
 /** "Yes, sleep there": the night the app chose further on moves to the visited town. Reached at the end of the day, the visit is the next morning. */
