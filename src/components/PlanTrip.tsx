@@ -6,14 +6,14 @@ import { createPlannedTrip } from "@/app/actions";
 import { addDays, daysBetween, fmtDay, MONTHS } from "@/lib/dates";
 import { hoursText, MAX_NIGHTS, ownWrong, type Pace, paceKm, stretchKm } from "@/lib/limits";
 import { buildPlan, daysFor, roadKey, type PlanStop, type TripPlan } from "@/lib/newTrip";
-import { NAME_MAX, NO_NAME } from "@/lib/title";
+import { NAME_MAX } from "@/lib/title";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
 import MyTripsButton from "./MyTripsButton";
 import Option from "./Option";
 import { kmOf, OwnOption } from "./OwnKm";
 import PickArea from "./PickArea";
-import PlacePicker from "./PlacePicker";
+import PlacePicker, { useTodos } from "./PlacePicker";
 import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import StopFor, { type StopKind } from "./StopFor";
@@ -52,13 +52,13 @@ function Stepper({ label, value, min = 0, zero, onChange }: { label: string; val
 }
 
 /** The rider's own stops, in riding order, with the nights at each. */
-function Stops({ id, list, recent, min = 0, onChange }: { id: string; list: PlanStop[]; recent: Place[]; min?: number; onChange: (l: PlanStop[]) => void }) {
+function Stops({ id, list, recent, min = 0, onChange, onTodo }: { id: string; onTodo: (key: string, t: string | null) => void; list: PlanStop[]; recent: Place[]; min?: number; onChange: (l: PlanStop[]) => void }) {
   const set = (i: number, p: Partial<PlanStop>) => onChange(list.map((s, j) => (j === i ? { ...s, ...p } : s)));
   return (
     <div className="space-y-4">
       {list.map((s, i) => (
         <div key={i} id={`${id}-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
-          <PlacePicker label={`Stop ${i + 1}`} value={s.place} recent={recent} onChange={(place) => set(i, { place })} onRemove={list.length > min ? () => onChange(list.filter((_, j) => j !== i)) : undefined} />
+          <PlacePicker label={`Stop ${i + 1}`} onTodo={(t) => onTodo(`${id}-${i}`, t)} value={s.place} recent={recent} onChange={(place) => set(i, { place })} onRemove={list.length > min ? () => onChange(list.filter((_, j) => j !== i)) : undefined} />
           {s.place && <StopTime stop={s} onChange={(x) => set(i, x)} />}
           {!s.place && list.length > min && <button type="button" className="lnk" onClick={() => onChange(list.filter((_, j) => j !== i))}>Remove this stop</button>}
         </div>
@@ -83,7 +83,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   const [via, setVia] = useState<PlanStop[]>([]);
   const [sameBack, setSameBack] = useState(false); // never assumed (Jesse, Dec 26)
   const [pickBike, setPickBike] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null); // Next was tapped too early: the line about it turns red
+  const [todos, onTodo] = useTodos();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const set = (x: Partial<typeof p>) => { setHint(null); setP((o) => ({ ...o, ...x })); };
@@ -198,22 +199,23 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   const warning = step === 1 && summary?.warn ? summary.text : null;
   useEffect(() => { if (warning) document.getElementById("dates-note")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [warning]);
 
-  // What is still missing on a step, and the field to go to.
+  // What is still missing on a step, and the field to go to. With a search open: what that search waits for.
+  const wait = (id: string, where: string, or: string): [string, string] => [`To go on, ${todos[id] ? `${todos[id]} ${where}` : or}`, id];
   const missing = ((): [string, string] | null => {
     if (step === 0) {
-      if (!p.name.trim()) return [NO_NAME, "trip-name"];
-      if (!p.start) return ["Choose where you start first", "pick-start"];
-      if (p.shape !== "loop" && !p.destination) return ["Choose where you are going first", "pick-to"];
+      if (!p.name.trim()) return ["To go on, give your trip a name", "trip-name"];
+      if (!p.start) return wait("pick-start", "under From", "choose where you start");
+      if (p.shape !== "loop" && !p.destination) return wait("pick-to", "under To", "choose where you are going");
       const lists: [string, PlanStop[]][] = p.shape === "loop" ? [["loop", p.loop]] : p.suggest ? [] : [["there", p.there], ...(p.shape === "return" && !sameBack ? [["back", p.back] as [string, PlanStop[]]] : [])];
-      for (const [id, l] of lists) { const i = l.findIndex((s) => !s.place); if (i >= 0) return [`Choose stop ${i + 1} first${id === "back" ? " on the way back" : ""}, or remove it`, `${id}-${i}`]; }
+      for (const [id, l] of lists) { const i = l.findIndex((s) => !s.place); if (i >= 0) { const back = id === "back" ? " on the way back" : ""; return wait(`${id}-${i}`, `under Stop ${i + 1}${back}`, `choose stop ${i + 1}${back}, or remove it`); }; }
       const v = p.suggest && p.shape !== "loop" ? via.findIndex((x) => !x.place) : -1;
-      if (v >= 0) return ["Choose the town on the way first, or remove it", `via-${v}`];
+      if (v >= 0) return wait(`via-${v}`, "under On the way", "choose the town on the way, or remove it");
     }
     if (step === 1) {
-      if (!bike) return ["Choose a motorcycle first", "bike"];
+      if (!bike) return ["To go on, choose a motorcycle", "bike"];
       if (noOwn) return [noOwn, "own-km"];
-      if (p.dated && !p.startDate) return ["Choose the day you leave first", "leave"];
-      if (p.dated && p.shape === "return" && !p.endDate) return ["Choose the day you are back home first", "back-home"];
+      if (p.dated && !p.startDate) return ["To go on, choose the day you leave", "leave"];
+      if (p.dated && p.shape === "return" && !p.endDate) return ["To go on, choose the day you are back home", "back-home"];
       if (p.dated && p.shape !== "loop" && p.endDate && p.endDate < p.startDate) return ["The last day is before the day you leave", "back-home"];
     }
     return null;
@@ -227,7 +229,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
       setHint(missing[0]);
       const el = document.getElementById(missing[1]);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.querySelector("input")?.focus({ preventScroll: true });
+      // With results waiting the keyboard would only cover them.
+      if (!todos[missing[1]]) el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
     if (step < 2) return go(step + 1);
@@ -267,13 +270,13 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               {SHAPES.map(([k, label]) => <button key={k} type="button" aria-pressed={p.shape === k} onClick={() => set({ shape: k, endDate: k === "loop" ? "" : p.endDate })} className={`${seg} ${p.shape === k ? "bg-white text-ink" : "text-muted"}`}>{label}</button>)}
             </div>
             <div className="space-y-3.5">
-              <div id="pick-start"><PlacePicker label="From" value={p.start} recent={recent} onChange={(x) => set({ start: x })} /></div>
-              {p.shape !== "loop" && <div id="pick-to"><PlacePicker label="To" value={p.destination} recent={recent} onChange={(x) => set({ destination: x })} /></div>}
+              <div id="pick-start"><PlacePicker label="From" onTodo={(t) => onTodo("pick-start", t)} value={p.start} recent={recent} onChange={(x) => set({ start: x })} /></div>
+              {p.shape !== "loop" && <div id="pick-to"><PlacePicker label="To" onTodo={(t) => onTodo("pick-to", t)} value={p.destination} recent={recent} onChange={(x) => set({ destination: x })} /></div>}
             </div>
             {p.shape === "loop" && (
               <section className="space-y-3">
                 <h2 className="h2">Which places do you want to visit?</h2>
-                <Stops id="loop" list={p.loop} recent={recent} min={1} onChange={(loop) => set({ loop })} />
+                <Stops id="loop" onTodo={onTodo} list={p.loop} recent={recent} min={1} onChange={(loop) => set({ loop })} />
               </section>
             )}
             <section className="space-y-2.5">
@@ -284,14 +287,14 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
             {!p.suggest && p.shape !== "loop" && (
               <section className="space-y-3">
                 <h2 className="h2">{p.shape === "return" ? "On the way there" : "Your stops"}</h2>
-                <Stops id="there" list={p.there} recent={recent} onChange={(there) => set({ there })} />
+                <Stops id="there" onTodo={onTodo} list={p.there} recent={recent} onChange={(there) => set({ there })} />
                 {p.shape === "return" && (
                   <>
                     <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-3 font-semibold">
                       <span>Same towns on the way back<span className="block text-[15px] font-normal text-muted">{sameBack ? "One night in each" : "Currently only on the way there"}</span></span>
                       <input type="checkbox" className="size-[26px] shrink-0 accent-sea" checked={sameBack} onChange={(e) => { setHint(null); setSameBack(e.target.checked); }} />
                     </label>
-                    {!sameBack && <><div><h2 className="h2">On the way back</h2>{!p.back.length && <p className="muted">Straight home, unless you add stops.</p>}</div><Stops id="back" list={p.back} recent={recent} onChange={(back) => set({ back })} /></>}
+                    {!sameBack && <><div><h2 className="h2">On the way back</h2>{!p.back.length && <p className="muted">Straight home, unless you add stops.</p>}</div><Stops id="back" onTodo={onTodo} list={p.back} recent={recent} onChange={(back) => set({ back })} /></>}
                   </>
                 )}
               </section>
@@ -300,7 +303,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               <div className="space-y-3">
                 {via.map((v, i) => (
                   <div key={i} id={`via-${i}`} className="space-y-2.5 rounded-[14px] border border-line p-3.5">
-                    <PlacePicker label="On the way" value={v.place} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(place) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, place } : y))); }} />
+                    <PlacePicker label="On the way" onTodo={(t) => onTodo(`via-${i}`, t)} value={v.place} recent={recent} onRemove={() => setVia(via.filter((_, j) => j !== i))} onChange={(place) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, place } : y))); }} />
                     {v.place && <StopTime stop={v} onChange={(x) => { setHint(null); setVia(via.map((y, j) => (j === i ? { ...y, ...x } : y))); }} />}
                     {v.place && p.shape === "return" && (
                       <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-2.5 font-semibold">
@@ -396,14 +399,14 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
 
       <div className="fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-xl px-5 py-3">
-          {hint && <p role="alert" className="pb-2 font-semibold text-alert">{hint}</p>}
+          {missing && <p role={hint ? "alert" : "status"} className={`pb-2 leading-snug font-semibold ${hint ? "text-alert" : ""}`}>{missing[0]}</p>}
           <div className="flex gap-3">
             <div className="-ml-2"><MyTripsButton /></div>
             <button type="button" className={`btn flex-1 ${missing ? "opacity-50" : ""}`} aria-disabled={!!missing} disabled={pending} onClick={next}>
               {pending ? <Busy>Saving your trip…</Busy> : step < 2 ? "Next" : "Plan my route"}
             </button>
           </div>
-          <p className="pt-1.5 text-center text-[15px] text-muted">{["You can change all of this later.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."][step]}</p>
+          {!missing && <p className="pt-1.5 text-center text-[15px] text-muted">{["You can change all of this later.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."][step]}</p>}
         </div>
       </div>
     </>
