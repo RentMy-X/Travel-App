@@ -82,7 +82,8 @@ try {
   await s.tap("Yes, I want"); await s.says("To go on, choose stop 1, or remove it"); await s.find("#via-0", "Cambria"); await s.tap("No stops after all");
   assert.equal(await s.p.getByText("Where will you sleep on the way?").count(), 0);
   await s.next(); await s.says("Step 4 of 7"); await s.p.getByText(/About 1 riding day/).first().waitFor(); await s.fits("4-ride"); await s.next(); await s.says("Step 5 of 7"); await s.fits("5-dates-empty"); await dates(s); await s.fits("5-dates"); await s.next();
-  await last(s); assert.deepEqual(await s.made(), { name: "Santa Barbara to Monterey", direction: "oneway", suggest_stops: true, camping: false, is_group: false, legs: ["Santa Barbara Monterey"] });
+  // One day, so no night away and no question about camping.
+  await s.says("Step 6 of 6"); await s.fits("6-who"); assert.deepEqual(await s.made(), { name: "Santa Barbara to Monterey", direction: "oneway", suggest_stops: true, camping: false, is_group: false, legs: ["Santa Barbara Monterey"] });
 
   // Return: a night on the way there, a visit there and back, and a stop on the way back only.
   s = await phone("return"); await s.p.locator("#trip-name input").fill("Coast"); await s.tap("Return"); await s.next();
@@ -100,6 +101,15 @@ try {
   await s.find("#loop-0", "Cambria"); await s.fits("3-one-stop"); await s.tap("Add another stop"); await s.find("#loop-1", "Monterey"); await s.next();
   await s.tap("My own maximum"); await s.p.locator("#own-km input").fill("200"); await s.p.waitForTimeout(500); await s.fits("4-own"); await s.next(); await s.tap("Not yet"); await s.fits("5-not-yet"); await s.next(); await s.tap("A group"); await last(s, true);
   assert.deepEqual(await s.made(), { name: "Round", direction: "circular", suggest_stops: true, camping: true, is_group: true, legs: ["Santa Barbara Cambria", "Cambria Monterey", "Monterey Santa Barbara"] });
+
+  // The same ride with leisurely days takes two, and staying on at the end is a night away too: then camping is asked.
+  for (const [pace, until] of [["Leisurely", ""], ["Longer days", "2027-05-03"]]) {
+    s = await phone("nights"); await s.p.locator("#trip-name input").fill("Nights"); await s.tap("One way"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("No, no stops"); await s.next();
+    await s.p.getByText(/About 1 riding day/).first().waitFor(); await s.tap(pace); await s.next(); await dates(s, until); await s.next(); await last(s, true); assert.equal((await s.made()).camping, true);
+  }
+  // Out and back on one day: no camping either.
+  s = await phone("dayout"); await s.p.locator("#trip-name input").fill("Day out"); await s.tap("Return"); await s.next(); await s.find("#pick-start", "Santa Barbara"); await s.find("#pick-to", "Monterey"); await s.next(); await s.tap("No, no stops"); await s.next(); await s.next();
+  await dates(s, "2027-05-01"); await s.next(); await s.says("Step 6 of 6"); assert.equal((await s.made()).direction, "sameday");
 
   // Answers kept from before this change: the places stay, the kind of trip and the stops are asked.
   const P = (q) => ({ name: `${q}, California, United States`, lat: FOUND[q][0].lat, lon: FOUND[q][0].lon });

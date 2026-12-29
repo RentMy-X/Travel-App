@@ -10,6 +10,7 @@ import { NAME_MAX } from "@/lib/title";
 import type { Place, Vehicle } from "@/lib/types";
 import BikeIcon from "./BikeIcon";
 import MyTripsButton from "./MyTripsButton";
+import { nudge } from "./Nudge";
 import Option from "./Option";
 import { kmOf, OwnOption } from "./OwnKm";
 import PickArea from "./PickArea";
@@ -221,6 +222,10 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
     return { warn: true, text: `${plural(total, "day")} ${total === 1 ? "is" : "are"} ${need - total} too few for this pace. ${p.pace === "own" ? "Choose a higher maximum, or come home later." : p.pace === "leisurely" ? "Choose longer days, or come home later." : "Come home later if you can."} If you go on, the trip ends around ${fmtDay(addDays(built.start, need - 1))}.` };
   })();
 
+  // Camping is only asked when a night away is planned (Jesse, Dec 29). While the distance isn't known, the app can't tell, and asks.
+  const noNights = !!built && !built.stays.length && (built.direction === "sameday" || (!noOwn && ridingDays(limit, p.pace) === 1));
+  const lastStep = Math.max(step, noNights ? WHO : CAMP);
+
   // A warning about the dates must not stay hidden behind the bottom bar.
   const warning = step === DATES && summary?.warn ? summary.text : null;
   useEffect(() => { if (warning) document.getElementById("dates-note")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [warning]);
@@ -268,14 +273,14 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
       if (!todos[missing[1]]) el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
-    if (step < CAMP) return go(step + 1);
+    if (step < lastStep) return go(step + 1);
     if (saving.current) return;
     saving.current = true;
     setResumed(false);
     try { localStorage.removeItem(DRAFT); } catch { /* private mode */ }
     start(async () => {
       try {
-        const r = await createPlannedTrip(plan);
+        const r = await createPlannedTrip(step < CAMP ? { ...plan, camping: false } : plan);
         if (r?.error) { setError(r.error); keep(); }
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
@@ -283,14 +288,15 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         keep();
       } finally {
         saving.current = false;
+        nudge(); // now and then React kept "Saving your trip…" on the screen, with the trip already made
       }
     });
   };
 
   return (
     <>
-      <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of ${TITLES.length}`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
-      <PickArea places={[p.start, ...(p.shape === "loop" ? p.loop : stops ? [...via, ...(p.shape === "return" ? p.back : [])] : []).map((s) => s.place), p.shape === "loop" ? null : p.destination]}><Screen className="space-y-5 !pb-40">
+      <ScreenHead title={TITLES[step]} sub={`Step ${step + 1} of ${lastStep + 1}`} {...(step ? { onBack: () => go(step - 1) } : { back: "/" })} />
+      <PickArea places={[p.start, ...(p.shape === "loop" ? p.loop : stops ? [...via, ...(p.shape === "return" ? p.back : [])] : []).map((s) => s.place), p.shape === "loop" ? null : p.destination]}><Screen className="space-y-5 !pb-40 [@media(max-height:780px)]:space-y-4">
         {resumed && (
           <p className="flex items-center justify-between gap-3 rounded-[14px] bg-[#f4f4f3] px-3.5 py-1 text-[15px] leading-snug">
             <span>Your answers from last time are still here.</span><button type="button" className="lnk shrink-0" onClick={startOver}>Start over</button>
@@ -359,7 +365,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
               <Option on={p.pace === "leisurely"} pick={() => set({ pace: "leisurely" })} title="Leisurely" sub={paceSub(paceKm(full, "leisurely"), "leisurely")} />
               <Option on={p.pace === "longer"} pick={() => set({ pace: "longer" })} title="Longer days" sub={paceSub(full)} />
               <OwnOption on={calm} pick={() => set({ pace: "own" })} value={p.ownKm == null ? "" : String(u.n(p.ownKm))} onChange={(v) => set({ ownKm: kmOf(v, u) })}
-                note={<span className={ROOM}>{ownDays ? `About ${plural(ownDays, "riding day")}${p.shape === "return" ? " there and back" : ""}. ` : ""}The app avoids motorways. Where towns are further apart than this, the app warns you. You can also set this for a single day later.</span>} />
+                noteClass={ROOM} note={<>{ownDays ? `About ${plural(ownDays, "riding day")}${p.shape === "return" ? " there and back" : ""}. ` : ""}The app avoids motorways. Where towns are further apart than this, the app warns you. You can also set this for a single day later.</>} />
               {ownDays != null && ownDays > MAX_NIGHTS && <p className="rounded-[14px] bg-sun-light px-3.5 py-3 leading-snug">The app finds towns for up to {MAX_NIGHTS} nights on one trip, and this takes about {ownDays} riding days. Choose a higher maximum, or a shorter trip.</p>}
               {roads.length > 0 && (failed ? <p className="muted">The distance could not be looked up just now. You can go on without it.</p> : roads.some((l) => !(keyOf(l) in kms)) && <p className="muted"><Busy>Working out the distance…</Busy></p>)}
             </section>
@@ -428,10 +434,10 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
           <div className="flex gap-3">
             <div className="-ml-2"><MyTripsButton /></div>
             <button type="button" className={`btn flex-1 ${missing ? "opacity-50" : ""}`} aria-disabled={!!missing} disabled={pending} onClick={next}>
-              {pending ? <Busy>Saving your trip…</Busy> : step < CAMP ? "Next" : "Plan my route"}
+              {pending ? <Busy>Saving your trip…</Busy> : step < lastStep ? "Next" : "Plan my route"}
             </button>
           </div>
-          {!missing && <p className={`${ROOM} pt-1.5 text-center text-[15px] text-muted`}>{LATER[step]}</p>}
+          {!missing && <p className={`${ROOM} pt-1.5 text-center text-[15px] text-muted`}>{LATER[step === lastStep ? CAMP : step]}</p>}
         </div>
       </div>
     </>
