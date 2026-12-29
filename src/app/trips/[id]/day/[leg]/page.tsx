@@ -57,7 +57,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   return (
     <>
       <ScreenHead back={`/trips/${id}`} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
-        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${u.d(f.route_km)}${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
+        sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${u.d(f.route_km)}${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.filter((v) => v.side !== "past").map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-32">
         {main && beeline}

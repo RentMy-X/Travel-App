@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { mapsLink } from "@/lib/geo";
-import type { FuelPlan, Leg, Stay } from "@/lib/types";
+import type { FuelPlan, Leg, Place, Stay } from "@/lib/types";
 import type { Crossing } from "@/lib/borders";
 import { OTHER_APPS } from "@/lib/nav";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
@@ -34,6 +34,9 @@ export function StopRow({ icon, title, children, right, last = false, fold }: { 
 
 /** A border crossing in the day's list. Country outlines are not exact, so neither is the distance. */
 export const BorderRow = ({ x, u }: { x: Crossing; u: Units }) => <StopRow icon="border" title={`Border: ${x.from} to ${x.to}`}>About {u.d(x.km)} from the start</StopRow>;
+
+/** The turn-off of a side road the rider chose not to ride (lib/sideRoad.ts). */
+export const PastRow = ({ place }: { place: Place }) => <StopRow icon="route" title={short(place.name)}>You ride past it, without going in</StopRow>;
 
 const stretchHref = (base: string, from: number, to: number, is: string, today: boolean) => `${base}/stretch?from=${from}&to=${to}&is=${is}${today ? "&back=today" : ""}`;
 
@@ -95,7 +98,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`} right={<NavigateIcon place={v.place} label={short(v.place.name)} />}>{u.d(v.km)} from the start, {VISIT_TEXT[v.place.visit!]}</StopRow>
   );
   // What comes between two fuel stops, in riding order.
-  const others = [...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} u={u} /> })), ...bendRows(f, u, base), ...gravelRows(f, u, base)].sort((a, b) => a.km - b.km);
+  const others = [...viaKm(leg).filter((v) => v.place.side === "past").map((v) => ({ km: v.km, row: <PastRow key={`p${v.km}`} place={v.place} /> })), ...visits.map((v) => ({ km: v.km, row: visitRow(v) })), ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} u={u} /> })), ...bendRows(f, u, base), ...gravelRows(f, u, base)].sort((a, b) => a.km - b.km);
   const between = (i: number) => others.filter((o) => o.km > (f.stops[i - 1]?.km ?? -1) && o.km <= (f.stops[i]?.km ?? Infinity));
   const further = (i: number, km: number) => `${u.d(km)} ${between(i).length ? "after you refuel" : "further"}`;
   return (

@@ -9,7 +9,7 @@ import { inSpot, type Spot } from "@/lib/tips";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import type { Crossing } from "@/lib/borders";
 import { BendList } from "./BendList";
-import { bendRows, BendSummary, BorderRow, gravelRows, GravelSummary, StopRow, SurfaceNote } from "./DayStops";
+import { bendRows, BendSummary, BorderRow, gravelRows, GravelSummary, PastRow, StopRow, SurfaceNote } from "./DayStops";
 import HeadWind from "./HeadWind";
 import { NavigateBig, NavigateDay } from "./Navigate";
 import { SendToBeeline } from "./SaveRoute";
@@ -59,6 +59,7 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
         {[
           ...f.stops.map((s, i) => ({ km: s.km, row: <StopRow key={i} icon={i < done ? "check" : "fuel"} title={<span className={i < done ? "text-muted" : ""}>Refuel: {stopName(s.name, u)}</span>}>{u.d(s.km)} from the start</StopRow> })),
           ...viaKm(leg).filter((v) => v.place.visit).map((v) => ({ km: v.km, row: <StopRow key={`v${v.km}`} icon="map" title={`Visiting: ${short(v.place.name)}`}>{u.d(v.km)} from the start, {VISIT_TEXT[v.place.visit!]}</StopRow> })),
+          ...viaKm(leg).filter((v) => v.place.side === "past").map((v) => ({ km: v.km, row: <PastRow key={`p${v.km}`} place={v.place} /> })),
           ...borders.map((x) => ({ km: x.km, row: <BorderRow key={`b${x.km}`} x={x} u={u} /> })),
           ...bendRows(f, u, `${trip}/day/${leg.id}`, true),
           ...gravelRows(f, u, `${trip}/day/${leg.id}`, true),

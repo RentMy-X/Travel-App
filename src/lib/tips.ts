@@ -1,4 +1,5 @@
 import { closerParts } from "./borders";
+import { maybeSide } from "./sideRoad";
 import { addDays, isUndated, today } from "./dates";
 import { haversineKm } from "./geo";
 import { shortFerry } from "./ferry";
@@ -74,12 +75,14 @@ export const inSpot = (p: Pt, spots: Spot[]) => spots.some((s) => metres(s, p) <
 export const goodStops = (tips: Tip[]): Spot[] => tips.filter((t) => t.fuel_status === "good").map((t) => ({ lat: t.lat, lon: t.lon, m: t.radius_m }));
 
 /** A day whose fuel stops need working out again: never planned, set aside after a tip, using a station that is out, or planned before stops came closer together in some countries (not today's ride). */
-export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day" | "mode">, tips: Tip[]): boolean {
+export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day" | "mode"> & Partial<Pick<Leg, "from_place" | "to_place" | "via">>, tips: Tip[]): boolean {
   if (!l.fuel) return true;
   if (!l.fuel_at) return true;
   if (l.fuel.closer_km === undefined && l.day > today() && l.mode !== "car" && closerParts(l.fuel.line).length) return true;
   // Planned round by road before short ferries were used by themselves, and the rider hasn't chosen.
   if (l.fuel.ferry && !l.fuel.ferry.decided && shortFerry(l.fuel.ferry) && l.day > today()) return true;
+  // A long side road the app didn't look for yet.
+  if (l.day > today() && l.mode !== "car" && maybeSide(l)) return true;
   const out = blockedOn(tips, l.day);
   return l.fuel.stops.some((s) => inSpot(s, out));
 }
