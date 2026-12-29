@@ -13,6 +13,7 @@ import { days, type LaterStay } from "@/lib/tripSteps";
 import Icon from "./Icon";
 import PlacePicker from "./PlacePicker";
 import { Busy } from "./Spinner";
+import { StepButtons, useStepHead } from "./Steps";
 import { useUnits } from "./UnitsProvider";
 
 type Town = { name: string; lat: number; lon: number; km?: number; fuel?: boolean };
@@ -30,6 +31,9 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const [acc, setAcc] = useState<string | null>(null);
   const [how, setHow] = useState<How>(!fixed ? "push" : earlierStays.length ? `take-${earlierStays[0].id}` : free && addDays(tripStart, -1) >= today ? "start" : laterStays.length ? `later-${laterStays[0].id}` : "push");
   const { pending, run, note } = useChange(() => router.push(trip));
+  // With the town chosen: what the days become and where the rider sleeps, and then where the extra day comes from (Jesse, Dec 29: nothing below the edge).
+  const [step, setStep] = useState(0);
+  const go = (n: number) => { setStep(n); window.scrollTo(0, 0); };
   // A town the rider searched for can lie past this day's end: a night there would make the road turn back (Jesse, Dec 26).
   const [fit, setFit] = useState<{ town: Town; fit: TownFit | null } | null>(null);
   useEffect(() => {
@@ -40,6 +44,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   }, [legId, town]);
   const checking = !!town && !town.km && fit?.town !== town;
   const off = town && fit?.town === town ? fit.fit : null;
+  useStepHead(town && !off ? { sub: `Step ${step + 1} of 2`, onBack: step ? () => { if (!pending) go(0); } : first ? undefined : () => setTown(null) } : {});
 
   // Every town on the route within the limit, furthest first (Jesse, Dec 23); fuel stop towns if they can't be looked up.
   const [towns, setTowns] = useState<Town[] | null>(null);
@@ -79,7 +84,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const undated = isUndated(tripStart);
   const canStart = free && addDays(tripStart, -1) >= today;
   const end = (d: string) => fmtDay(d, { weekday: "short", day: "numeric", month: "long" }).replace(",", "");
-  const same = undated ? "the trip stays as long" : `still done on ${end(tripEnd)}`;
+  const same = undated ? "the trip stays as long" : `done on ${end(tripEnd)}`;
   const later = { k: "push" as How, t: "The trip ends a day later", s: undated ? "One day longer in all" : `On ${end(addDays(tripEnd, 1))}` };
   const opts: { k: How; t: string; s: string }[] = [
     ...(fixed ? [] : [later]),
@@ -114,18 +119,18 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
   const dot = "flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f3]";
 
   return (
-    <div className="space-y-6">
-      <ol>
-        <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="flag" size={20} /></span>
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (step) save(); else go(1); }}>
+      {step === 0 && <ol>
+        <li className="relative flex min-h-[54px] gap-3.5"><span className={line} /><span className={dot}><Icon name="flag" size={20} /></span>
           <p className="text-[17px] leading-snug font-semibold">Day {dayNumber}: {from} to {name}{town.km ? <span className="block text-[15px] font-normal text-muted">{u.d(town.km)}</span> : null}</p></li>
-        <li className="relative flex min-h-[60px] gap-3.5"><span className={line} /><span className={dot}><Icon name="bed" size={20} /></span>
+        <li className="relative flex min-h-[54px] gap-3.5"><span className={line} /><span className={dot}><Icon name="bed" size={20} /></span>
           <p className="flex-1 text-[17px] leading-snug font-semibold">Sleep in {name}</p>
           <button type="button" className="lnk self-start" onClick={() => setTown(null)}>Change</button></li>
         <li className="flex gap-3.5"><span className={dot}><Icon name="flag" size={20} /></span>
           <p className="text-[17px] leading-snug font-semibold">Day {dayNumber + 1}: {name} to {to}{town.km && routeKm ? <span className="block text-[15px] font-normal text-muted">{u.gap(routeKm, town.km)}</span> : null}</p></li>
-      </ol>
+      </ol>}
 
-      {accommodations.length > 0 && (
+      {step === 0 && accommodations.length > 0 && (
         <section>
           <h2 className="h2 mb-2.5">Where will you sleep? <span className="text-base font-normal text-muted">Optional</span></h2>
           <div className="flex flex-wrap gap-2">
@@ -134,8 +139,8 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
         </section>
       )}
 
-      <fieldset className="space-y-2.5">
-        <legend className="h2 pb-2.5">Where does the extra day come from?</legend>
+      {step === 1 && <fieldset className="space-y-2.5">
+        <legend className="h2 pb-2 !text-[17px]">Where does the extra day come from?</legend>
         {opts.map((o) => (
           <label key={o.k} className={`flex min-h-[68px] cursor-pointer items-center gap-3.5 rounded-[14px] border-2 px-3.5 py-2.5 ${how === o.k ? "border-sea" : "border-line"}`}>
             <input type="radio" name="how" className="size-[22px] shrink-0 accent-sea" checked={how === o.k} onChange={() => setHow(o.k)} />
@@ -143,13 +148,10 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
           </label>
         ))}
         {canStart && !fixed && how !== "start" && <button type="button" className="lnk" onClick={() => setHow("start")}>Leave a day earlier instead</button>}
-      </fieldset>
+      </fieldset>}
 
-      <div className="space-y-2">
-        <button type="button" className="btn w-full" disabled={pending || checking} onClick={save}>{pending ? <Busy>Saving…</Busy> : checking ? <Busy>Checking the town…</Busy> : "Add this night"}</button>
-        {note}
-        <p className="text-center text-[15px] text-muted">Fuel stops and weather update by themselves.</p>
-      </div>
-    </div>
+      {checking ? <p className="flex min-h-14 items-center justify-center"><Busy>Checking the town…</Busy></p> : <StepButtons last={!!step} label="Add this night" pending={pending} />}
+      {note}
+    </form>
   );
 }

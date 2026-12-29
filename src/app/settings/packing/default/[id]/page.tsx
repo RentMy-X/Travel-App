@@ -15,9 +15,7 @@ export default async function DefaultItemPage({ params }: { params: Promise<{ id
   if (!i && id !== "new") notFound();
   const back = "/settings/packing/default";
   return (
-    <>
-      <ItemForm target={{ on: "default", id: i ? Number(i.id) : 0 }} categories={await categories()} activities={await options("activity")} start={i && toInput(i)} done={back} />
-      {i && <RemoveButton action={deleteDefaultItem.bind(null, i.id)} back={back} title={i.name} question="Take it off the Default list?" note="New riders no longer start with it. Riders who already have it keep it.">Take it off the Default list</RemoveButton>}
-    </>
+    <ItemForm target={{ on: "default", id: i ? Number(i.id) : 0 }} categories={await categories()} activities={await options("activity")} start={i && toInput(i)}
+      done={back} remove={i && <RemoveButton action={deleteDefaultItem.bind(null, i.id)} back={back} title={i.name} question="Take it off the Default list?" note="New riders no longer start with it. Riders who already have it keep it.">Remove</RemoveButton>} />
   );
 }

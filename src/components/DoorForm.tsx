@@ -31,7 +31,7 @@ export default function DoorForm({ way, button, children }: { way: Way; button: 
       {way.on === "owner" && !way.known && <Field label="Passcode" name="code" type="password" autoComplete="off" required />}
       {way.on === "reset" ? way.email && <input type="hidden" name="username" autoComplete="username" value={way.email} readOnly />
         : <EmailField label={way.on === "owner" ? "Your email address" : "Email address"} sub={way.on === "join" ? "Only used to log in. The app never sends email." : undefined} />}
-      {way.on === "login" ? <PasswordField autoComplete="current-password" /> : <NewPassword label={way.on === "join" ? "Password" : way.on === "reset" ? "New password" : "Choose a password"} />}
+      {way.on === "login" ? <PasswordField autoComplete="current-password" /> : <NewPassword {...(way.on === "join" ? { sub: undefined } : {})} label={way.on === "join" ? "Password, at least 10 characters" : way.on === "reset" ? "New password" : "Choose a password"} />}
       {children}
       <div className={way.on === "login" ? "space-y-3" : "mt-auto space-y-3"}>
         <Problem>{error}</Problem>

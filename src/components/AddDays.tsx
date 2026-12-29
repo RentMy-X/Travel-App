@@ -73,8 +73,9 @@ export default function AddDays({ kind, back, title, sub, firstStopId, tripId, s
   const ready = !missing;
   // A new stop takes three short screens, so that nothing sits below the edge (Jesse, Dec 29): which ride and place, the nights, how the trip grows.
   // Without dates there is nothing to choose on the last one, so its button is on the second.
+  // Staying longer has two: where and how many nights, then how the trip grows.
   const [step, setStep] = useState(0);
-  const steps = kind === "stop" ? (isUndated(tripStart) ? 2 : 3) : 1, last = step === steps - 1;
+  const steps = kind === "stop" ? (isUndated(tripStart) ? 2 : 3) : kind === "nights" && !isUndated(tripStart) ? 2 : 1, last = step === steps - 1;
   const go = (n: number) => { setStep(n); window.scrollTo(0, 0); };
   // Extra nights or a new stop: the trip either ends later or starts earlier (not once it has started or into the past).
   const grows = kind === "nights" || kind === "stop";
@@ -106,7 +107,7 @@ export default function AddDays({ kind, back, title, sub, firstStopId, tripId, s
     <ScreenHead title={title} sub={steps > 1 ? `Step ${step + 1} of ${steps}` : sub} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back })} />
     <Screen>
 
-      {kind === "nights" && (
+      {kind === "nights" && step === 0 && (
         <>
           <p className="label">Stay longer at</p>
           <div className="flex flex-wrap gap-2">
@@ -186,7 +187,7 @@ export default function AddDays({ kind, back, title, sub, firstStopId, tripId, s
       {!last ? <button type="button" className="btn w-full" disabled={!ready} onClick={() => go(step + 1)}>Next</button> : grows ? (
         pending ? <p className="muted"><Busy>Saving…</Busy></p> : (
           <div className="space-y-2">
-            {!undated && (kind === "stop" ? <h2 className="h2 pb-1">How should the trip grow?</h2> : <p className="label">How should the trip grow?</p>)}
+            {!undated && <h2 className="h2 pb-1">How should the trip grow?</h2>}
             {fixed && <p className="muted">{fixed.place} is fixed on {fixed.days}. {canEarlier ? "Starting earlier keeps it there." : "Ending later moves it."}</p>}
             <button type="button" className={fixed && canEarlier ? "btn-ghost w-full" : "btn w-full"} disabled={!ready} onClick={() => save("later")}>
               {undated ? `Make the trip ${daysBetween(tripStart, tripEnd) + 1 + n} days` : <>End later: {fmtRange(tripStart, addDays(tripEnd, n))}</>}

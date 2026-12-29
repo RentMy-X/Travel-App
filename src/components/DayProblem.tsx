@@ -156,7 +156,7 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
           Count the waiting too. The app can&apos;t look up ferry times, so check them first.{limit.own === limit.km ? "" : ` Your limit is ${u.d(limit.ferry!.beforeKm)} before the ferry is taken off.`}
         </p>
       </div>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {FERRY_TIMES.map(([k, text]) => (
           <button key={k} type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run(k, () => setFerryTime(leg.id, k))}>{label(k, text, "Saving…")}</button>
         ))}

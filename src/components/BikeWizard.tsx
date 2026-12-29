@@ -41,6 +41,7 @@ export default function BikeWizard() {
     setMaxIn(clamp(Math.floor(of(max) / s.tank) * s.tank, s.max[0], s.max[1])); setDayIn(clamp(Math.round(of(day) / s.day) * s.day, s.days[0], s.days[1])); setShift(0); setLitres(""); setPerLitre(""); setDist(d);
   };
   const [litres, setLitres] = useState(""), [perLitre, setPerLitre] = useState("");
+  const [help, setHelp] = useState(false); // the tank worked out from its size
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
   // Fuel is planned at 80% of the tank, unless the rider wants it sooner or later.
@@ -67,7 +68,7 @@ export default function BikeWizard() {
       <div role="img" aria-label={`Step ${step + 1} of 3`} className="mx-auto flex w-full max-w-xl gap-1.5 px-5 pt-1 pb-3">
         {[0, 1, 2].map((k) => <span key={k} className={`h-1.5 flex-1 rounded-full ${k <= step ? "bg-sea" : "bg-line"}`} />)}
       </div>
-      <form className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-5 pt-1.5 pb-[calc(24px+env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); next(); }}>
+      <form className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-5 pt-1.5 pb-[calc(24px+env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); next(); }}>
         {step === 0 && (
           <>
             <Field label="What do you ride?" placeholder="For example, Honda CB500X" value={name} maxLength={80} autoComplete="off" onChange={(e) => { setName(e.target.value); setError(null); }} />
@@ -75,7 +76,7 @@ export default function BikeWizard() {
               <legend className="h2 mb-2">What does it look like?</legend>
               <div className="grid grid-cols-2 gap-2.5">
                 {KINDS.map(([k, l]) => (
-                  <button key={k} type="button" aria-pressed={icon === k} onClick={() => setIcon(k)} className={`flex min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-[14px] text-[15px] font-semibold ${icon === k ? "border-2 border-sea bg-sand" : "border border-line"}`}>
+                  <button key={k} type="button" aria-pressed={icon === k} onClick={() => setIcon(k)} className={`flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-[14px] text-[15px] font-semibold ${icon === k ? "border-2 border-sea bg-sand" : "border border-line"}`}>
                     <BikeIcon kind={k} color={color} className="h-[35px] w-14" />{l}
                   </button>
                 ))}
@@ -100,24 +101,28 @@ export default function BikeWizard() {
               {([["km", "Kilometres"], ["mi", "Miles"]] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={dist === k} className={`chip flex-1 justify-center text-center ${dist === k ? "chip-on" : ""}`} onClick={() => inUnits(k)}>{t}</button>)}
             </div>
             <Stepper what="Distance on a full tank" value={max} by={size.tank} unit={u.unit} onChange={setMax} />
-            <section className="rounded-2xl bg-sand p-4">
-              <p className="text-[15px] text-muted">The app will plan fuel about every</p>
-              <p className="text-[26px] leading-tight font-bold">{refuel} {u.unit}</p>
-              <p className="mt-0.5 mb-2.5 text-[15px] leading-snug text-muted">That leaves some in the tank. Change it if you like to fill up sooner or later.</p>
-              <div className="flex gap-2.5">
-                <button type="button" className="btn-ghost flex-1" disabled={fuelAt(shift - size.tank) === refuel} onClick={() => setShift(shift - size.tank)}>Sooner</button>
-                <button type="button" className="btn-ghost flex-1" disabled={refuel >= max} onClick={() => setShift(shift + size.tank)}>Later</button>
-              </div>
-            </section>
-            <section className="border-t border-line pt-3.5">
-              <h2 className="h2">Not sure?</h2>
-              <p className="mb-2 text-[15px] text-muted">Fill in both and the app works it out.</p>
-              <div className="flex gap-3">
-                <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Tank size, gallons" : "Tank size, litres"} inputMode="decimal" value={litres} onChange={(e) => tank(e.target.value, perLitre)} />
-                <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Miles per gallon" : "Km per litre"} inputMode="decimal" value={perLitre} onChange={(e) => tank(litres, e.target.value)} />
-              </div>
-            </section>
-            <p className="text-[15px] leading-snug text-muted">You can change kilometres or miles, and °C or °F, in Settings.</p>
+            {help ? (
+              <section className="rounded-2xl bg-sand p-4">
+                <h2 className="h2">Not sure?</h2>
+                <p className="mb-2 text-[15px] text-muted">Fill in both and the app works it out.</p>
+                <div className="flex gap-3">
+                  <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Tank size, gallons" : "Tank size, litres"} inputMode="decimal" value={litres} onChange={(e) => tank(e.target.value, perLitre)} />
+                  <Field className="flex-1 !text-[15px]" label={dist === "mi" ? "Miles per gallon" : "Km per litre"} inputMode="decimal" value={perLitre} onChange={(e) => tank(litres, e.target.value)} />
+                </div>
+                <button type="button" className="lnk -mb-2" onClick={() => setHelp(false)}>Close</button>
+              </section>
+            ) : (
+              <section className="rounded-2xl bg-sand p-4">
+                <p className="text-[15px] text-muted">The app will plan fuel about every</p>
+                <p className="text-[26px] leading-tight font-bold">{refuel} {u.unit}</p>
+                <p className="mt-0.5 mb-2.5 text-[15px] leading-snug text-muted">That leaves some in the tank. Change it if you like to fill up sooner or later.</p>
+                <div className="flex gap-2.5">
+                  <button type="button" className="btn-ghost flex-1" disabled={fuelAt(shift - size.tank) === refuel} onClick={() => setShift(shift - size.tank)}>Sooner</button>
+                  <button type="button" className="btn-ghost flex-1" disabled={refuel >= max} onClick={() => setShift(shift + size.tank)}>Later</button>
+                </div>
+              </section>
+            )}
+            {!help && <button type="button" className="lnk self-start !min-h-9" onClick={() => setHelp(true)}>Not sure? Work it out</button>}
           </>
         )}
         {step === 2 && (

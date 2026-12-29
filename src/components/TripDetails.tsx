@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { useRouter } from "@/lib/useGo";
 import { useWork } from "@/lib/useWork";
 import { setCamping, setGroup, setGroupLevel, setSupportVehicle } from "@/app/actions";
 import type { RoadLike, Vehicle } from "@/lib/types";
 import { type Level, levelFor, levelName, upTo } from "@/lib/levels";
 import { ROADS } from "@/lib/roads";
 import { SURFACE_NOTE } from "@/lib/gravel";
-import type { Step } from "@/lib/tripSteps";
 import { isUndated } from "@/lib/dates";
-import { RowBody, RowLink } from "./Screen";
+import { RowLink, Screen, ScreenHead } from "./Screen";
 import type { Sleep } from "./SleepSteps";
 import Option from "./Option";
 import { kmOf, OwnOption } from "./OwnKm";
@@ -18,23 +18,9 @@ import { type Pace as PaceKind, ownWrong } from "@/lib/limits";
 import ChangeTrip from "./ChangeTrip";
 import RenameTrip from "./RenameTrip";
 import MoveTrip from "./MoveTrip";
-import NewTowns from "./NewTowns";
 import TripBike from "./TripBike";
 import { Busy } from "./Spinner";
 import { useUnits } from "./UnitsProvider";
-
-/** One line of Trip details that opens its own form in place. */
-export function Fold({ title, sub, action = "Change", start = false, children }: { title: string; sub: React.ReactNode; action?: string; start?: boolean; children: (close: () => void) => React.ReactNode }) {
-  const [open, setOpen] = useState(start);
-  return (
-    <div>
-      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <RowBody title={title} sub={sub} right={<span className="font-semibold text-sea-dark">{open ? "Close" : action}</span>} />
-      </button>
-      {open && <div className="pt-1 pb-5">{children(() => setOpen(false))}</div>}
-    </div>
-  );
-}
 
 /** One tick box, as in Plan a trip; it saves at once (Jesse, Dec 27). */
 function SupportTick({ tripId, on }: { tripId: number; on: boolean }) {
@@ -93,14 +79,15 @@ function PaceForm({ tripId, pace, onDone }: { tripId: number; pace: Pace; onDone
     <ChangeTrip tripId={tripId} change={pick === "own" ? { pace: pick, own: own ?? 0 } : { pace: pick }} undo="Keep my pace as it was" onUndo={() => { setPick(pace.value); setText(pace.own ? String(u.n(pace.own)) : ""); }}
       busyText={slower ? "Planning your route again for shorter days. This can take a couple of minutes…" : "Saving…"} onDone={(f) => (f ? setFew(true) : onDone())}>
       {(save) => (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <Option on={pick === "leisurely"} pick={() => setPick("leisurely")} title="Leisurely" sub={`Up to ${u.d(pace.leisurely)} a day`} />
           <Option on={pick === "longer"} pick={() => setPick("longer")} title="Longer days" sub={`Up to ${u.d(pace.longer)} a day`} />
-          <OwnOption on={pick === "own"} pick={() => setPick("own")} value={text} onChange={(v) => { setHint(null); setText(v); }} note="Where towns are further apart than this, the app warns you. The app avoids motorways. You can also set this for a single day, under Change this day." />
+          <OwnOption on={pick === "own"} pick={() => setPick("own")} value={text} onChange={(v) => { setHint(null); setText(v); }} />
+          {hint && <p role="alert" className="font-semibold text-alert">{hint}</p>}
+          <button type="button" className="btn w-full" disabled={same} onClick={() => (wrong ? setHint(wrong) : save())}>Save</button>
           {slower && <p className="muted">The app will choose new overnight towns that are closer together. Your destination, rest days and towns you chose yourself stay.</p>}
           {pick === "longer" && pick !== pace.value && pace.asks && <p className="muted">After saving, the app asks whether you want new towns.</p>}
-          <button type="button" className="btn w-full" disabled={same} onClick={() => (wrong ? setHint(wrong) : save())}>Save</button>
-          {hint && <p role="alert" className="font-semibold text-alert">{hint}</p>}
+          {pick === "own" && !slower && <p className="muted">The app warns you where towns are further apart than this, and avoids motorways.</p>}
         </div>
       )}
     </ChangeTrip>
@@ -118,11 +105,10 @@ function RoadsForm({ tripId, value, replans, onDone }: { tripId: number; value: 
       {(save) => (
         <div className="space-y-3">
           <Option on={pick === "usual"} pick={() => setPick("usual")} title={ROADS.usual} sub={value === "usual" ? "What the app currently does" : "The road the map service suggests"} />
-          <Option on={pick === "tar"} pick={() => setPick("tar")} title={ROADS.tar} sub="Stays off gravel where a tar road goes there too" />
-          <Option on={pick === "gravel"} pick={() => setPick("gravel")} title={ROADS.gravel} sub="Picks gravel roads, even when they take longer" />
-          <p className="muted">The app plans your days again: roads{replans ? ", fuel stops and the towns it chose for you" : " and fuel stops"}. Places you chose or fixed stay where they are, and you can undo it. This works in Africa south of the equator.</p>
-          <p className="muted">{SURFACE_NOTE}</p>
+          <Option on={pick === "tar"} pick={() => setPick("tar")} title={ROADS.tar} sub="Stays off gravel where it can" />
+          <Option on={pick === "gravel"} pick={() => setPick("gravel")} title={ROADS.gravel} sub="Even when it takes longer" />
           <button type="button" className="btn w-full" disabled={pick === value} onClick={save}>Save</button>
+          <p className="muted">The app plans your days again{replans ? ", with fuel stops and the towns it chose" : ", with fuel stops"}. Places you chose or fixed stay, and you can undo it. Only in Africa south of the equator. {SURFACE_NOTE}</p>
         </div>
       )}
     </ChangeTrip>
@@ -136,68 +122,73 @@ function GroupLevel({ tripId, own, group, onDone }: { tripId: number; own: Level
   return (
     <>
       <Pick2 value={group && levelFor(own, group)} save={(v) => setGroupLevel(tripId, v)} onDone={onDone}
-        options={upTo(own).map(({ v, t }) => ({ v, t, s: v === own ? "Your own level" : "Somebody in the group rides at this level" }))}
+        options={upTo(own).map(({ v, t }) => ({ v, t, s: v === own ? "Your own level" : "Somebody rides at this level" }))}
         note="This is for this trip only. The days are planned for the rider with the least experience on gravel. Days that become too long are marked." />
       {settings}
     </>
   );
 }
 
-/** The trip's own details, one line each; a tap opens the form for that line. */
-export default function TripDetails(p: {
-  tripId: number; name: string; start: string; end: string; dates: string; edit?: string;
+type Props = {
+  tripId: number; name: string; start: string; end: string; dates: string;
   bike: Vehicle | null; bikes: Vehicle[] | null; dayKm: number;
   support: boolean | null; // null: not a motorcycle trip
   stays: Sleep[]; activities: string[];
   roads: { value: RoadLike; replans: boolean; other: number } | null; // null: none of it lies where the app can look for roads
   month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean;
   levels: { own: Level; group: Level | null } | null; // null: not in a group, or no gravel on the way
-  camping: boolean | null;
-  newTowns: Pick<Step, "title" | "sub" | "after" | "pin"> | null; fixed: string[];
-}) {
+  camping: boolean | null; fixed: string[];
+};
+
+/** What can be changed, each on its own screen (Jesse, Dec 29: a form that opened inside the list had its Save below the edge). */
+const FORMS = { name: "Name", dates: "Dates", bike: "Bike", pace: "Pace", roads: "Tar or gravel", group: "Who is riding", level: "Lowest riding level in the group", camping: "Camping" } as const;
+type Form = keyof typeof FORMS;
+/** The form that ?edit= asks for, when this trip has it. */
+const formOf = (p: Props, edit?: string): Form | null => (edit && edit in FORMS && { name: true, dates: true, camping: true, bike: !!p.bikes, pace: !!p.pace, group: !!p.pace, roads: !!p.roads, level: !!p.levels }[edit as Form] ? (edit as Form) : null);
+
+function EditForm({ form, p, close }: { form: Form; p: Props; close: () => void }) {
+  switch (form) {
+    case "name": return <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />;
+    case "dates": return <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} fixed={p.fixed} onDone={close} />;
+    case "bike": return <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} shorter={p.shorter} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>;
+    case "pace": return <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />;
+    case "roads": return <RoadsForm tripId={p.tripId} value={p.roads!.value} replans={p.roads!.replans} onDone={close} />;
+    case "group": return <Pick2 value={p.group} save={(v) => setGroup(p.tripId, v)} onDone={close}
+      options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />;
+    case "level": return <GroupLevel tripId={p.tripId} own={p.levels!.own} group={p.levels!.group} onDone={close} />;
+    case "camping": return <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "With No, the camping gear comes off your packing list, except what you have already packed." : undefined}
+      options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />;
+  }
+}
+
+/** Trip details: the form that `edit` names, on a screen of its own, or else the screen with everything (`children`), with the trip's own details as `list` in it. */
+export default function TripDetails({ edit, title, children, ...p }: Props & { edit?: string; title: string; children: React.ReactNode }) {
+  const router = useRouter(), form = formOf(p, edit), back = `/trips/${p.tripId}/details`;
+  if (!form) return children;
+  return (
+    <>
+      <ScreenHead back={back} title={form === "level" ? "Lowest riding level" : FORMS[form]} sub={title} />
+      <Screen><EditForm key={form} form={form} p={p} close={() => router.push(back)} /></Screen>
+    </>
+  );
+}
+
+/** The trip's own details, one line each. */
+export function DetailRows(p: Props) {
   const u = useUnits();
-  const asked = useRef(!!p.newTowns).current; // already open when the page was opened
   const places = [...new Set(p.stays.map((s) => s.accommodation).filter(Boolean))].join(", ");
+  const row = (form: Form, sub: React.ReactNode, action = "Change") => <RowLink href={`/trips/${p.tripId}/details?edit=${form}`} title={FORMS[form]} sub={sub} right={<span className="font-semibold text-sea-dark">{action}</span>} />;
   return (
     <section>
-      <Fold title="Name" sub={p.name.trim() || "No name yet"} action="Rename">{(close) => <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />}</Fold>
-      <Fold title="Dates" sub={p.dates} action={isUndated(p.start) ? "Set" : "Change"} start={p.edit === "dates"}>{(close) => <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} fixed={p.fixed} onDone={close} />}</Fold>
-      {p.bikes && (
-        <Fold title="Bike" sub={p.bike ? `${p.bike.name}, ${u.d(p.dayKm)} a day` : "Not chosen yet"} start={p.edit === "bike"}>
-          {() => <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} shorter={p.shorter} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>}
-        </Fold>
-      )}
-      {p.pace && (
-        <Fold title="Pace" sub={p.pace.value === "own" ? `My own maximum, up to ${u.d(Math.min(p.pace.own ?? p.pace.longer, p.pace.longer))} a day` : p.pace.value === "leisurely" ? `Leisurely, up to ${u.d(p.pace.leisurely)} a day` : `Longer days, up to ${u.d(p.pace.longer)} a day`} start={p.edit === "pace"}>
-          {(close) => <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />}
-        </Fold>
-      )}
-      {p.roads && (
-        <Fold title="Tar or gravel" sub={`${ROADS[p.roads.value]}${p.roads.other ? `, and ${p.roads.other === 1 ? "one day" : `${p.roads.other} days`} with a road of its own` : ""}`} start={p.edit === "roads"}>
-          {(close) => <RoadsForm tripId={p.tripId} value={p.roads!.value} replans={p.roads!.replans} onDone={close} />}
-        </Fold>
-      )}
-      {p.newTowns && (
-        <div className="my-4 rounded-[18px] bg-sand p-[18px]">
-          <NewTowns tripId={p.tripId} title={p.newTowns.title} sub={p.newTowns.sub} after={p.newTowns.after} pin={p.newTowns.pin} reveal={!asked} />
-        </div>
-      )}
-      {p.pace && (
-        <Fold title="Who is riding" sub={p.group ? "A group" : "Just me"}>
-          {(close) => <Pick2 value={p.group} save={(v) => setGroup(p.tripId, v)} onDone={close}
-            options={[{ v: false, t: "Just me", s: "Your packing list holds everything" }, { v: true, t: "A group", s: "You can split shared gear on the packing list" }]} />}
-        </Fold>
-      )}
-      {p.levels && (
-        <Fold title="Lowest riding level in the group" sub={`${levelName(levelFor(p.levels.own, p.levels.group))}${levelFor(p.levels.own, p.levels.group) === p.levels.own ? ", your own level" : ", on gravel, for this trip only"}`} start={p.edit === "level"}>
-          {(close) => <GroupLevel tripId={p.tripId} own={p.levels!.own} group={p.levels!.group} onDone={close} />}
-        </Fold>
-      )}
+      {row("name", p.name.trim() || "No name yet", "Rename")}
+      {row("dates", p.dates, isUndated(p.start) ? "Set" : "Change")}
+      {p.bikes && row("bike", p.bike ? `${p.bike.name}, ${u.d(p.dayKm)} a day` : "Not chosen yet")}
+      {p.pace && row("pace", p.pace.value === "own" ? `My own maximum, up to ${u.d(Math.min(p.pace.own ?? p.pace.longer, p.pace.longer))} a day` : p.pace.value === "leisurely" ? `Leisurely, up to ${u.d(p.pace.leisurely)} a day` : `Longer days, up to ${u.d(p.pace.longer)} a day`)}
+      {p.roads && row("roads", `${ROADS[p.roads.value]}${p.roads.other ? `, and ${p.roads.other === 1 ? "one day" : `${p.roads.other} days`} with a road of its own` : ""}`)}
+      {p.pace && row("group", p.group ? "A group" : "Just me")}
+      {p.levels && row("level", `${levelName(levelFor(p.levels.own, p.levels.group))}${levelFor(p.levels.own, p.levels.group) === p.levels.own ? ", your own level" : ", on gravel, for this trip only"}`)}
       {p.support != null && <SupportTick tripId={p.tripId} on={p.support} />}
-      <Fold title="Camping" sub={p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No"} action={p.camping == null ? "Fill in" : "Change"}>
-        {(close) => <Pick2 value={p.camping} save={(v) => setCamping(p.tripId, v)} onDone={close} note={p.camping ? "With No, the camping gear comes off your packing list, except what you have already packed." : undefined}
-          options={[{ v: false, t: "No", s: "Hotels, guesthouses or friends" }, { v: true, t: "Yes", s: "Tent and camping gear go on the packing list" }]} />}
-      </Fold>
+      {row("camping", p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No", p.camping == null ? "Fill in" : "Change")}
       <RowLink href={`/trips/${p.tripId}/details/sleep`} title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"}
         right={<span className="font-semibold text-sea-dark">{places || p.activities.length ? "Change" : "Fill in"}</span>} />
     </section>

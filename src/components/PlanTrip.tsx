@@ -25,7 +25,7 @@ import { useUnits } from "./UnitsProvider";
 const NAME = 0, WHERE = 1, STOPS = 2, RIDE = 3, DATES = 4, WHO = 5, CAMP = 6;
 const TITLES = ["Name and kind of trip", "Where are you riding?", "Stops on the way", "How do you like to ride?", "Do you have dates?", "Who is riding?", "Will you camp?"];
 const LATER = ["You can still go back and change this.", "You can still go back and change this.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Nothing is fixed yet.", "Next you see your days, towns and fuel stops."];
-const SHAPES: [TripPlan["shape"], string, string][] = [["return", "Return", "To a place and back home"], ["loop", "Loop", "Past several places and back home"], ["oneway", "One way", "You end somewhere else"]];
+const SHAPES: [TripPlan["shape"], string, string][] = [["return", "Return", "To a place and back to the start, mostly by the same route"], ["loop", "Loop", "A circle route past several places, back to the start"], ["oneway", "One way", "You end somewhere else"]];
 const town = (p: Place | null | undefined) => (p ? p.name.split(",")[0] : "");
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** Extra explanation, left out on a small phone, where it would push the step off the screen. */
@@ -81,13 +81,13 @@ function Stops({ id, list, recent, min = 0, fresh = 1, alsoBack, add, onChange, 
 }
 
 const KIND = {
-  return: <><path d="M12 40C22 16 44 16 56 12M12 40C30 44 48 34 56 12" /><circle cx="56" cy="12" r="5" /></>,
+  return: <><path d="M15 31L45 12M38 11.5L45 12L42 18.5M53 21L22 41M25 34.5L22 41L29 41.5" /><circle cx="56" cy="12" r="5" /></>,
   loop: <><path d="M12 40C2 16 24 6 34 10S62 14 58 28 32 50 12 40" /><circle cx="34" cy="10" r="4" /><circle cx="58" cy="28" r="4" /></>,
-  oneway: <><path d="M12 40C22 16 40 40 56 12" /><circle cx="56" cy="12" r="5" /></>,
+  oneway: <><path d="M12 40C22 16 38 40 50 18M43 20L50.5 17.5L52 25" /><circle cx="56" cy="12" r="5" /></>,
 };
 /** A small drawing of the route; the black dot is the start. */
 function KindIcon({ kind }: { kind: TripPlan["shape"] }) {
-  return <svg aria-hidden viewBox="0 0 68 52" className="h-[46px] w-[60px] fill-none stroke-[3] [&_circle]:fill-paper" stroke="currentColor" strokeLinecap="round">{KIND[kind]}<circle cx="12" cy="40" r="5" className="!fill-ink stroke-ink" /></svg>;
+  return <svg aria-hidden viewBox="0 0 68 52" className="h-[46px] w-[60px] fill-none stroke-[3] [&_circle]:fill-paper" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">{KIND[kind]}<circle cx="12" cy="40" r="5" className="!fill-ink stroke-ink" /></svg>;
 }
 
 /** Plan a trip in short steps (Jesse, Dec 25, split up further Dec 29): name and kind, where, stops, how far and when, who and what comes along. */
@@ -262,13 +262,14 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   const go = (n: number) => { setHint(null); setError(null); setStep(n); window.scrollTo(0, 0); };
   // One save at a time: a second tap while the first is still saving would make the trip twice.
   const saving = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
   const next = () => {
     if (missing) {
       setHint(missing[0]);
       const el = document.getElementById(missing[1]);
       // Only when it isn't in view already: between the heading and the bar at the bottom.
       const box = el?.getBoundingClientRect();
-      if (box && (box.top < 110 || box.bottom > window.innerHeight - 150)) el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (box && (box.top < 110 || box.bottom > (bar.current?.getBoundingClientRect().top ?? window.innerHeight))) el?.scrollIntoView({ behavior: "smooth", block: "center" });
       // With results waiting the keyboard would only cover them.
       if (!todos[missing[1]]) el?.querySelector("input")?.focus({ preventScroll: true });
       return;
@@ -428,7 +429,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         )}
       </Screen></PickArea>
 
-      <div className="fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div ref={bar} className="fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-xl px-5 py-3">
           {missing && <p role={hint ? "alert" : "status"} className={`pb-2 leading-snug font-semibold ${hint ? "text-alert" : ""}`}>{missing[0]}</p>}
           <div className="flex gap-3">

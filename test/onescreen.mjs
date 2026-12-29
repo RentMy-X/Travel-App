@@ -1,6 +1,6 @@
 /*
- * What the app asks fits on one screen (Jesse, Dec 29): the tester questionnaire, a tip, Sleeping and activities, and a new stop, step by step on a
- * small phone, against the built app (npm run build) and a throwaway database. SHOTS=folder: also saves pictures, on a common phone too.
+ * What the app asks fits on one screen (Jesse, Dec 29): every form a rider fills in, step by step on a small phone, against the built app (npm run build)
+ * and a throwaway database. The answers must be saved too. SHOTS=folder: also saves pictures, on a common phone too.
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -11,14 +11,14 @@ import { createRequire } from "node:module";
 import postgres from "postgres";
 import { seed } from "./seed.mjs";
 
-const NAME = "onescreen", PORT = 3221, MAPS = 3222, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
+const NAME = "onescreen", PORT = 3223, MAPS = 3224, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
 const token = (n) => createHash("sha256").update(`one ${n}`).digest("base64url");
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
 const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
-// A rider per phone size, with the same trip.
-const SIZES = [[2, "small", 360, 640], ...(SHOTS ? [[3, "common", 390, 780]] : [])];
-for (const [id] of SIZES) {
+// Two riders per phone size, with the same trips, so that two halves can run side by side; and one who is new.
+const SIZES = [[2, "small", 360, 640], ...(SHOTS ? [[3, "common", 390, 780]] : [])], more = (id) => id + 2, fresh = (id) => id + 4;
+for (const id of SIZES.flatMap(([id]) => [id, more(id)])) {
   await sql`insert into travel.riders (id, name, welcome, joined_at) values (${id}, 'Thabo', 'done', now())`;
   await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-02-16')`;
@@ -31,6 +31,20 @@ for (const [id] of SIZES) {
 }
 for (const [t, c] of [["legs", "from_place"], ["legs", "to_place"], ["legs", "fuel"], ["stays", "place"]])
   await sql.unsafe(`update travel.${t} set ${c} = replace(replace(replace(replace(${c}::text, 'T-Start', 'Linden'), 'T-Middle', 'Clarens'), 'T-Far', 'Ladybrand'), 'T-Fuel', 'Bethlehem')::jsonb`);
+for (const [id] of SIZES) {
+  const m = more(id), o = m * 1000, n = fresh(id);
+  // As a rider has it: the usual categories and clothing, a ferry of unknown length, and a bike with a real name.
+  await sql`insert into travel.packing_items (name, category, rider_id) select name, category, ${m} from travel.default_items`;
+  await sql`update travel.packing_items set category = 'Camping' where id = ${o + 1}`;
+  await sql`update travel.vehicles set name = 'Honda CB500X' where id = ${o + 1}`; await sql`update travel.vehicles set name = 'Honda CRF300L' where id = ${o + 3}`;
+  await sql`update travel.legs set fuel = fuel || ${sql.json({ ferry: { text: "", sea_km: 12, sail_min: 60, ride_km: 165, only: true, chosen: "ferry", decided: true } })} where id = ${o + 2}`;
+  await sql`update travel.trips set is_group = true, name = 'Lesotho loop' where id = ${o + 1}`;
+  await sql`insert into travel.settings (key, value, rider_id) values ('gravel_level', 'experienced', ${m})`;
+  await sql`insert into travel.riders (id, name, welcome, joined_at) values (${n}, 'Naledi', 'beta', now())`;
+  await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(n)).digest("hex")}, ${n}, '2027-02-16')`;
+  await sql`insert into travel.riders (id, name) values (${n + 4}, 'Naledi')`;
+  await sql`insert into travel.links (token, rider_id, kind, made_by, expires_at) values (${createHash("sha256").update(token(n + 4)).digest("hex")}, ${n + 4}, 'invite', 1, now() + interval '90 days')`;
+}
 await sql`update travel.stays set accommodation = 'Hotel'`; await sql`update travel.trips set activities = '{Hiking}'`;
 
 const maps = createServer((q, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ features: [], results: [{ result_type: "city", name: "Ficksburg", city: "Ficksburg", state: "Free State", country: "South Africa", formatted: "Ficksburg, Free State, South Africa", lat: -28.87, lon: 27.88 }] })); }).listen(MAPS);
@@ -39,35 +53,40 @@ process.on("exit", () => { try { process.kill(-server.pid); } catch { /* gone */
 for (let i = 0; ; i++) { try { if ((await fetch(`${URL0}/api/health`)).ok) break; } catch { /* not yet */ } assert(i < 80, "The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
 
 const STATIONS = ["Engen", "Total", "Shell", "Sasol", "BP"].map((n, i) => ({ lat: -27.2, lon: 28.21 + i / 100, name: `${n}, Frankfort`, m: 900 + i * 400 }));
+const TOWNS = ["Senekal", "Marquard", "Ficksburg", "Clocolan"].map((name, i) => ({ name, lat: -28.3 - i / 10, lon: 27.6, km: 120 + i * 30 }));
+const ROADS = [["usual", 320, 32, "4 hours"], ["tar", 350, 0, "4½ hours"], ["gravel", 335, 120, "6 hours"]].map(([road, km, gravel, hours]) => ({ road, km, gravel, unknown: 0, hours, over: "", park: 0, same: false }));
+const wrong = [];
 const browser = await createRequire("/")("playwright").chromium.launch();
 async function screen([rider, size, width, height], path, body, near = STATIONS) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: SHOTS ? 2 : 1, geolocation: { latitude: -27.2, longitude: 28.2 }, permissions: ["geolocation"] });
-  await ctx.addCookies([{ name: "travel_rider", value: token(rider), domain: "localhost", path: "/" }]);
+  if (rider) await ctx.addCookies([{ name: "travel_rider", value: token(rider), domain: "localhost", path: "/" }]);
   await ctx.addInitScript(() => sessionStorage.setItem("opened", "1"));
   ctx.setDefaultTimeout(8000);
   const p = await ctx.newPage(), errors = []; p.on("pageerror", (e) => errors.push(e.message));
   await p.route("**/api/tips/near*", (r) => r.fulfill({ json: { place: "near Frankfort", stations: near } }));
+  await p.route("**/api/legs/*/towns*", (r) => r.fulfill({ json: { towns: TOWNS, limit: 375 } })); await p.route("**/api/legs/*/roads", (r) => r.fulfill({ json: { found: true, roads: ROADS } }));
   await p.goto(URL0 + path);
   let n = 0;
   const s = {
     p, says: (t) => p.getByText(t, { exact: true }).first().waitFor(), tap: (name, exact = true) => p.getByRole("button", { name, exact }).first().click(),
-    /** Everything on the screen is in view at once, below its heading and above the bar. */
-    fits: async (what) => {
+    /** Everything on the screen is in view at once, below its heading and above the bar. `only`: just this part of a longer page. */
+    fits: async (what, only) => {
       await p.waitForTimeout(350); n++;
       if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: `${SHOTS}/${what.replace(/\W+/g, "-")}.${size}.png` }); }
-      const r = await p.evaluate(() => {
-        const root = [...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("main")) ?? document.body, main = root.querySelector("main"), head = root.querySelector("header").getBoundingClientRect();
-        const bar = root === document.body ? document.querySelector("nav").getBoundingClientRect().top : innerHeight;
-        const y = [...main.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
+      const r = await p.evaluate((only) => {
+        const top = (els) => Math.min(innerHeight, ...els.map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width).map((b) => b.top));
+        const root = [...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("main")) ?? document.body, page = root === document.body;
+        const main = root.querySelector(only ?? "main") ?? root.querySelector("form"), head = root.querySelector("header")?.getBoundingClientRect();
+        const y = [...main.querySelectorAll("*")].filter((e) => !e.closest("header, .fixed")).map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
         // The round button in the middle of the bar sticks out above it: no button may lie under that.
-        const nav = root === document.body ? Math.min(...[...document.querySelectorAll("nav *")].map((e) => e.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top)) : innerHeight;
-        return { under: Math.max(...[...main.querySelectorAll("button")].map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - bar, high: head.bottom - Math.min(...y.map((b) => b.top)), top: Math.round(head.top), dialog: root !== document.body };
-      });
-      assert(r.low <= 0, `${what}, ${size}: ${Math.round(r.low)} below the edge`); assert(r.under <= 0, `${what}, ${size}: a button lies ${Math.round(r.under)} under the round one`); assert(r.high <= 1, `${what}, ${size}: ${Math.round(r.high)} behind the heading`);
-      assert.equal(r.top, r.dialog ? 0 : 44, `${what}: the heading is in the wrong place`);
+        const nav = page ? top([...document.querySelectorAll("nav *")]) : innerHeight;
+        return { under: Math.max(0, ...[...main.querySelectorAll("button")].map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - (page ? top([...document.querySelectorAll("nav, main ~ .fixed.inset-x-0")]) : innerHeight), high: (head?.bottom ?? 0) - Math.min(...y.map((b) => b.top)), top: head && Math.round(head.top), bare: !page || !document.querySelector("nav") };
+      }, only);
+      for (const [n, t] of [[r.low, "below the edge"], [r.under, "of a button under the round one"], [r.high - 1, "behind the heading"]]) if (n > 0) wrong.push(`${what}, ${size}: ${Math.ceil(n)} ${t}`);
+      if (r.top != null) assert.equal(r.top, r.bare ? 0 : 44, `${what}: the heading is in the wrong place`);
     },
   };
-  try { await body(s, rider * 1000); assert.deepEqual(errors, []); } catch (e) { e.message = `${path} (${size}): ${e.message}`; await p.screenshot({ path: `/tmp/onescreen-fail.png` }); throw e; }
+  try { await body(s, rider * 1000); assert.deepEqual(errors, []); } catch (e) { e.message = `${path} (${size}): ${e.message}`; await p.screenshot({ path: `/tmp/onescreen-fail-${wrong.length}.png` }); wrong.push(e.message); }
   await ctx.close(); return n;
 }
 
@@ -114,10 +133,91 @@ const plainTip = async (s) => {
   await s.p.getByText(/The map doesn't know one here/).waitFor(); await s.fits("tip without a refueling point"); await s.tap("Back"); await s.says("What did you find?"); await s.tap("Back");
   await s.tap("Food"); await s.tap("Next"); await s.says("What should riders know?"); await s.tap("Back"); await s.tap("Change"); await s.says("Where is it?"); await s.tap("Back"); await s.says("What is it about?");
 };
+// ---------- The other forms ----------
+const next = (s) => s.tap("Next"), one = async (q) => (await q)[0];
+const item = async (s, o) => {
+  await s.says("Step 1 of 3"); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.fits("item 1"); await next(s);
+  await s.tap("Back"); assert.equal(await s.p.getByLabel("What is it?").inputValue(), "Head torch"); await next(s);
+  await s.p.getByLabel("Only some trips").check(); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.tap("Camping"); await s.fits("item 2"); await next(s);
+  await s.p.getByLabel(/Important Item/).check(); await s.fits("item 3"); await s.tap("Add it"); await s.p.waitForURL(/pack$/);
+  const i = await one(sql`select important, accommodations a from travel.packing_items where rider_id = ${o / 1000} and name = 'Head torch'`); assert.deepEqual([i?.important, i?.a], [true, ["Camping"]]);
+};
+const ownItem = async (s, o) => {
+  await s.says("Step 1 of 3"); await s.fits("item change 1"); await next(s); await s.p.getByLabel("Only some trips").check(); await s.tap("Camping"); await s.tap("Border crossings"); await s.fits("item change 2"); await next(s);
+  await s.tap("One more"); await s.fits("item change 3"); await s.tap("Save"); await s.p.waitForURL(/settings\/packing$/);
+  const at = () => one(sql`select name, qty::int, border, active from travel.packing_items where id = ${o + 1}`); assert.deepEqual({ ...(await at()) }, { name: "T-Tent", qty: 2, border: true, active: true });
+  // Only the name, from the first step; and taken off the list, from the heading.
+  await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.p.getByLabel("What is it?").fill("Small tent"); await s.tap("Save and close"); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).name, "Small tent");
+  await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.tap("Remove"); await s.p.getByRole("dialog").getByRole("button", { name: /Yes|Take|Remove/ }).first().click(); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).active, false);
+};
+const forgot = async (s, o) => {
+  await next(s); await s.says("What did you forget?"); await s.fits("forgot"); await s.p.getByRole("button", { name: /^Add an/ }).click(); await s.p.getByLabel("What is it?").fill("Ear plugs"); await s.fits("forgot 1"); await next(s); await next(s); await s.tap("Add it");
+  await s.p.getByText("Ear plugs.").waitFor(); assert.equal((await sql`select 1 from travel.trip_items where trip_id = ${o + 2} and name = 'Ear plugs'`).length, 1);
+};
+const clothes = async (s, o) => {
+  await s.says("Step 1 of 3"); await s.tap("Half a day"); await s.says("You will pack 14 for 7 days, 6 for 3 days."); await s.fits("clothing 1"); await next(s);
+  await s.p.getByLabel(/It is cold, hot or rainy/).check(); await s.tap("Hot"); await s.fits("clothing 2 weather"); await s.p.getByLabel(/I plan a certain activity/).check(); await s.fits("clothing 2"); await s.p.getByLabel("Always").check(); await next(s);
+  await s.p.getByLabel("Largest").fill("5"); await s.p.getByText("5 for a 7-day trip").waitFor(); await s.fits("clothing 3"); await s.tap("Save"); await s.p.waitForURL(/settings\/clothing$/);
+  const x = await one(sql`select days_per_item::float d, max_qty::int m, cond from travel.clothing_rules where id = ${o + 1}`); assert.deepEqual({ ...x }, { d: 0.5, m: 5, cond: "always" });
+};
+const bike = async (s, o) => {
+  await s.says("Step 1 of 2"); await s.p.locator("[name=refuel_km]").fill("240"); await s.fits("bike in settings 1"); await next(s); await s.p.getByTitle("Green").click(); await s.fits("bike in settings 2"); await s.tap("Save"); await s.p.waitForURL(/settings$/);
+  const v = await one(sql`select refuel_km::int r, max_km::int m, icon, icon_color c, active from travel.vehicles where id = ${o + 1}`); assert.deepEqual({ ...v }, { r: 240, m: 300, icon: "adventure", c: "green", active: true });
+};
+const settings = async (s, o) => {
+  const val = async (k) => (await one(sql`select value from travel.settings where rider_id = ${o / 1000} and key = ${k}`))?.value;
+  await s.p.getByRole("link", { name: /Riding hours a day/ }).click(); await s.p.getByLabel("Max hours on the bike per day").fill("7.5"); await s.fits("riding hours"); await s.tap("Save"); await s.p.waitForURL(/settings$/); assert.equal(await val("max_ride_hours"), "7.5");
+  await s.p.goto(`${URL0}/settings/more`); await s.fits("more settings"); await s.p.getByRole("link", { name: /General daily limit/ }).click(); await s.p.getByLabel(/^Max km per day/).fill("410"); await s.fits("daily limit"); await s.tap("Save"); await s.p.waitForURL(/more$/); assert.equal(await val("max_day_km"), "410");
+  await s.p.getByRole("link", { name: /Air and car trips/ }).click(); await s.p.getByRole("checkbox").check(); await s.fits("air and car"); await s.tap("Save"); await s.p.waitForURL(/more$/); assert.equal(await val("all_modes"), "on");
+  await s.p.goto(`${URL0}/settings/vehicle/new`); await s.fits("vehicle with cars"); await s.p.goto(`${URL0}/settings/more/trips`); await s.p.getByRole("checkbox").uncheck(); await s.tap("Save"); await s.p.waitForURL(/more$/); assert.equal(await val("all_modes"), "off");
+  await s.p.goto(`${URL0}/settings/level`); await s.fits("riding level"); await s.p.goto(`${URL0}/settings/units`); await s.fits("units");
+};
+const day = async (s, o) => {
+  await s.says("How much of the day does the ferry take?"); await s.fits("ferry question", ".problem"); await s.tap("Half the day"); await s.p.getByText("How much of the day does the ferry take?").waitFor({ state: "detached" });
+  assert.equal((await one(sql`select fuel->'ferry' f, ferry_time t from travel.legs where id = ${o + 2}`)).t, "half");
+};
+const roads = async (s) => { await s.p.getByText("About 6 hours of riding").waitFor(); await s.fits("tar or gravel for a day"); };
+const details = async (s, o) => {
+  const t = () => one(sql`select name, camping, is_group g, group_level l, pace, start_date::text d from travel.trips where id = ${o + 1}`), was = (await t()).d;
+  const open = async (row, what) => { await s.p.locator("main").getByRole("link", { name: row }).click(); await s.p.waitForURL(/edit=/); await s.fits(`details ${what}`); }, saved = async () => { await s.tap("Save"); await s.p.waitForURL(/details$/); };
+  await open(/^Name/, "name"); await s.p.getByLabel("Trip name").fill("Lesotho again"); await saved(); await s.p.locator("h1", { hasText: "Lesotho again" }).waitFor();
+  await open(/^Camping/, "camping"); await s.tap("Yes", false); await saved(); await open(/^Who is riding/, "group"); await s.tap("Back").catch(() => {}); await s.p.goto(`${URL0}/trips/${o + 1}/details`);
+  await open(/^Lowest riding level/, "level"); await s.tap("Beginner", false); await saved(); await open(/^Dates/, "dates"); const from = s.p.locator("input[type=date]").first(), d = new Date(new Date(await from.inputValue()).getTime() + 864e5).toISOString().slice(0, 10); await from.fill(d); await s.fits("details dates changed"); await s.tap("Move the trip"); await s.p.waitForURL(/details$/);
+  await open(/^Bike/, "bike"); await s.p.getByLabel("Motorcycle").selectOption({ label: "Honda CRF300L" }); await s.tap("Cancel"); await s.p.goto(`${URL0}/trips/${o + 1}/details`);
+  await open(/^Pace/, "pace"); await s.tap("My own maximum", false); await s.fits("details pace own"); await s.tap("Leisurely", false); await saved();
+  const x = await t(); assert.deepEqual([x.name, x.camping, x.g, x.l, x.pace], ["Lesotho again", true, true, "beginner", "leisurely"]); assert(x.d > was, "the dates didn't move");
+  // Links from elsewhere open the form, and one that this trip doesn't have opens the list.
+  await s.p.goto(`${URL0}/trips/${o + 1}/details?edit=roads`); await s.p.locator("h1", { hasText: "Tar or gravel" }).waitFor(); await s.fits("details roads"); await s.p.goto(`${URL0}/trips/${o + 1}/details?edit=nothing`); await s.p.getByRole("link", { name: /^Camping/ }).waitFor();
+};
+const night = async (s, o) => {
+  await s.p.getByRole("button", { name: /^Ficksburg/ }).click(); await s.says("Step 1 of 2"); await s.tap("Camping"); await s.fits("night 1"); await next(s); await s.says("Where does the extra day come from?"); await s.fits("night 2");
+  await s.tap("Back"); await s.says("Step 1 of 2"); await s.tap("Back"); await s.says("Towns on your route"); await s.p.getByRole("button", { name: /^Ficksburg/ }).click(); await next(s); await s.p.getByLabel(/The trip ends a day later/).check(); await s.tap("Add this night"); await s.p.waitForURL((u) => u.pathname === `/trips/${o + 1}`);
+  assert.deepEqual((await sql`select split_part(place->>'name', ',', 1) n, accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).at(-1), { n: "Ficksburg", a: "Camping" });
+};
+const longer = async (s, o) => {
+  await s.p.getByRole("button", { name: /^Clarens/ }).click(); await s.fits("stay longer 1"); await next(s); await s.fits("stay longer 2"); await s.tap("End later", false); await s.p.waitForURL((u) => u.pathname === `/trips/${o + 1}`);
+  assert.equal((await one(sql`select check_out - check_in n from travel.stays where trip_id = ${o + 1} order by seq limit 1`)).n, 2);
+};
+const start = async (s, o) => {
+  const who = o / 1000; await s.fits("beta notice 1"); await next(s); await s.fits("beta notice 2"); assert.equal((await sql`select 1 from travel.agreements where rider_id = ${who}`).length, 0);
+  await s.tap("I understand and accept"); await s.p.getByLabel("What do you ride?").fill("Honda CB500X"); await s.fits("first bike 1"); await next(s); await s.p.getByText("How far on a full tank?").waitFor(); await s.fits("first bike 2");
+  await s.tap("Not sure? Work it out"); await s.p.getByLabel("Tank size, litres").fill("17"); await s.p.getByLabel("Km per litre").fill("24"); await s.p.getByText("400 km").waitFor(); await s.fits("first bike 2 not sure"); await s.tap("Close"); await s.p.getByText("320 km").waitFor(); await next(s); await s.fits("first bike 3"); await s.tap("Save my bike"); await s.p.getByText("Your bike is ready").waitFor(); await s.fits("bike ready");
+  const v = await one(sql`select name, max_km::int m, refuel_km::int r from travel.vehicles where rider_id = ${who}`); assert.deepEqual({ ...v }, { name: "Honda CB500X", m: 400, r: 320 });
+};
+const join = async (s) => { await s.fits("join"); };
+const rest = async ([id, ...z]) => { const m = more(id), o = m * 1000, t = `/trips/${o + 1}`; let c = 0;
+  const side = async (parts) => { let k = 0; for (const [who, path, body] of parts) k += await screen([who, ...z], path, body); return k; };
+  for (const k of await Promise.all([
+    side([[m, `${t}/pack/add`, item], [m, `/settings/packing/item/${o + 1}`, ownItem], [m, `/trips/${o + 2}/review`, forgot], [m, `/settings/clothing/${o + 1}`, clothes], [m, `/settings/vehicle/${o + 1}`, bike], [m, "/settings", settings]]),
+    side([[m, `${t}/day/${o + 2}`, day], [m, `${t}/day/${o + 1}/roads`, roads], [m, `${t}/details`, details], [m, `${t}/add?do=nights`, longer], [m, `${t}/day/${o + 3}/sleep`, night]]),
+    side([[fresh(id), "/welcome", start], [0, `/join/${token(fresh(id) + 4)}`, join]]),
+  ])) c += k;
+  return c; };
 try {
-  const n = (await Promise.all(SIZES.map(async (z) => { const o = z[0] * 1000; let c = 0;
+  const n = (await Promise.all(SIZES.flatMap((z) => [rest(z), (async () => { const o = z[0] * 1000; let c = 0;
     for (const part of [["/beta-test/last", feedback], [`/trips/${o + 1}/details`, sleep], [`/trips/${o + 1}/add?do=stop`, stop(false)], [`/trips/${o + 3}/add?do=stop`, stop(true)], [`/trips/${o + 1}`, tip], ["/", plainTip, []]]) c += await screen(z, ...part);
-    return c; }))).reduce((a, b) => a + b);
+    return c; })()]))).reduce((a, b) => a + b);
+  assert.deepEqual(wrong, []);
   console.log(`${n} screens fit without scrolling`);
 } finally { await browser.close(); await sql.end(); maps.close(); }
 process.exit(0);
