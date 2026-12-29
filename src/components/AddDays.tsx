@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useRouter } from "@/lib/useGo";
 import type { Fixed } from "@/lib/fixedDays";
 import { useChange } from "./Refused";
-import PlacePicker from "./PlacePicker";
+import PickArea, { type Area } from "./PickArea";
+import PlacePicker, { useTodos } from "./PlacePicker";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
 import { addDays, daysBetween, fmtDay, fmtRange, isUndated } from "@/lib/dates";
 
-export type DayStop = { legId: number; label: string; place: string; nights: number; after?: Fixed | null; before?: Fixed | null };
+export type DayStop = { legId: number; label: string; place: string; nights: number; area?: Area; after?: Fixed | null; before?: Fixed | null };
 
 export type AddKind = "nights" | "stop" | "extend" | "earlier";
 
@@ -55,6 +56,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
   const [mustBe, setMustBe] = useState(false);
   const { pending, run, note } = useChange(() => router.push(`/trips/${tripId}`));
 
+  const [todos, onTodo] = useTodos();
+  const todo = place ? null : todos.place; // looked for, but not chosen yet
   const isHome = !!home && !!place && place.name === home.name;
   const short = (n: string) => n.split(",")[0];
   // What the rider still has to choose; the save button waits for it and the line above the button says so.
@@ -62,7 +65,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
     kind === "nights" && !legId ? "First choose where you want to stay longer."
     : kind === "stop" && !legId && !place ? "First choose the ride and the new stop."
     : kind === "stop" && !legId ? "First choose the ride, under \"On which ride?\"."
-    : kind === "stop" && !place ? "First choose the new stop."
+    : kind === "stop" && !place ? `First ${todo ?? "choose the new stop"}.`
+    : kind === "extend" && todo ? `First ${todo}.`
     : kind === "extend" && !place && !(stayLonger && extra >= 1) ? `First choose where you ride to, or stay longer in ${endPlace}.`
     : null;
   const ready = !missing;
@@ -116,7 +120,8 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
               <button key={s.legId} type="button" className={`chip ${legId === s.legId ? "chip-on" : ""}`} onClick={() => setLegId(s.legId)}>{s.label}: {s.place}</button>
             ))}
           </div>
-          <PlacePicker label="New stop" value={place} onChange={setPlace} />
+          {/* The chosen ride, or all of the trip's stops while none is chosen. Another ride is another map. */}
+          <PickArea {...(at?.area ?? { places: departures.flatMap((d) => d.area?.places ?? []) })}><PlacePicker key={legId} label="New stop" onTodo={(t) => onTodo("place", t)} value={place} onChange={setPlace} /></PickArea>
           <Count label="Nights there" value={n} min={1} onChange={setN} />
           {accChips}
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] leading-snug">
@@ -136,7 +141,7 @@ export default function AddDays({ kind, firstStopId, tripId, start: tripStart, e
               Home: {short(home.name)}
             </button>
           )}
-          <PlacePicker label={home ? "Or another place" : "Place"} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} />
+          <PickArea places={departures.at(-1)?.area?.places?.slice(-1)}><PlacePicker label={home ? "Or another place" : "Place"} onTodo={(t) => onTodo("place", t)} value={isHome ? null : place} onChange={(p) => { setPlace(p); setAfter(0); }} /></PickArea>
           {/* Jesse (Dec 22): the arrival night is a given; don't ask for it. Staying longer is opt-in. */}
           {place && <p className="font-medium">{isHome ? "Ride home" : "Ride on"} from {endPlace} to {short(place.name)}{undated ? "" : ` on ${fmtDay(addDays(tripEnd, 1 + extra))}`}</p>}
           {stayLonger

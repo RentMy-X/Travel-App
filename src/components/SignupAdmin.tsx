@@ -32,11 +32,11 @@ export default function SignupAdmin({ id, name, state, rider, phone }: { id: num
           <button type="button" className="btn w-full" disabled={pending} onClick={() => (state === "invited" ? again() : link(() => inviteFromSignup(id)))}>{pending ? <Busy>One moment</Busy> : state === "invited" ? "Make a new invitation" : `Invite ${first}`}</button>
           {state !== "invited" && (
             <div className="flex gap-2.5">
-              {state !== "waiting" && <button type="button" className="btn-ghost flex-1 !border-[#b9bcbe]" disabled={pending} onClick={() => judge("waiting")}>Wait</button>}
+              {state !== "waiting" && <button type="button" className="btn-ghost flex-1 !border-[#b9bcbe]" disabled={pending} onClick={() => judge("waiting")}>Put on hold</button>}
               {state !== "declined" && <button type="button" className="btn-ghost flex-1 !border-[#b9bcbe]" disabled={pending} onClick={() => judge("declined")}>Decline</button>}
             </div>
           )}
-          <p className="text-[15px] leading-snug text-muted">{state === "invited" ? "The link you sent works once, for 7 days." : "Invite makes a personal link that you send with WhatsApp. Wait and Decline only change this list: the rider gets no message."}</p>
+          <p className="text-[15px] leading-snug text-muted">{state === "invited" ? "The link you sent works once, for 7 days." : "Invite makes a personal link that you send with WhatsApp. Put on hold and Decline only change this list: the rider gets no message."}</p>
         </section>
       )}
       <button type="button" className="lnk w-full justify-center" disabled={pending} onClick={remove}>Delete {first}&apos;s answers</button>

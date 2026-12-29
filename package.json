@@ -14,6 +14,8 @@
     "test:units": "node --experimental-strip-types test/units.mjs",
     "test:scenic": "node test/scenic.mjs",
     "test:search": "node --experimental-strip-types test/search.mjs",
+    "test:pickmap": "node test/pickmap.mjs",
+    "test:choose": "node test/choose.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

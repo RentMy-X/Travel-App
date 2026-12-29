@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import OwnDay from "@/components/OwnDay";
 import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/ChangeDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
+import PickArea from "@/components/PickArea";
+import { rideArea } from "@/lib/pickArea";
 import ViaEditor from "@/components/ViaEditor";
 import { ACCEPT_OVER_KM, homeReach, hoursText, limitState, reachOf } from "@/lib/limits";
 import { canChoose, currentRoad, roadLike } from "@/lib/roads";
@@ -37,14 +39,14 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
   if (what === "end") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Where does ${day.toLowerCase()} end?`} sub={`Currently ${from} to ${to}`} />
-      <Screen><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} homeOver={homeOver} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
-        finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></Screen>
+      <Screen><PickArea {...rideArea(leg)}><EndElsewhere trip={trip} legId={leg.id} later={c.later} reach={reach} homeOver={homeOver} now={{ place: leg.to_place, day, km: leg.fuel?.route_km ?? null, keep, leisurely: !!lim.leisurely }}
+        finalEnd={c.last ? to : undefined} pick={goTo === "home" ? home?.place : undefined} /></PickArea></Screen>
     </>
   );
   if (what === "via") return (
     <>
       <ScreenHead back={`${base}/change`} title="Visit or ride through a town" sub={`${day}, ${from} to ${to}`} />
-      <Screen><ViaEditor legId={leg.id} start={leg.via} base={base} /></Screen>
+      <Screen><PickArea {...rideArea(leg)}><ViaEditor legId={leg.id} start={leg.via} base={base} /></PickArea></Screen>
     </>
   );
   const riding = leg.mode === "motorcycle" || leg.mode === "moto_support", owned = !!lim.own && (lim.km === lim.own || !!lim.longer);

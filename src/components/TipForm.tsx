@@ -10,7 +10,8 @@ import { shrinkPhoto } from "@/lib/photo";
 import { askConfirm } from "./Confirm";
 import Icon from "./Icon";
 import Option from "./Option";
-import PlacePicker from "./PlacePicker";
+import PickArea from "./PickArea";
+import PlacePicker, { useTodos } from "./PlacePicker";
 import { ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import type { TipDraft } from "./TipHost";
@@ -31,6 +32,7 @@ const FUEL: { s: FuelStatus; sub: string }[] = [
 export default function TipForm({ start, waiting, close, save }: { start: TipDraft; waiting?: LocalTip; close: () => void; save: (t: TipInput, done: string) => Promise<void> }) {
   const u = useUnits();
   const [t, setT] = useState<TipDraft>(start);
+  const [todos, onTodo] = useTodos(); // a place looked for but not chosen
   const [picking, setPicking] = useState(start.lat == null);
   const [photo, setPhoto] = useState<string | null | undefined>(waiting?.photo);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -81,6 +83,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
     note: t.note.trim(), spotted_at: t.spotted_at, radius_m: t.type === "fuel" ? t.radius_m : 300, station: t.station, photo, ...more,
   });
   const submit = async () => {
+    if (picking && todos.place) return setError(`To save, first ${todos.place}.`);
     if (t.lat == null) return setError("Choose the place first.");
     if (!t.type) return setError("Choose what the tip is about.");
     if (t.type === "fuel" && !t.fuel_status) return setError("Choose what you found there.");
@@ -111,11 +114,11 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
         {picking ? (
           <section className="space-y-2">
             <h2 className="h2">Where is it?</h2>
-            <PlacePicker label="A town, a place name or a spot on the map" value={null} onChange={(p) => {
+            <PickArea places={[t.lat != null ? { lat: t.lat, lon: t.lon! } : null]}><PlacePicker label="A town, a place name or a spot on the map" value={null} onTodo={(x) => onTodo("place", x)} onChange={(p) => {
               if (!p) return;
               set({ lat: p.lat, lon: p.lon, place: p.name, source: "place", accuracy_m: null, station: false, noStation: false, radius_m: 300 });
               setSpot({ lat: p.lat, lon: p.lon }); setPicking(false);
-            }} />
+            }} /></PickArea>
             {t.lat != null && <button type="button" className="lnk" onClick={() => setPicking(false)}>Keep the place it had</button>}
           </section>
         ) : (

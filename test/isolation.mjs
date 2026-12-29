@@ -35,7 +35,7 @@ const PAGES = {
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
   "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
-  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Wait and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
+  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Put on hold and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
     "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
     "/day/[leg]": "/day/LEG", "/day/[leg]/beeline": "/day/LEG/beeline", "/day/[leg]/beeline/parts": "/day/LEG/beeline/parts", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/roads": "/day/LEG/roads", "/day/[leg]/stretch": "/day/LEG/stretch?from=10&to=20&is=gravel", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
@@ -51,6 +51,7 @@ const APIS = {
   "/api/alerts": { list: true, tries: () => [["/api/alerts"]] },
   "/api/route-km": { any: true, tries: () => [["/api/route-km", json({})]] },
   "/api/tips/near": { any: true, tries: () => [["/api/tips/near"]] },
+  "/api/here": { any: true, tries: () => [["/api/here"]] },
   "/api/tips": { list: true, tries: (o) => [["/api/tips"], ["/api/tips", json({ client_id: uuid(o + 1), deleted: true })], ["/api/tips", json({ client_id: uuid(o + 1), lat: 1, lon: 1, type: "food", place: "Taken over", note: "Taken over" })],
     ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
   "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },
@@ -170,7 +171,7 @@ let before = await state();
 const untouched = async (what) => { const now = await state(), d = diff(before, now); ok(!d.length, `${what}: changed the owner's ${d.join(", ")}`); if (d.length) { await reset(); } };
 async function signups() {
   await sql`delete from travel.signups`;
-  await sql`insert into travel.signups (id, response_id, name, phone, answers, sent_at) values (${OWNER + 1}, ${`g${OWNER}`}, 'OLIVE-Signup', '082 123 4567', ${sql.json([["Your name and surname", "OLIVE-Signup"], ["Where do you live?", "OLIVE-Town"]])}, now())`;
+  await sql`insert into travel.signups (id, response_id, name, phone, answers, sent_at) values (${OWNER + 1}, ${`g${OWNER}`}, 'OLIVE-Signup', '082 123 4567', ${sql.json([["Your name and surname", "OLIVE-Signup"], ["Where do you live?", "OLIVE-Town"]])}, '2026-12-28T10:00:00Z')`;
 }
 async function reset() { await people(); await signups(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); before = await state(); }
 const leaks = (r) => /OLIVE|olive@example|Olive@example/i.test(r.text.replace(/OLIVE-Fishing/g, (m) => m));
@@ -405,6 +406,10 @@ if (!appOnly) {
   ok((await send(key, [{ id: "c", at: "never", answers: [] }])).status === 400 && (await send(key, "x")).status === 400 && (await get(null, "/api/signups", { method: "POST", body: "{" })).status === 400, "a wrong message isn't refused");
   ok((await send("x".repeat(43), [row1("c", "Nobody", "1")])).status === 401 && (await all()).length === 2, "sign-ups come in with a wrong key");
   const page = (await get(token(4), "/admin/signups")).text; ok(page.includes("Nina Botha") && page.includes("&lt;b&gt;") && !page.includes("O'Neil <b>"), "the list of sign-ups is wrong");
+  await send(key, [...rows, { ...row1("z", "Late Lena", "083 123 4567"), at: "2026-12-29T07:30:00.000Z" }]);
+  const groups = (await get(token(4), "/admin/signups")).text, at = (s) => groups.indexOf(s);
+  ok(at("Nina Botha") > 0 && at("Nina Botha") < at("Waiting List") && at("Waiting List") < at("Late Lena"), "somebody who signed up after the first group was full isn't on the Waiting List");
+  await sql`delete from travel.signups where response_id = 'z'`;
   const [nina, sam] = await all();
   const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
   const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
