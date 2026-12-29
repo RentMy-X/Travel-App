@@ -15,7 +15,8 @@ export default async function Join({ params }: { params: Promise<{ token: string
   if (!link) {
     return (
       <Door title="This link doesn't work any more">
-        <p className="leading-snug">It was used already, it is out of date, or it was cancelled. Ask the person who invited you for a new one.</p>
+        <p className="leading-snug"><b>Already created your account?</b> Then you don&apos;t need this link any more. Just log in.</p>
+        <p className="leading-snug"><b>No account yet?</b> The link is out of date or was cancelled. Ask the person who invited you for a new one.</p>
         <Link href="/login" className="btn w-full">Log in</Link>
       </Door>
     );
@@ -28,9 +29,9 @@ export default async function Join({ params }: { params: Promise<{ token: string
     );
   }
   return (
-    <Door title={`Welcome, ${link.name}`} sub={`${link.by ?? "The admin"} invited you to plan motorcycle trips with this app.`}>
-      <p className="leading-snug">Choose how you will log in. You only do this once on this phone.</p>
-      <DoorForm way={{ on: "join", token }} button="Create my login">
+    <Door title={`Welcome, ${link.name}`} sub={`${link.by ?? "The admin"} invited you to join the beta testing group for this motorcycle trip planning app.`}>
+      <p className="leading-snug">Create your own account here. You only do this once. After that, you can log in whenever you like and plan as many trips as you want.</p>
+      <DoorForm way={{ on: "join", token }} button="Create my account">
         <Sand title="What others can see"><p>Your trips, bikes and packing list are only for you. The app counts totals for all riders together, such as trips planned and km. Tips are shared without your name, after a check.</p></Sand>
       </DoorForm>
     </Door>
