@@ -1,10 +1,14 @@
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
-export type State = "new" | "waiting" | "invited" | "joined" | "declined";
+/** new: the first group. listed: signed up after the first group was full. waiting: put on hold by an admin. */
+export type State = "new" | "listed" | "waiting" | "invited" | "joined" | "declined";
 export type Signup = { id: number; name: string; phone: string | null; answers: [string, string][]; state: State; rider: number | null; sent: string };
 /** One rider's answers, as the form's script sends them. */
 export type Answers = { id: string; at: string; answers: [string, string][] };
+
+/** Jesse stopped the first group here (Dec 29 2026, 08:59 in South Africa); from then on the form is a waiting list. */
+const FULL = "2026-12-29T06:59:16Z";
 
 const find = (a: [string, string][], q: RegExp) => a.find(([question, answer]) => q.test(question) && answer)?.[1] ?? null;
 /** The number for a wa.me link: digits with the country code. A number without one is South African. Null when it can't be a phone number. */
@@ -24,7 +28,7 @@ async function there<T>(work: () => Promise<T>): Promise<T | null> {
 }
 export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<Signup[]>`
   select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, (s.sent_at at time zone 'Africa/Johannesburg')::date::text as sent,
-    case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' else s.status end as state
+    case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.sent_at >= ${FULL} then 'listed' else s.status end as state
   from travel.signups s left join travel.riders r on r.id = s.invited_id where s.status <> 'deleted' order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
 /** The WhatsApp number a tester signed up with, or null. */
 export const phoneOf = (riderId: number) => there(() => adminDoor(async (tx) =>

@@ -5,7 +5,7 @@ import { isAdmin } from "@/lib/admin";
 import { fmtDay } from "@/lib/dates";
 import { listSignups, waNumber } from "@/lib/signups";
 
-const SAYS = { new: "New", waiting: "Waiting", invited: "Invited, not joined yet", joined: "Joined", declined: "Declined" };
+const SAYS = { new: "New", listed: "On the Waiting List", waiting: "On hold", invited: "Invited, not joined yet", joined: "Joined", declined: "Declined" };
 
 /** One rider's answers, and what to do with them. */
 export default async function SignupPage({ params }: { params: Promise<{ id: string }> }) {
