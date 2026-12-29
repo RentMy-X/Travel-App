@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setHost } from "@/lib/working";
+import { nudge } from "./Nudge";
 import { Busy } from "./Spinner";
 
 const GIVE_UP = 60_000; // a screen that never came: don't turn for ever
@@ -35,6 +36,7 @@ export default function Working() {
     clearTimeout(timer.current);
     timer.current = setTimeout(arrived, GIVE_UP);
     draw();
+    nudge(); // now and then the next screen was ready but not drawn, and the tap seemed to do nothing (seen in the tests, Dec 29)
   }, [arrived, draw]);
 
   // The new screen is there.

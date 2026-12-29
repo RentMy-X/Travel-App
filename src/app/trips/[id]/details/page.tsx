@@ -5,7 +5,8 @@ import ActionButton from "@/components/ActionButton";
 import SavePdf from "@/components/SavePdf";
 import Icon from "@/components/Icon";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
-import TripDetails from "@/components/TripDetails";
+import NewTowns from "@/components/NewTowns";
+import TripDetails, { DetailRows } from "@/components/TripDetails";
 import TripTotals, { TripSub } from "@/components/TripTotals";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
@@ -63,21 +64,37 @@ export default async function Details({ params, searchParams }: { params: Promis
   const lows = weather.filter((w) => w.tmin != null).map((w) => w.tmin!), highs = weather.filter((w) => w.tmax != null).map((w) => w.tmax!);
   const range = lows.length && highs.length ? u.temps(Math.min(...lows), Math.max(...highs)) : "";
 
+  const own = {
+    tripId: trip.id,
+    name: trip.name ?? "",
+    start, end,
+    dates: `${fmtRangeDays(start, end, trip.suggest_stops)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`,
+    bike,
+    bikes: bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null,
+    dayKm: limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km,
+    support: trip.mode === "motorcycle" || trip.mode === "moto_support" ? trip.mode === "moto_support" : null,
+    stays: stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation })),
+    activities: trip.activities,
+    month: trip.month ?? null,
+    group: !!trip.is_group,
+    levels: trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null,
+    camping: trip.camping ?? null,
+    fixed: stays.filter((s) => s.fixed).map((s) => short(s.place.name)),
+    roads: bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null,
+    pace: bikeLegs.length ? { value: trip.pace ?? "longer", own: trip.own_km ?? null, leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replansBelow: movesTowns(t, today()) ? trip.towns_km! : 0, asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null,
+    shorter,
+  };
+  const newTowns = newTownsStep(t, limitOf, today(), u);
+
   return (
-    <>
+    <TripDetails {...own} edit={edit} title={titles.title}>
       <ScreenHead back="/" title={titles.title} sub={<TripSub route={titles.route} start={start} end={end} choosing={trip.suggest_stops} />} />
       <Screen className="space-y-5">
+        {/* A question comes before the lists, so that nobody misses it (Jesse, Dec 29). */}
+        {newTowns && <section className="rounded-[18px] bg-sand p-[18px]"><NewTowns tripId={trip.id} title={newTowns.title} sub={newTowns.sub} after={newTowns.after} pin={newTowns.pin} /></section>}
         <TripTotals t={t} limitOf={limitOf} />
 
-        <TripDetails tripId={trip.id} name={trip.name ?? ""} start={start} end={end} dates={`${fmtRangeDays(start, end, trip.suggest_stops)}${undated && trip.month ? `, maybe in ${MONTHS[trip.month - 1]}` : ""}`} edit={edit}
-          bike={bike} bikes={bikeLegs.length ? bikes.filter((b) => b.active || String(b.id) === String(bike?.id)) : null} dayKm={limitOf({ vehicle_id: bike?.id ?? null, trip_id: trip.id, mode: "motorcycle" }).km}
-          support={trip.mode === "motorcycle" || trip.mode === "moto_support" ? trip.mode === "moto_support" : null}
-          stays={stays.map((s) => ({ id: s.id, place: short(s.place.name), nights: days(daysBetween(s.check_in, s.check_out), "night"), accommodation: s.accommodation }))}
-          activities={trip.activities}
-          month={trip.month ?? null} group={!!trip.is_group} levels={trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null} camping={trip.camping ?? null}
-          newTowns={newTownsStep(t, limitOf, today(), u)} fixed={stays.filter((s) => s.fixed).map((s) => short(s.place.name))}
-          roads={bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null}
-          pace={bikeLegs.length ? { value: trip.pace ?? "longer", own: trip.own_km ?? null, leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replansBelow: movesTowns(t, today()) ? trip.towns_km! : 0, asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null} shorter={shorter} />
+        <DetailRows {...own} />
 
         <section className="border-b border-line">
           <details className="group">
@@ -142,6 +159,6 @@ export default async function Details({ params, searchParams }: { params: Promis
           )}
         </div>
       </Screen>
-    </>
+    </TripDetails>
   );
 }

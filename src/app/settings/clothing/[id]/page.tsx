@@ -12,9 +12,7 @@ export default async function ClothingItem({ params }: { params: Promise<{ id: s
   const [r] = /^\d+$/.test(id) ? await sql<ClothingRule[]>`select * from travel.clothing_rules where id = ${id} and rider_id = ${await me()}` : [];
   if (!r && id !== "new") notFound();
   return (
-    <>
-      <ClothingForm rule={r ?? null} activities={await options("activity")} />
-      {r?.active && <RemoveButton action={setRuleActive.bind(null, r.id, false)} back="/settings/clothing" title={r.name} question="Take it off your clothing?" note="It is no longer packed on any trip that isn't packed yet. You can put it back.">Remove this clothing item</RemoveButton>}
-    </>
+    <ClothingForm rule={r ?? null} activities={await options("activity")}
+      remove={r?.active && <RemoveButton action={setRuleActive.bind(null, r.id, false)} back="/settings/clothing" title={r.name} question="Take it off your clothing?" note="It is no longer packed on any trip that isn't packed yet. You can put it back.">Remove</RemoveButton>} />
   );
 }

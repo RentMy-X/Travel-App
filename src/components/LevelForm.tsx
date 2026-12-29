@@ -14,10 +14,9 @@ export default function LevelForm({ level, chosen }: { level: Level; chosen: boo
   const [saved, setSaved] = useState(false);
   const [pending, run] = useWork();
   return (
-    <div className="space-y-3">
-      <p>How experienced are you on gravel roads? The app plans your days with gravel to suit your level.</p>
+    <div className="space-y-2">
+      <p className="leading-snug">How experienced are you on gravel roads? {chosen ? "Your days are planned to suit it." : "Until you choose, the app counts you as a beginner."}</p>
       {LEVELS.map((l) => <Option key={l.v} on={pick === l.v} pick={() => { setPick(l.v); setSaved(false); }} title={l.t} sub={l.s} />)}
-      {!chosen && <p className="muted">The app currently counts you as a beginner, until you choose.</p>}
       <button type="button" className="btn w-full" disabled={pending || (chosen && pick === level)}
         onClick={() => run(async () => {
           setError(null);
@@ -27,7 +26,7 @@ export default function LevelForm({ level, chosen }: { level: Level; chosen: boo
       </button>
       {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
       {saved && <p role="status" className="font-semibold">Saved. You ride as: {levelName(pick)}.</p>}
-      <p className="muted">It counts for all your trips, also the ones you have already planned. Your towns stay, and days that become too long are marked. On a trip in a group you can give the lowest level in the group, under Trip details.</p>
+      <p className="muted">For all your trips. Days that become too long are marked. A group has its own level, in Trip details.</p>
     </div>
   );
 }

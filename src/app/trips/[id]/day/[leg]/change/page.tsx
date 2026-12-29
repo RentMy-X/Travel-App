@@ -84,8 +84,8 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           {t.trip.pace === "own" && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Change your maximum for the whole trip" sub={`Currently ${u.d(t.trip.own_km!)} a day`} />}
           {!lim.own && (lim.leisurely || lim.longer) && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Ride longer days on the whole trip" sub="Currently at a leisurely pace, 60% of the bike's limit" />}
           {bikeDay && <RowLink href={`${base}/roads`} icon="gravel" title="Choose tar or gravel" sub={currentRoad(roadLike(t.trip, leg))} />}
-          {owned ? null : lim.hours?.binds ? <RowLink href="/settings/more#ride-hours" icon="gear" title="Allow longer days" sub={`Currently ${hoursText(lim.maxHours)} of riding a day, on every trip`} />
-            : <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />}
+          {owned ? null : lim.hours?.binds ? <RowLink href="/settings/more/hours" icon="gear" title="Allow longer days" sub={`Currently ${hoursText(lim.maxHours)} of riding a day, on every trip`} />
+            : <RowLink href={lim.bike ? `/settings/vehicle/${lim.bike.id}` : "/settings/more/day"} icon="gear" title="Allow longer days" sub={lim.bike ? `The ${lim.bike.name} has its own limit, on every trip` : "Your general daily limit, on every trip"} />}
           <LookAgain legId={leg.id} back={base} ready={!!leg.vehicle_id} />
         </section>
         {over > 0 && state !== "ok" && (
