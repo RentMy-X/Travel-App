@@ -409,6 +409,8 @@ if (!appOnly) {
   await send(key, [...rows, { ...row1("z", "Late Lena", "083 123 4567"), at: "2026-12-29T07:30:00.000Z" }]);
   const groups = (await get(token(4), "/admin/signups")).text, at = (s) => groups.indexOf(s);
   ok(at("Nina Botha") > 0 && at("Nina Botha") < at("Waiting List") && at("Waiting List") < at("Late Lena"), "somebody who signed up after the first group was full isn't on the Waiting List");
+  await sql`update travel.signups set id = 73 where response_id = 'z'`;
+  const moved = (await get(token(4), "/admin/signups/73")).text; ok(moved.includes("New. Signed up") && !moved.includes("On the Waiting List"), "somebody moved from the Waiting List isn't under New");
   await sql`delete from travel.signups where response_id = 'z'`;
   const [nina, sam] = await all();
   const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
