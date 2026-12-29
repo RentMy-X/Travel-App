@@ -6,6 +6,7 @@
 import { fetchJson } from "./http";
 import type { Place } from "./types";
 import { cityOf, townsOnly } from "./cities";
+import { haversineKm } from "./geo";
 import { bestName, familiar, isMunicipality, region } from "./names";
 
 export const geoapifyKey = () => process.env.GEOAPIFY_API_KEY?.trim() || "";
@@ -130,10 +131,17 @@ const STAY: Record<string, string> = {
   "camping.camp_site": "Camp site", "camping.caravan_site": "Caravan park", "camping": "Camp site", "accommodation": "Place to stay", "leisure.resort": "Resort",
 };
 
+/** Whole areas, not places to ride to. The map service puts them at their middle, often far from the city they are named after. */
+const AREAS = new Set(["county", "state", "country"]);
+/** A city this close to the middle of an area with its name is the city the area is named after. */
+const AREA_KM = 400;
+
 /**
  * Place search: towns down to hamlets and farms, plus places to stay. Closest to `near` first (Jesse, Dec 25: "Linden"
  * from Clarens must give Linden, Randburg, not a Linden in the USA): places within 400 km are asked for separately, so
  * a suburb nearby isn't crowded out by bigger places far away, then the rest; far-away places stay lower in the list.
+ * Never a province, state or country (Jesse, Dec 28: "Siena" gave the middle of the province, 19 km from the city, under the same
+ * label). Where the service gives only the area, it is asked once more for the city with that name.
  */
 export async function gSearch(q: string, near: [number, number]): Promise<Place[]> {
   const ask = async (extra: Record<string, string>) => (await fetchJson<{ results: GeoResult[] }>(
@@ -142,13 +150,25 @@ export async function gSearch(q: string, near: [number, number]): Promise<Place[
   )).results ?? [];
   let nearby: GeoResult[] = [];
   try { nearby = await ask({ filter: `circle:${near[1]},${near[0]},400000` }); } catch (e) { console.error("Nearby place search failed", e); }
-  const all = [...nearby, ...(await ask({}))];
+  const world = await ask({}), isArea = (r: GeoResult) => AREAS.has(r.result_type ?? "");
+  const kindOf = (r: GeoResult) => STAY[r.category ?? ""] ?? STAY[(r.category ?? "").split(".")[0]] ?? "";
+  const baseOf = (r: GeoResult) => [bestName(r), townOf(r), r.formatted?.split(",")[0]].find((x) => x && !isMunicipality(x)) || "";
+  const all = [...nearby, ...world].filter((r) => !isArea(r));
+  const cityFound = (area: GeoResult) => all.some((r) => !kindOf(r) && !["street", "postcode", "building", "amenity"].includes(r.result_type ?? "")
+    && baseOf(r) === baseOf(area) && haversineKm([r.lat, r.lon], [area.lat, area.lon]) < AREA_KM);
+  // Only the best area of each answer: those further down are hardly what the rider typed.
+  const alone = [nearby.find(isArea), world.find(isArea)]
+    .filter((r, i, both): r is GeoResult => !!r && !cityFound(r) && !(i && both[0]?.lat === r.lat && both[0]?.lon === r.lon));
+  const cities = await Promise.allSettled(alone.map((r) => ask({ text: r.formatted ?? q, type: "city", bias: `proximity:${r.lon},${r.lat}` })));
+  for (const c of cities) {
+    // A city that is a state of its own (Berlin) may still be called a state here.
+    if (c.status === "fulfilled") all.push(...c.value.filter((r) => r.result_type !== "county"));
+    else console.error("Search for the city of an area failed", c.reason);
+  }
   const out: Place[] = [];
   for (const r of all) {
     if (["street", "postcode", "building"].includes(r.result_type ?? "")) continue;
-    const cat = r.category ?? "";
-    const kind = STAY[cat] ?? STAY[cat.split(".")[0]] ?? "";
-    const base = [bestName(r), townOf(r), r.formatted?.split(",")[0]].find((x) => x && !isMunicipality(x)) || "";
+    const kind = kindOf(r), base = baseOf(r);
     if (!base) continue;
     const town = townOf(r);
     const label = [base, kind, town && town !== base ? town : "", ...region(base, r.state, r.country)].filter(Boolean).join(", ");
