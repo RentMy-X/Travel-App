@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import postgres from "postgres";
 import { seed } from "./seed.mjs";
 
-const NAME = "pickmap", PORT = 3216, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
+const NAME = "pickmap", PORT = 3221, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
 const TOKEN = createHash("sha256").update("pickmap").digest("base64url");
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);

@@ -11,6 +11,7 @@ import { fastNear } from "./hours";
 import { twisty } from "./twisty";
 import { gravelKm, unknownKm, type Fix, type Surface } from "./gravel";
 import { surfaceOf } from "./surface";
+import { sideRoads } from "./sideRoad";
 import { findRoad, guides, type RoadPref } from "./finder";
 import { BEDS, gCountAround, MEALS, type FerryPart, FUEL, geoapifyKey, gPlacesInBox, gRoute, gTownsAround, TOWNS } from "./geoapify";
 
@@ -579,6 +580,12 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     : extra ? `No fuel found at ${endName}: fill up ${where(extra.name)} (${Math.round(r.km - extra.km)} km before), so the tank also covers the start of the next day.`
     : `No fuel found at ${endName}, and none on the way after your last fill-up: you arrive with ${Math.round(r.km - pos + back)} km on this tank. Carry extra fuel or check for fuel there.`;
   const line = thinLine(r.line);
+  // The same day without going up a long side road, only looked up when it has one. Without an answer the day is planned as usual.
+  const side = await sideRoads(places, r.line, r.km, async (ps) => {
+    const w = opts.calm || opts.pref ? await plainRoad(ps, opts.pref ?? null, opts.ferry ?? null, opts.fixes, opts.calm) : await route(ps, opts.route ?? null, opts.ferry ?? null, true);
+    const { line: l, route_km, ride_min, tar_kmh, twisty_km, twisty_at, surface } = await facts(w, opts.fixes ?? []);
+    return { line: l.filter((_, i) => i % 3 === 0 || i === l.length - 1), route_km: Math.round(route_km - (w.sea ?? []).reduce((t, [a, b]) => t + b - a, 0)), ride_min, tar_kmh, twisty_km, twisty_at, surface };
+  }).catch((e) => { console.error("Side road lookup failed", e); return []; });
   return {
     route_km: Math.round(r.km),
     ...(r.min ? { ride_min: Math.round(r.min) } : {}),
@@ -595,6 +602,7 @@ export async function planFuel(places: Place[], vehicle: Vehicle, opts: FuelOpts
     max_km: vehicle.max_km,
     closer_km: isCloser(0, r.km) ? closeKm : 0,
     ...(start_long_km ? { start_long_km } : {}),
+    side,
     stops,
     final_gap_km: Math.round(r.km - pos + back),
     dest_fuel: destFuel ?? null,

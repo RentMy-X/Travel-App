@@ -8,6 +8,8 @@ export type Visit = "2h" | "half";
 export type Place = { name: string; lat: number; lon: number; visit?: Visit; go?: boolean; back?: boolean;
   /** On the way because the app chose a scenic road, not because the rider asked for it (lib/scenicRoads.ts). */
   scenic?: boolean;
+  /** On a long side road (lib/sideRoad.ts): "go", the rider wants to ride there anyway; "past", this is its turn-off, and the day stays on the main road. */
+  side?: "go" | "past";
   /** Only where a ride starts: how many km and days longer its scenic road is than the direct one (`km` null: not known, a day of it takes the direct road), or that the rider wants the direct one. */
   ride?: { km: number | null; days: number } | "direct" };
 export type Mode = "air" | "car" | "motorcycle" | "moto_support";
@@ -90,6 +92,9 @@ export type WeatherDay = {
   rain_chance: number | null; wind_ms: number | null; symbol: string | null; source: "forecast" | "seasonal"; fetched_at: string;
 };
 
+/** A place on the way at the end of a long side road: how many km in, where the road turns off, and the day's road when it stays on the main one (a point every few km). */
+export type SideRoad = { place: { name: string; lat: number; lon: number }; km: number; turn: [number, number];
+  line: [number, number][]; route_km: number; ride_min?: number; tar_kmh?: number | null; twisty_km?: number; twisty_at?: [number, number][]; surface?: Surface | null };
 export type FuelStop = { km: number; name: string; lat: number; lon: number; offset_m: number; gap_km: number; warn?: string; off_route?: boolean; pinned?: boolean; brand?: string; for_next_day?: boolean;
   /** Fill up here: the next fuel is this many km further, more than the app normally plans in this country. */
   long_km?: number };
@@ -105,6 +110,8 @@ export type FuelPlan = {
   closer_km?: number; start_long_km?: number;
   /** Km already on the tank when the day started, because the night's stop had no fuel. */
   start_used?: number;
+  /** The long side roads of the day, empty when there are none; missing on plans made before Dec 29. */
+  side?: SideRoad[];
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
   /** Set when a second map service gave a much shorter route than the usual one (see fuel.ts route). */
   route_note?: string;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "@/lib/useGo";
 import { useState } from "react";
 import { useWork } from "@/lib/useWork";
-import { rideOnAfterVisit, setFerryChoice, setFerryTime, setRouteChoice, sleepAtVisit } from "@/app/actions";
+import { passSideRoad, rideOnAfterVisit, rideSideRoad, setFerryChoice, setFerryTime, setRouteChoice, sleepAtVisit } from "@/app/actions";
 import { planLeg, useLegBusy } from "@/lib/planClient";
 import { ferryName } from "@/lib/ferry";
 import type { DayLimit } from "@/lib/trips";
@@ -15,7 +15,7 @@ import BalanceDays, { type Balance } from "./BalanceDays";
 import LongDay, { sleepHref } from "./LongDay";
 import { lateVisit, VISIT_TEXT } from "@/lib/visits";
 import { Busy } from "./Spinner";
-import { limitState } from "@/lib/limits";
+import { hoursText, limitState } from "@/lib/limits";
 import { useUnits } from "./UnitsProvider";
 
 export const FERRY_TIMES = [["2h", "About 2 hours"], ["half", "Half the day"], ["most", "Most of the day or overnight"], ["unknown", "Don't know yet"]] as const;
@@ -56,6 +56,22 @@ export default function DayProblem({ problem, leg, limit, base, balance, canMove
           ? <button type="button" className="btn w-full" disabled={pending} onClick={() => run("sleep", () => sleepAtVisit(leg.id))}>{label("sleep", yes, "Saving…")}</button>
           : <Link href={sleepHref(base, { ...late.place, km: late.km })} className="btn w-full">{yes}</Link>}
         <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("go", () => rideOnAfterVisit(leg.id))}>{label("go", `No, ride on to ${to}`, "Saving…")}</button>
+        {err}
+      </section>
+    );
+  }
+  const side = problem === "side" ? limit.hours?.side : null;
+  if (side) {
+    const name = side.place.name.split(",")[0];
+    return (
+      <section className="problem">
+        <div>
+          <H>{name} is on a long side road</H>
+          <p className="mt-1 leading-snug">It is about {u.d(side.km)} in, and the same way back. That takes about {hoursText(side.extra)}. Without it, this day is about {u.d(side.route_km)} and {hoursText(side.total)} of riding.</p>
+        </div>
+        <button type="button" className="btn w-full" disabled={pending} onClick={() => run("past", () => passSideRoad(leg.id, side.place))}>{label("past", "Stay on the main road")}</button>
+        <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => run("in", () => rideSideRoad(leg.id, side.place))}>{label("in", `Ride to ${name} anyway`, "Saving…")}</button>
+        <Link href={`${base}/change?do=via`} className="lnk">Pick the right spot on the map</Link>
         {err}
       </section>
     );
