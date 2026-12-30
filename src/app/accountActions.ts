@@ -144,6 +144,18 @@ export async function judgeTip(id: number, seen: string, share: boolean): Promis
   revalidatePath("/", "layout");
   return t ? {} : { error: "This tip changed in the meantime. Look at it again." };
 }
+/** A shared tip that riders dispute: keep it, or leave it with its rider. `seen`: the newest dispute on the screen; a newer one is shown first. */
+export async function settleDispute(id: number, seen: string, keep: boolean): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const by = await me(), tip = Number(id), upTo = String(seen);
+  const open = await sql<{ newer: boolean }[]>`select a.answered_at > ${upTo}::text::timestamptz as newer from travel.tip_answers a join travel.tips t on t.id = a.tip_id
+    where a.tip_id = ${tip} and not a.agrees and a.settled_at is null and t.status = 'approved'`;
+  revalidatePath("/", "layout");
+  if (!open.length || open.some((o) => o.newer)) return { error: "An answer about this tip changed in the meantime. Look at it again." };
+  if (keep) await sql`update travel.tip_answers set settled_at = now() where tip_id = ${tip} and not agrees and settled_at is null and answered_at <= ${upTo}::text::timestamptz`;
+  else await sql`update travel.tips set status = 'rejected', approved_by = ${String(by)}, approved_at = now() where id = ${tip} and status = 'approved'`;
+  return {};
+}
 /** Use a rider's answer about a road for everybody, or leave it with the rider. */
 export async function judgeRoad(id: number, share: boolean): Promise<{ error?: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;

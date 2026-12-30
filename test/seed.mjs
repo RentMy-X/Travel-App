@@ -1,5 +1,5 @@
 // Made-up data for one rider: something in every table, all of it recognisable by `mark` (names, towns, notes).
-export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes", "beta_days", "beta_feedback"];
+export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes", "tip_answers", "beta_days", "beta_feedback"];
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 export const JPEG = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
 export const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
