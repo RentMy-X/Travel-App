@@ -56,6 +56,7 @@ const APIS = {
     ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
   "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },
   "/trips/[id]/pdf": { tries: (o) => [[`/trips/${o + 1}/pdf`]] },
+  "/trips/[id]/pack/pdf": { tries: (o) => [[`/trips/${o + 1}/pack/pdf`]] },
   ...Object.fromEntries([["alerts", "GET"], ["gpx", "GET"], ["names", "POST"], ["plan", "POST"], ["road", "POST"], ["roads", "GET"], ["stretch", "GET"], ["towns", "GET"], ["twisty", "POST"], ["wind", "GET"]].map(([n, method]) => [`/api/legs/[id]/${n}`, { net: true, tries: (o) => [[`/api/legs/${o + 1}/${n}`, method === "POST" ? json({}) : {}]] }])),
   "/api/legs/[id]/stations": { net: true, tries: (o) => [[`/api/legs/${o + 1}/stations?km=100`], [`/api/legs/${o + 1}/stations`, json({ action: "skip", station: { lat: -28, lon: 28, label: "x" }, km: 100 })], [`/api/legs/${o + 1}/stations`, json({ action: "reset" })]] },
   ...Object.fromEntries([["change", { pace: "leisurely" }], ["replan", { nights: 1 }], ["stops", {}], ["towns", { keep: true }]].map(([n, b]) => [`/api/trips/[id]/${n}`, { net: true, tries: (o) => [[`/api/trips/${o + 1}/${n}`, json(b)], [`/api/trips/${o + 1}/${n}`, { ...json(b), headers: { "content-type": "application/json", accept: "application/x-ndjson" } }],
@@ -214,6 +215,7 @@ for (const [p, c] of Object.entries(APIS)) for (const [k, [url, init]] of c.trie
   if (c.photo) ok((await get(token(2), url)).buf.equals(JPEG), `${what}: the owner doesn't get the photo`);
 }
 const pdf = await get(token(2), `/trips/${OWNER + 1}/pdf`); ok(pdf.type.includes("pdf") && pdf.buf.length > 3000, `the owner doesn't get the PDF (${pdf.status})`);
+const list = await get(token(2), `/trips/${OWNER + 1}/pack/pdf`); ok(list.type.includes("pdf") && list.buf.length > 1000, `the owner doesn't get the packing list PDF (${list.status})`);
 await reset();
 ok((await get(token(2), "/api/tips", json({ client_id: uuid(OWNER + 1), deleted: true }))).status === 200 && diff(before, await state()).includes("tips"), "the owner can't delete a tip");
 await reset();
