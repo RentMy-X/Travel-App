@@ -1,3 +1,5 @@
+import type { TransactionSql } from "postgres";
+import { countryOf, whereStats, type Where } from "./country";
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
@@ -57,8 +59,73 @@ export const inviteSignup = (id: number) => adminDoor(async (tx, by) => {
 });
 /** Delete a rider's answers. The number stays until the script has deleted Google's copy, else the answers would come in again. */
 export const deleteSignup = (id: number) => adminDoor(async (tx) => {
+  if (await countriesReady(tx)) {
+    await keepCountry(tx, id);
+    await tx`update travel.signups set country = null where id = ${id}`;
+  }
   await tx`update travel.signups set status = 'deleted', name = null, phone = null, answers = null, deleted_at = now() where id = ${id}`;
 });
+
+// ---------- Where riders live (Jesse, Dec 30) ----------
+/** False until db/0035_countries.sql has run: the rest of the app works without it. */
+const countriesReady = async (tx: TransactionSql) => (await tx<{ yes: boolean }[]>`select to_regclass('travel.signup_counts') is not null and to_regclass('travel.signups') is not null as yes`)[0].yes;
+/** Somebody in the count: a rider who joined, or a person who signed up (once, however often they filled in the form). */
+export type Person = { who: string; name: string; joined: boolean; signedUp: boolean; country: string | null; answer: string | null };
+type Row = { id: number; name: string; phone: string | null; answers: [string, string][]; rider: number | null; country: string | null };
+const lives = (a: [string, string][]) => find(a, /where do you live/i);
+const guess = (s: Row) => countryOf(lives(s.answers), waNumber(s.phone), !/^\s*(\+|00|\(?27)/.test(s.phone ?? ""));
+/** The same number, typed in any way, is the same person. */
+const same = (s: Row) => waNumber(s.phone) ?? (s.phone?.replace(/\D/g, "") || `sign-up ${s.id}`);
+
+/** What an admin chose comes first, then what the answers say. */
+async function people(tx: TransactionSql): Promise<Person[]> {
+  const riders = await tx<{ id: number; name: string; joined: boolean; country: string | null }[]>`select id::int as id, name, joined_at is not null as joined, country from travel.riders order by id`;
+  const rows = await tx<Row[]>`select id::int as id, name, phone, answers, invited_id::int as rider, country from travel.signups where status <> 'deleted' order by sent_at desc, id desc`;
+  const persons = new Map<string, Row[]>(), of = new Map<number, Row[]>(), out: Person[] = [];
+  for (const s of rows) persons.set(same(s), [...(persons.get(same(s)) ?? []), s]);
+  for (const list of persons.values()) for (const s of list) if (s.rider) of.set(s.rider, list);
+  const from = (list: Row[]) => list.find((s) => s.country)?.country ?? list.map(guess).find(Boolean) ?? null;
+  const said = (list: Row[]) => list.map((s) => lives(s.answers)).find(Boolean) ?? null;
+  for (const r of riders) {
+    const list = of.get(r.id) ?? [];
+    if (r.joined || list.length) out.push({ who: `r${r.id}`, name: r.name, joined: r.joined, signedUp: false, country: r.country ?? from(list), answer: said(list) });
+  }
+  for (const list of persons.values()) {
+    const rider = list.find((s) => s.rider)?.rider, known = rider && out.find((p) => p.who === `r${rider}`);
+    if (known) known.signedUp = true;
+    else out.push({ who: `s${list[0].id}`, name: list[0].name, joined: false, signedUp: true, country: from(list), answer: said(list) });
+  }
+  return out;
+}
+/** Null: not in the database yet. */
+export const listPeople = () => adminDoor(async (tx) => ((await countriesReady(tx)) ? people(tx) : null));
+export type WhereLive = { joined: Where; signedUp: Where };
+export const whereRidersLive = () => adminDoor(async (tx): Promise<WhereLive | null> => {
+  if (!(await countriesReady(tx))) return null;
+  const all = await people(tx), gone = await tx<{ country: string; n: number }[]>`select country, n from travel.signup_counts`;
+  const each = (list: Person[]) => list.map((p) => ({ country: p.country, n: 1 }));
+  return { joined: whereStats(each(all.filter((p) => p.joined))), signedUp: whereStats([...each(all.filter((p) => p.signedUp)), ...gone]) };
+});
+/** An admin says where somebody lives. `who`: r and the rider's number, or s and the sign-up's. */
+export const setCountry = (who: string, code: string) => adminDoor(async (tx) => {
+  if (!(await countriesReady(tx)) || !(await people(tx)).some((p) => p.who === who)) return false;
+  const id = Number(who.slice(1));
+  return (who[0] === "r" ? await tx`update travel.riders set country = ${code} where id = ${id} returning id` : await tx`update travel.signups set country = ${code} where id = ${id} and status <> 'deleted' returning id`).length > 0;
+});
+/** Before answers are deleted: the country stays with the rider's login, and one is added to the count per country, which has nothing else in it. */
+async function keepCountry(tx: TransactionSql, id: number) {
+  await tx`select pg_advisory_xact_lock(hashtext('signup_counts'))`; // tapped twice: counted once
+  const rows = await tx<Row[]>`select id::int as id, name, phone, answers, invited_id::int as rider, country from travel.signups where status <> 'deleted'`;
+  const s = rows.find((x) => x.id === id);
+  if (!s) return;
+  const others = rows.filter((x) => x.id !== id && same(x) === same(s)), rider = s.rider ?? others.find((x) => x.rider)?.rider ?? null;
+  const [r] = rider ? await tx<{ country: string | null }[]>`select country from travel.riders where id = ${rider}` : [];
+  const code = r?.country ?? s.country ?? guess(s);
+  if (rider && code) await tx`update travel.riders set country = ${code} where id = ${rider} and country is null`;
+  // The same person's other sign-up still counts, and keeps what an admin chose.
+  if (others.length) { if (s.country) await tx`update travel.signups set country = ${s.country} where id = ${others[0].id} and country is null`; return; }
+  await tx`insert into travel.signup_counts (country, n) values (${code ?? ""}, 1) on conflict (country) do update set n = signup_counts.n + 1`;
+}
 
 // ---------- The connection with the form ----------
 /** A new key; the one before it stops working. */

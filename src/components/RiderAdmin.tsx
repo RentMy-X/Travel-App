@@ -35,7 +35,7 @@ export default function RiderAdmin({ id, name, joined, blocked, isAdmin }: { id:
           </button>
         )}
       </section>
-      <p className="text-[15px] leading-snug text-muted">You see no trips, bikes or activity of a rider here.</p>
+      <p className="text-[15px] leading-snug text-muted">You see no trips or bikes of a rider here.</p>
       <section className="!mt-10 rounded-2xl border border-line p-4">
         <h2 className="text-[17px] font-bold">{joined ? `Remove ${name}` : "Cancel this invitation"}</h2>
         <p className="mt-1 mb-2.5 text-[15px] leading-snug text-muted">{joined ? "Deletes the login, trips, bikes and lists for good. Approved tips stay, without a name. The app asks you to confirm." : "The link stops working."}</p>

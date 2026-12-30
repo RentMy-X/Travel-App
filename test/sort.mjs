@@ -17,7 +17,7 @@ const token = (n) => createHash("sha256").update(`token ${n}`).digest("base64url
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 for (const id of [2, 3]) {
   await sql`insert into travel.riders (id, name, welcome, joined_at) values (${id}, 'Thabo Example', 'done', now())`;
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token(id))}, ${id}, current_date)`;
 }
 await sql`insert into travel.vehicles (id, name, kind, refuel_km, max_km, max_day_km, icon, icon_color, rider_id) values (2001, 'Honda CB500X', 'motorcycle', 250, 300, 450, 'adventure', 'orange', 2)`;

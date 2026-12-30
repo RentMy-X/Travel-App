@@ -36,7 +36,7 @@ export default function Privacy() {
 
       <H>When you sign up for the test</H>
       <p>The sign-up form asks for your name, WhatsApp number, email address, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
-      <p>Your answers are only used to choose testers and to contact them about the test, on WhatsApp or by email. If a test version comes to the Google Play Store, the email address is also used to give Android riders access to it. The answers aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
+      <p>Your answers are only used to choose testers, to contact them about the test on WhatsApp or by email, and to count how many riders live in each country. If a test version comes to the Google Play Store, the email address is also used to give Android riders access to it. The answers aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
       <p>The answers are kept in Google Forms, with a copy in the app that only an admin can open.</p>
 
       <H>When we message on WhatsApp</H>
@@ -51,11 +51,11 @@ export default function Privacy() {
 
       <H>When you use the app</H>
       <Rows rows={[
-        ["Your login", "Your name, email address and password. The email address is only for logging in: the app sends no email. The password is stored scrambled, so nobody can read it."],
+        ["Your login", "Your name, email address and password. The email address is for logging in, and to contact you about the app and the beta test. If a test version comes to the Google Play Store, it is also used to give Android riders access to it. The password is stored scrambled, so nobody can read it."],
         ["The safety warning", "When you accepted it, and the exact wording you accepted. It shows that you knew what the app can't do."],
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
-        ["How the app is used", "On which days you opened it, and how many trip PDFs you made. This is shown as a total for all riders together."],
+        ["How the app is used", "On which days you opened it, and how many trip PDFs you made. Admins see a total for all riders together, and how long ago each rider last opened the app. That shows who may need help, or has stopped using it."],
         ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve."],
         ["Problems you report", "What you write, the screen you were on and your type of phone. You send it yourself, with your own WhatsApp, and it is only used to solve the problem."],
       ]} />
@@ -72,7 +72,7 @@ export default function Privacy() {
       <H>Who can see what</H>
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
-        <li><b>Admins</b> see your sign-up answers, your name, when you joined and when you accepted the safety warning. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates.</li>
+        <li><b>Admins</b> see your sign-up answers, your name, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates of your rides.</li>
         <li><b>My AI assistant</b> sees what admins see, and our private WhatsApp chat.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
@@ -95,9 +95,10 @@ export default function Privacy() {
       <List>
         <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
         <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
+        <li><b>The country you live in:</b> if you join, it is kept with your account and deleted with it. When your sign-up answers are deleted, only a total per country remains, with nothing in it that says who you are.</li>
         <li><b>Your name and number in my contacts:</b> deleted together with your sign-up answers, unless we already knew each other or you want to stay in touch.</li>
         <li><b>Our WhatsApp messages:</b> kept in our chat, until you ask me to delete them.</li>
-        <li><b>Your account and trips:</b> kept until you delete them.</li>
+        <li><b>Your account and trips, and the days you opened the app:</b> kept until you delete them.</li>
         <li><b>Your acceptance of the safety warning:</b> kept with your account, and deleted with it.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
         <li><b>Backups:</b> a copy of the app&apos;s data is made every day, in case something goes wrong. What you delete can stay in those copies for up to 7 days.</li>

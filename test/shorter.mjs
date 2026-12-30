@@ -54,7 +54,7 @@ const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
 const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
 await sql`insert into travel.riders (id, name, is_admin, welcome, joined_at) values (2, 'Test', true, 'done', now())`;
-await sql`insert into travel.agreements (rider_id, version, wording) values (2, 999, 'For the test')`;
+await sql`insert into travel.agreements (rider_id, version, wording) values (2, 999, 'For the test'), (2, -1, 'For the test')`;
 await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(TOKEN).digest("hex")}, 2, (now() + interval '2 hours')::date)`;
 await seed(sql, 2, 2000, "T");
 await sql`delete from travel.road_fixes`;
@@ -66,7 +66,7 @@ const { chromium } = createRequire("/")("playwright");
 const browser = await chromium.launch(), errors = [];
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const cookie = { name: "travel_rider", value: TOKEN };
-async function open(path) {
+async function open(path, before) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   await ctx.addCookies([{ ...cookie, domain: "localhost", path: "/" }]);
   await ctx.addInitScript(() => sessionStorage.setItem("opened", "1"));
@@ -78,6 +78,7 @@ async function open(path) {
     const [z, x, y] = r.request().url().split("/api/tile/")[1].split("/").map((v) => parseInt(v, 10));
     try { return await r.fulfill({ contentType: "image/png", body: execFileSync("curl", ["-sf", "-m", "20", "-A", "travel-planner-test/1.0", `https://tile.openstreetmap.org/${z}/${x}/${y}.png`]) }); } catch { return r.abort(); }
   });
+  await before?.(p);
   await p.goto(URL0 + path);
   return p;
 }
@@ -101,6 +102,14 @@ try {
   const known = (await plan()).route_alt.surface; assert(known.gravel.length); await old();
   p = await open(DAY); await box(p).getByText(/About 1\d\d km of the shorter road/).waitFor();
   assert.deepEqual((await plan()).route_alt.surface, known);
+  // Two screens of the same day: the second one's question comes when the first has just saved the answer. It shows it too, without a reload.
+  await old(); const twice = [];
+  p = await open(DAY, (q) => q.route("**/api/legs/2001/twisty", async (x) => {
+    if (!twice.length) await fetch(`${URL0}/api/legs/2001/twisty`, { method: "POST", headers: { cookie: `${cookie.name}=${cookie.value}`, origin: URL0 } }).then(async (a) => twice.push(await a.json()));
+    twice.push("asked"); await x.continue();
+  }));
+  await box(p).getByText(/About 1\d\d km of the shorter road/).waitFor(); await p.waitForTimeout(1500);
+  assert.deepEqual(twice, [{ done: true }, "asked"], "each screen asks once");
   // Chosen: the day's notes say it about the road itself.
   await box(p).getByRole("button", { name: /^Via|^The shorter road/ }).first().click(); await box(p).getByText("Two roads").waitFor({ state: "detached", timeout: 60000 });
   await p.getByText(/You take the shorter road.*About 1\d\d km of this road is gravel or dirt road\./).waitFor(); await pdf();

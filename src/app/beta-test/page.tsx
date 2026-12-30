@@ -23,7 +23,7 @@ export default async function BetaTest() {
           {form ? <RowLink href={`/beta-test/${form}`} icon={<Tick on={feedback} n={3} />} title="Give feedback" sub={`${FORMS[form].name}: ${FORMS[form].sub}`} /> : <div className="row active:!bg-transparent"><RowBody icon={<Tick on={feedback} n={3} />} title="Give feedback" sub={later} right={<span />} /></div>}
         </section>
         {days.length > 0 && <section><h2 className="h2 mb-2">Your answers</h2>{days.map((d) => <ChangeRide key={d.day} {...d} />)}</section>}
-        <p className="text-[15px] leading-snug text-muted">The app doesn&apos;t follow where you ride. The person who invited you sees these three ticks, how many days you rode, whether you opened the route on those days, and your feedback.</p>
+        <p className="text-[15px] leading-snug text-muted">The app doesn&apos;t follow where you ride. The person who invited you sees these three ticks, how many days you rode, whether you opened the route on those days, and your feedback. They also see how long ago you last opened the app.</p>
       </Screen>
     </>
   );

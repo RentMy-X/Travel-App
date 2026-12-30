@@ -20,7 +20,7 @@ const token = (n) => createHash("sha256").update(`token ${n}`).digest("base64url
 const TESTER = 2, OTHER = 3, ADMIN = 4;
 for (const [id, name, admin] of [[TESTER, "Thabo Example", false], [OTHER, "Piet Example", false], [ADMIN, "Ada", true]]) {
   await sql`insert into travel.riders (id, name, is_admin, welcome, joined_at) values (${id}, ${name}, ${admin}, 'done', now())`;
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token(id))}, ${id}, '2026-12-28')`;
 }
 await sql`insert into travel.signups (response_id, name, phone, answers, invited_id, sent_at) values ('g1', 'Thabo Example', '082 555 0101', '[]', ${TESTER}, now())`;
@@ -102,6 +102,9 @@ await shot("2-my-trips", TESTER, "/", "2027-01-09T16:00:00+02:00");
 await shot("3-beta-test", TESTER, "/beta-test", "2027-01-09T16:00:00+02:00");
 r = await get(TESTER, "/"); ok(r.text.includes("1 of 3 done") && !r.text.includes("How were your first rides?"), "one day gives a tick, or the questionnaire");
 r = await get(ADMIN, "/admin/beta"); ok(r.text.includes("1 of 2 days ridden") && r.text.includes("No trip planned yet") && !r.text.includes(">Ada<"), "the list of testers is wrong");
+ok((await get(ADMIN, `/admin/rider/${TESTER}`)).text.includes("Last opened today") && (await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes("Last opened 4 days ago"), "a rider's page doesn't say when they last opened the app");
+ok(!/Last opened|days ago/.test((await get(TESTER, `/admin/rider/${OTHER}`)).text), "a rider sees when somebody last opened the app");
+await shot("12-rider", ADMIN, `/admin/rider/${OTHER}`, "2027-01-09T16:00:00+02:00"); await shot("13-account", TESTER, "/settings/account", "2027-01-09T16:00:00+02:00"); await shot("14-privacy", TESTER, "/privacy", "2027-01-09T16:00:00+02:00");
 ok(!/THABO|2027-01/.test((await get(ADMIN, `/admin/beta/${TESTER}`)).text), "an admin sees where or when a tester rode");
 
 // ---------- Both days done ----------
@@ -142,6 +145,7 @@ await act(OTHER, "sendFeedback", ["last", { plan: "Easy", route: "Well", again: 
 ok(!(await get(ADMIN, `/admin/beta/${OTHER}`)).text.includes("Remind with"), "a reminder after the end");
 await at("2027-03-08T08:00:00+02:00");
 ok(!(await get(TESTER, "/")).text.includes("Beta test:") && (await get(ADMIN, "/admin/beta")).text.includes("6 months free"), "after the test the line stays, or the admin loses the list");
+ok((await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes("Last opened"), "after the test the admin no longer sees when riders last opened the app");
 
 // ---------- The new version before the change of the database ----------
 await sql`drop function travel.beta_test(date)`; await sql`drop table travel.beta_days, travel.beta_feedback`;

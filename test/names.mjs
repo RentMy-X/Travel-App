@@ -74,7 +74,7 @@ const token = (n) => createHash("sha256").update(`names ${n}`).digest("base64url
 const SAVED = "Graaff-Reinet (Dr Beyers Naudé)"; // as trips were saved before Dec 28
 for (const id of [2, 3, 4]) {
   await sql`insert into travel.riders (id, name, email, password, is_admin, welcome, joined_at) values (${id}, ${`R${id}`}, ${`r${id}@example.com`}, 'x', ${id === 4}, 'done', now())`;
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${hash(token(id))}, ${id}, (now() + interval '2 hours')::date)`;
   await seed(sql, id, id * 1000, `R${id}`);
   // Everywhere the seed says "Middle" is Graaff-Reinet here, also in what the app wrote about a day.
