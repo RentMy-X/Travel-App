@@ -12,7 +12,8 @@ import { near } from "@/lib/names";
 import { keepUnits, units } from "@/lib/myUnits";
 import type { UnitChoice } from "@/lib/units";
 import { namesChanged } from "@/lib/townNames";
-import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
+import { country } from "@/lib/country";
+import { deleteSignup, formScript, inviteSignup, newKey, setCountry, setSignup } from "@/lib/signups";
 import {
   accept, changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
 } from "@/lib/riders";
@@ -224,4 +225,13 @@ export async function sendFeedback(form: string, given: Record<string, unknown>)
   await saveFeedback(t, form, answers);
   revalidatePath("/", "layout");
   return {};
+}
+
+/** Where a rider lives, for the count per continent. */
+export async function chooseCountry(who: string, code: string): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return { error: "Only an admin can do this." };
+  if (!/^[rs]\d{1,12}$/.test(String(who)) || !country(String(code))) return { error: "Choose a country from the list." };
+  const saved = await setCountry(String(who), String(code));
+  revalidatePath("/admin", "layout");
+  return saved ? {} : { error: "This rider is no longer there." };
 }
