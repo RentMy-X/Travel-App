@@ -21,14 +21,14 @@ export default function BetaNotice({ again }: { again?: boolean }) {
       <Sand title={NOTICE.checkTitle}>
         {NOTICE.checks.map(([what, text]) => <p key={what}><b>{what}</b> {text}</p>)}
       </Sand>
-      <button type="button" className="btn mt-auto w-full" onClick={() => go(1)}>Next</button>
+      <button type="button" className="btn w-full" onClick={() => go(1)}>Next</button>
     </Door>
   );
   return (
     <Door title={NOTICE.title}>
       <p className="text-[19px] leading-snug"><b>{NOTICE.decide[0]}</b> {NOTICE.decide[1]}</p>
       <p className="text-[17px] leading-snug">{NOTICE.report}</p>
-      <div className="mt-auto space-y-1">
+      <div className="space-y-1">
         <button type="button" className="btn w-full" disabled={pending} onClick={() => work(async () => { await understood(NOTICE.version); })}>{pending ? <Busy>One moment</Busy> : NOTICE.button}</button>
         <button type="button" className="lnk w-full justify-center" disabled={pending} onClick={() => go(0)}>Back</button>
       </div>
