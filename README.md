@@ -22,6 +22,7 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 - **Active riders:** `/admin/active` shows how many riders opened the app yesterday, and what percentage that is of all riders who had joined by then, per day (30 days) or as an average per day (12 months). Counted in `src/lib/active.ts` from `travel.usage`; admins and blocked riders are left out.
 - **Where riders live:** `/admin/where` counts riders per continent and country (everyone who joined, admins too, or everyone who signed up, each person once). `src/lib/country.ts` works the country out from the sign-up form's "Where do you live?" and the country code of the WhatsApp number, without another service; an admin can choose it, and that wins. When sign-up answers are deleted, the country stays with the rider's login and `travel.signup_counts` keeps a total per country. Place names: GeoNames, CC BY 4.0 (`scripts/countries/build.mjs`).
 - **Last opened:** at the top of each rider's page, admins see how long ago that rider last opened the app (`lastOpened` in `src/lib/riders.ts`, from `travel.usage`, one row per rider per day). It stays after the beta test. `/privacy` says so.
+- **Email address of a rider:** below that, to tap or copy. Only once the rider has confirmed it on the screen of `src/lib/emailNote.ts`, or joined after that screen came.
 - **Before you go:** pre-departure checklist by mode.
 - **Review:** mark unused items, add forgotten ones, write notes. Feeds later trips.
 
