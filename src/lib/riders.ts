@@ -319,6 +319,8 @@ export async function followLink(token: string, emailIn: string | null, password
         await tx`insert into travel.agreements (rider_id, version, wording) values (${id}, ${EMAIL_NOTE.version}, ${EMAIL_JOIN}) on conflict do nothing`; // read on the invitation screen
         await tx`select set_config('travel.rider', ${String(id)}, true)`;
         await tx`select travel.start_lists()`;
+        // One shirt a day to start with (Jesse, Dec 30); the starting set in the database still has Jesse's own 1.5 a day.
+        await tx`update travel.clothing_rules set days_per_item = 1, per_day = 1 where rider_id = ${id} and name = 'Shirts / tops'`;
       } else await tx`update travel.riders set password = ${hash} where id = ${id}`;
       await tx`delete from travel.links where rider_id = ${id}`;
       await tx`delete from travel.sessions where rider_id = ${id}`;

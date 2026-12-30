@@ -144,14 +144,15 @@ const plainTip = async (s) => {
 // ---------- The other forms ----------
 const next = (s) => s.tap("Next"), one = async (q) => (await q)[0];
 const item = async (s, o) => {
-  await s.says("Step 1 of 3"); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.fits("item 1"); await next(s);
-  await s.tap("Back"); assert.equal(await s.p.getByLabel("What is it?").inputValue(), "Head torch"); await next(s);
+  await s.says("Step 1 of 4"); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.fits("item 1"); await s.p.keyboard.press("Enter");
+  await s.says("Which category is it?"); await s.tap("Back"); assert.equal(await s.p.getByLabel("What is it?").inputValue(), "Head torch"); await next(s);
+  assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.fits("item category"); await s.tap("Electronics"); await next(s);
   await s.p.getByLabel("Only some trips").check(); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.tap("Camping"); await s.fits("item 2"); await next(s);
   await s.p.getByLabel(/Important Item/).check(); await s.fits("item 3"); await s.tap("Add it"); await s.p.waitForURL(/pack$/);
-  const i = await one(sql`select important, accommodations a from travel.packing_items where rider_id = ${o / 1000} and name = 'Head torch'`); assert.deepEqual([i?.important, i?.a], [true, ["Camping"]]);
+  const i = await one(sql`select important, category c, accommodations a from travel.packing_items where rider_id = ${o / 1000} and name = 'Head torch'`); assert.deepEqual([i?.important, i?.c, i?.a], [true, "Electronics", ["Camping"]]);
 };
 const ownItem = async (s, o) => {
-  await s.says("Step 1 of 3"); await s.fits("item change 1"); await next(s); await s.p.getByLabel("Only some trips").check(); await s.tap("Camping"); await s.tap("Border crossings"); await s.fits("item change 2"); await next(s);
+  await s.says("Step 1 of 4"); await s.fits("item change 1"); await next(s); await s.fits("item change category"); await next(s); await s.p.getByLabel("Only some trips").check(); await s.tap("Camping"); await s.tap("Border crossings"); await s.fits("item change 2"); await next(s);
   await s.tap("One more"); await s.fits("item change 3"); await s.tap("Save"); await s.p.waitForURL(/settings\/packing$/);
   const at = () => one(sql`select name, qty::int, border, active from travel.packing_items where id = ${o + 1}`); assert.deepEqual({ ...(await at()) }, { name: "T-Tent", qty: 2, border: true, active: true });
   // Only the name, from the first step; and taken off the list, from the heading.
@@ -159,7 +160,7 @@ const ownItem = async (s, o) => {
   await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.tap("Remove"); await s.p.getByRole("dialog").getByRole("button", { name: /Yes|Take|Remove/ }).first().click(); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).active, false);
 };
 const forgot = async (s, o) => {
-  await next(s); await s.says("What did you forget?"); await s.fits("forgot"); await s.p.getByRole("button", { name: /^Add an/ }).click(); await s.p.getByLabel("What is it?").fill("Ear plugs"); await s.fits("forgot 1"); await next(s); await next(s); await s.tap("Add it");
+  await next(s); await s.says("What did you forget?"); await s.fits("forgot"); await s.p.getByRole("button", { name: /^Add an/ }).click(); await s.p.getByLabel("What is it?").fill("Ear plugs"); await s.fits("forgot 1"); await next(s); await s.tap("Electronics"); await next(s); await next(s); await s.tap("Add it");
   await s.p.getByText("Ear plugs.").waitFor(); assert.equal((await sql`select 1 from travel.trip_items where trip_id = ${o + 2} and name = 'Ear plugs'`).length, 1);
 };
 const clothes = async (s, o) => {

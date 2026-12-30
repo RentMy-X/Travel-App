@@ -18,6 +18,7 @@ import { movesTowns, mustReplan, savesDays } from "@/lib/newTowns";
 import { days, newTownsStep, short } from "@/lib/tripSteps";
 import { tripTitles } from "@/lib/title";
 import { paceKm } from "@/lib/limits";
+import { camps } from "@/lib/packing";
 import { dayLimits, riderLevel, vehicles } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import { FORECAST_DAYS, weatherEmoji } from "@/lib/weather";
@@ -79,7 +80,7 @@ export default async function Details({ params, searchParams }: { params: Promis
     month: trip.month ?? null,
     group: !!trip.is_group,
     levels: trip.is_group && gravel ? { own: (await riderLevel()).level, group: trip.group_level ?? null } : null,
-    camping: trip.camping ?? null,
+    camping: camps(trip, stays) || (trip.camping ?? null),
     fixed: stays.filter((s) => s.fixed).map((s) => short(s.place.name)),
     roads: bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null,
     pace: bikeLegs.length ? { value: trip.pace ?? "longer", own: trip.own_km ?? null, leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replansBelow: movesTowns(t, today()) ? trip.towns_km! : 0, asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null,

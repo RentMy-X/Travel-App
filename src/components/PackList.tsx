@@ -2,20 +2,23 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
-import { setItem } from "@/app/actions";
+import { appAmount, setItem, setItemDefault } from "@/app/actions";
+import AdminBox from "./AdminBox";
+import { Busy } from "./Spinner";
 import Icon from "./Icon";
 import type { Location, TripItem } from "@/lib/types";
 
-type Item = TripItem & { hint: string | null };
-type Patch = { packed?: boolean; important?: boolean; qty?: number; location?: Location; shared?: boolean; other_carries?: boolean };
+/** appQty: what the app would pack of this clothing, when the rider changed it by hand. onDefault: for an admin, whether it is on the Default list. */
+type Item = TripItem & { hint: string | null; appQty?: number | null; onDefault?: boolean };
+type Patch = { packed?: boolean; important?: boolean; qty?: number; location?: Location; shared?: boolean; other_carries?: boolean; onDefault?: boolean };
 
-export default function PackList({ tripId, support, group, undated, items, clothing }: {
-  tripId: number; support: boolean; group: boolean; undated: boolean; items: Item[]; clothing?: string;
+export default function PackList({ tripId, support, group, undated, items, clothing, washing }: {
+  tripId: number; support: boolean; group: boolean; undated: boolean; items: Item[]; clothing?: string; /** Days between washing, when the trip is longer than that. */ washing?: number;
 }) {
   const [list, patch] = useOptimistic(items, (state: Item[], p: { id: number } & Patch) =>
     state.map((i) => (i.id === p.id ? { ...i, ...p } : i)),
   );
-  const [, start] = useTransition();
+  const [busy, start] = useTransition();
   const [hidePacked, setHidePacked] = useState(false);
   const [side, setSide] = useState<"bike" | "vehicle">("bike");
   const [menu, setMenu] = useState<number | null>(null);
@@ -75,6 +78,9 @@ export default function PackList({ tripId, support, group, undated, items, cloth
                 </span>
                 <Icon name="next" size={18} className={`text-[#8a8d90] transition ${open ? "rotate-90" : ""}`} />
               </button>
+              {open && g.title === "Clothing" && washing && g.items.some((i) => i.source === "clothing") && (
+                <p className="pb-2 text-[15px] leading-snug">Enough for {washing} days, because you wash your clothes every {washing} days. <Link href="/settings/clothing" className="font-semibold text-sea-dark">Change</Link></p>
+              )}
               {open && (
                 <ul className="pb-3">
                   {g.items.filter((i) => !(hidePacked && i.packed)).map((i) => (
@@ -103,6 +109,18 @@ export default function PackList({ tripId, support, group, undated, items, cloth
                             <b className="w-9 text-center">{Number(i.qty)}</b>
                             <button type="button" aria-label="One more" className="size-11 rounded-xl border border-line bg-white text-xl" onClick={() => update(i.id, { qty: Number(i.qty) + 1 })}>＋</button>
                           </span>
+                          {i.appQty != null && (
+                            <button type="button" className="lnk w-full text-left" disabled={busy} onClick={() => start(() => appAmount(i.id))}>{busy ? <Busy>Working it out…</Busy> : `Use the app's amount (${i.appQty})`}</button>
+                          )}
+                          {i.source !== "clothing" && (
+                            <Link href={`/trips/${tripId}/pack/category/${i.id}`} className="flex min-h-[52px] w-full items-center gap-3 border-t border-line py-1">
+                              <span className="min-w-0 flex-1 text-[17px] leading-snug font-semibold">Category<span className="block text-[15px] font-normal text-muted">{i.category}</span></span>
+                              <span className="font-semibold text-sea-dark">Change</span>
+                            </Link>
+                          )}
+                          {i.onDefault != null && (
+                            <div className="w-full py-1.5"><AdminBox checked={i.onDefault} onChange={(v) => start(async () => { patch({ id: i.id, onDefault: v }); await setItemDefault(i.id, v); })} title="On the Default list" sub="Every new rider starts with it" /></div>
+                          )}
                           {support && <button type="button" className="lnk" onClick={() => { setMenu(null); update(i.id, { location: sideOf(i) === "bike" ? "vehicle" : "bike" }); }}>{sideOf(i) === "bike" ? "Move to the vehicle" : "Move to the bike"}</button>}
                           <Link href={`/trips/${tripId}/pack/off/${i.id}`} className="lnk">Take off the list</Link>
                           {group && i.source !== "clothing" && (

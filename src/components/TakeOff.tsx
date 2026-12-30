@@ -18,7 +18,7 @@ export default function TakeOff({ id, back, admin }: { id: number; back: string;
     <div className="space-y-6">
       <fieldset>
         <legend className="sr-only">Take it off</legend>
-        {([[false, "Only for this trip", "It is back on your next trip"], [true, "For this and all future trips", "Trips you are already packing for stay as they are"]] as const).map(([v, l, sub]) => (
+        {([[false, "Only for this trip", "It is back on your next trip"], [true, "For this and all future trips", "Trips you have started packing for keep it"]] as const).map(([v, l, sub]) => (
           <label key={l} className="flex min-h-14 cursor-pointer items-center gap-3.5 py-1.5 text-[17px] leading-snug">
             <input type="radio" name="off" className="size-6 shrink-0 accent-sea" checked={future === v} onChange={() => { setFuture(v); setDef(false); }} />
             <span>{l}<span className="block text-[15px] text-muted">{sub}</span></span>

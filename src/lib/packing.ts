@@ -1,4 +1,4 @@
-import type { ItemConditions } from "./types";
+import type { ItemConditions, Stay, Trip } from "./types";
 import type { Units } from "./units";
 
 /** The packing list's own groups, in the order they are shown. A rider can add more; those come last. */
@@ -10,6 +10,9 @@ export const CATEGORIES = ["Documents", "Electronics", "Clothing", "Toiletries a
  */
 const OVERNIGHT = new Set(["sleepwear", "toiletry bag", "toothbrush & toothpaste", "deodorant", "shower gel/soap", "shampoo", "hairbrush", "facecloth & bag"]);
 export const onlyOvernight = (name: string) => OVERNIGHT.has(name.trim().toLowerCase());
+
+/** Camping, wherever the rider said it: for the whole trip, or for one of the nights (Jesse, Dec 30: one answer that counts everywhere). */
+export const camps = (trip: Pick<Trip, "camping">, stays: Pick<Stay, "accommodation">[]) => !!trip.camping || stays.some((s) => s.accommodation === "Camping");
 
 /** When an item comes along, in words. Empty: every trip. */
 export function whenText(i: ItemConditions): string {
