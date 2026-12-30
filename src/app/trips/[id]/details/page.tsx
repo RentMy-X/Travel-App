@@ -147,7 +147,7 @@ export default async function Details({ params, searchParams }: { params: Promis
           {resetPlan && (
             <ActionButton action={resetTrip.bind(null, trip.id)} confirmTitle="Start this trip over?" className="lnk" pendingText="Starting over…"
               confirmSub={`A new version: ${resetPlan.route}, ${days(resetPlan.days)}${undated ? "" : ` from ${fmtDay(start)}`}. Build it up from there by adding days or stops.`}
-              confirmText="Reset the planning?" confirmNote="This version is kept: you can go back to it under Trip details.">
+              confirmText="Reset the planning?" confirmNote="This version is kept: you can go back to it under Trip Settings.">
               Reset: start the planning over
             </ActionButton>
           )}

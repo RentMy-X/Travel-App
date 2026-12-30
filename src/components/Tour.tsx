@@ -27,20 +27,20 @@ const Head = ({ title, sub }: { title: string; sub?: string }) => (
   <div className="px-5 pt-4 pb-2.5"><p className="text-[30px] leading-tight font-bold tracking-tight">{title}</p>{sub && <p className="text-[15px] leading-snug text-muted">{sub}</p>}</div>
 );
 const Tab = ({ icon, label, on }: { icon: IconName; label: string; on?: boolean }) => (
-  <span className={`flex flex-1 flex-col items-center gap-0.5 pt-2.5 pb-3 text-[13px] font-semibold ${on ? "text-sea-dark" : "text-muted"}`}><Icon name={icon} size={24} />{label}</span>
+  <span className={`flex flex-auto flex-col items-center gap-0.5 pt-2.5 pb-3 text-[13px] font-semibold whitespace-nowrap ${on ? "text-sea-dark" : "text-muted"}`}><Icon name={icon} size={24} />{label}</span>
 );
 const MainBar = ({ on, lit }: { on: "trips" | "settings"; lit?: boolean }) => (
   <div className="mt-auto flex items-end border-t border-line bg-white px-4">
-    <Tab icon="map" label="My Trips" on={on === "trips"} />
+    <div className="flex min-w-0 flex-1"><Tab icon="map" label="My Trips" on={on === "trips"} /></div>
     <span className={`-mt-6 flex flex-col items-center gap-1 px-2.5 pt-2 pb-2.5 ${lit ? LIT : ""}`}><span className="flex size-16 items-center justify-center rounded-full bg-sea text-white"><Icon name="plus" size={30} width={2.6} /></span><span className="text-sm font-bold text-sea-dark">Plan a Trip</span></span>
-    <Tab icon="gear" label="Settings" on={on === "settings"} />
+    <div className="flex min-w-0 flex-1"><Tab icon="gear" label="My Settings" on={on === "settings"} /></div>
   </div>
 );
 const TripTabs = ({ on, lit }: { on: "Route" | "Packing"; lit?: boolean }) => (
   <div className="mt-auto flex border-t border-line bg-white px-1.5">
-    <Tab icon="map" label="My Trips" /><Tab icon="route" label="Route" on={on === "Route"} />
-    <span className={`-mt-3.5 flex flex-1 flex-col items-center gap-0.5 pt-1 pb-2 text-[13px] font-semibold text-muted ${lit ? LIT : ""}`}><span className="flex size-[50px] items-center justify-center rounded-full bg-ink text-[#facc15]"><Icon name="tip" size={26} /></span>Tip</span>
-    <Tab icon="bag" label="Packing" on={on === "Packing"} /><Tab icon="info" label="Trip details" />
+    <div className="flex min-w-0 flex-1"><Tab icon="map" label="My Trips" /><Tab icon="route" label="Route" on={on === "Route"} /></div>
+    <span className={`-mt-3.5 flex flex-none flex-col items-center gap-0.5 pt-1 pb-2 text-[13px] font-semibold text-muted ${lit ? LIT : ""}`}><span className="flex size-[50px] items-center justify-center rounded-full bg-ink text-[#facc15]"><Icon name="tip" size={26} /></span>Tip</span>
+    <div className="flex min-w-0 flex-1"><Tab icon="bag" label="Packing" on={on === "Packing"} /><Tab icon="info" label="Trip Settings" /></div>
   </div>
 );
 const Days = ({ u }: { u: Units }) => <div className="px-5">{DAYS.map(([d, t, s]) => <div key={d} className="row"><b className="w-[52px] shrink-0">{d}</b><RowBody title={t} sub={u.say(s)} /></div>)}</div>;
@@ -63,7 +63,7 @@ function Picture({ stop, bike, items, u }: { u: Units; stop: number; bike: Bike;
   }
   return (
     <>
-      <Head title="Settings" />
+      <Head title="My Settings" />
       <div className={`px-5 pb-1 ${LIT}`}>
         <div className="row !border-0"><RowBody icon={<BikeIcon kind={bike.icon} color={bike.color} className="h-8 w-[52px] shrink-0" />} title={bike.name} sub={`${u.d(bike.day)} a day, fuel every ${u.d(bike.refuel)}`} /></div>
         <p className="lnk">Add a motorcycle</p>

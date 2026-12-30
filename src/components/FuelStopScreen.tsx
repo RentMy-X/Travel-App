@@ -59,7 +59,7 @@ export default function FuelStopScreen({ legId, index, stop, fromKm, back }: { l
           <RowBody icon="tip" title="Add a tip about this stop" sub="Closed, no fuel, or a good stop" />
         </button>
         <button type="button" className="row" onClick={() => send("skip", { lat: stop.lat, lon: stop.lon, label: stop.name }, "Skipping it and planning the day again…")}>
-          <RowBody icon="skip" title="Don't use this one" sub="It is skipped on every trip, and another one is used, maybe in the same town. Undo it under Settings" />
+          <RowBody icon="skip" title="Don't use this one" sub="It is skipped on every trip, and another one is used, maybe in the same town. Undo it under My Settings" />
         </button>
       </section>
       <section>

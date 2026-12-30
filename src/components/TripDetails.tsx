@@ -117,7 +117,7 @@ function RoadsForm({ tripId, value, replans, onDone }: { tripId: number; value: 
 
 /** The lowest level on gravel in the group, for this trip only (Jesse, Dec 27). The rider is in the group too, so it is never above their own. */
 function GroupLevel({ tripId, own, group, onDone }: { tripId: number; own: Level; group: Level | null; onDone: () => void }) {
-  const settings = <Link href="/settings/level" className="lnk">Change your own level in Settings</Link>;
+  const settings = <Link href="/settings/level" className="lnk">Change your own level in My Settings</Link>;
   if (own === "beginner") return <><p>Your own level is Beginner, so that is the lowest in the group.</p>{settings}</>;
   return (
     <>
@@ -150,7 +150,7 @@ function EditForm({ form, p, close }: { form: Form; p: Props; close: () => void 
   switch (form) {
     case "name": return <RenameTrip tripId={p.tripId} name={p.name} onDone={close} />;
     case "dates": return <MoveTrip key={p.start} tripId={p.tripId} start={p.start} end={p.end} month={p.month} fixed={p.fixed} onDone={close} />;
-    case "bike": return <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} shorter={p.shorter} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in Settings</Link>}</>;
+    case "bike": return <><TripBike tripId={p.tripId} bike={p.bike} bikes={p.bikes!} dayKm={p.dayKm} shorter={p.shorter} />{p.bike && <Link href={`/settings/vehicle/${p.bike.id}`} className="lnk">Change this bike&apos;s limits in My Settings</Link>}</>;
     case "pace": return <PaceForm tripId={p.tripId} pace={p.pace!} onDone={close} />;
     case "roads": return <RoadsForm tripId={p.tripId} value={p.roads!.value} replans={p.roads!.replans} onDone={close} />;
     case "group": return <Pick2 value={p.group} save={(v) => setGroup(p.tripId, v)} onDone={close}
@@ -161,7 +161,7 @@ function EditForm({ form, p, close }: { form: Form; p: Props; close: () => void 
   }
 }
 
-/** Trip details: the form that `edit` names, on a screen of its own, or else the screen with everything (`children`), with the trip's own details as `list` in it. */
+/** Trip Settings: the form that `edit` names, on a screen of its own, or else the screen with everything (`children`), with the trip's own details as `list` in it. */
 export default function TripDetails({ edit, title, children, ...p }: Props & { edit?: string; title: string; children: React.ReactNode }) {
   const router = useRouter(), form = formOf(p, edit), back = `/trips/${p.tripId}/details`;
   if (!form) return children;

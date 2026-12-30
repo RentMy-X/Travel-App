@@ -11,7 +11,7 @@ const TITLES: Record<string, string> = {
 /** `allModes`: air and car trips are switched on, so a vehicle can also be a car. */
 export default function SettingsHead({ allModes }: { allModes: boolean }) {
   const path = usePathname();
-  if (path === "/settings") return <ScreenHead title="Settings" right={<span className="tag">Beta</span>} />;
+  if (path === "/settings") return <ScreenHead title="My Settings" right={<span className="tag">Beta</span>} />;
   // Screens for one item or clothing amount go back to their list.
   const sub = path.match(/^\/settings\/(packing\/default|packing\/item|clothing)\/([^/]+)$/);
   if (sub) {

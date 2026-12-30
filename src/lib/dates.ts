@@ -14,7 +14,7 @@ export function eachDay(a: string, b: string): string[] {
 }
 /**
  * Trips without dates (Jesse, Dec 25) run on placeholder days, so everything that counts days works as usual.
- * The real dates come later (Trip details > Dates). Such days are never shown as dates: the formatters below leave them out.
+ * The real dates come later (Trip Settings > Dates). Such days are never shown as dates: the formatters below leave them out.
  */
 export const UNDATED_START = "2100-01-01";
 export const isUndated = (d: string) => d >= "2099-01-01";

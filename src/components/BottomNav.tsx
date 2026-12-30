@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { isDoor } from "@/lib/paths";
 import Icon from "./Icon";
 
-/** Bottom navigation: My Trips, a big Plan a Trip button in the centre, Settings. */
+/** Bottom navigation: My Trips, a big Plan a Trip button in the centre, My Settings. */
 export default function BottomNav() {
   const path = usePathname();
   // Inside a trip its own bar (TripBar) takes this place; planning a new one has its own button at the bottom.
@@ -31,7 +31,7 @@ export default function BottomNav() {
         </Link>
         <Link href="/settings" className={side(settingsOn)}>
           <Icon name="gear" size={24} />
-          Settings
+          My Settings
         </Link>
       </div>
     </nav>
