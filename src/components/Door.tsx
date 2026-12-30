@@ -1,4 +1,4 @@
-/** A screen before the app itself: the whole height, with its main button at the bottom. */
+/** A screen before the app itself. Its main button comes right below the text, without empty space in between (Jesse, Dec 30). */
 export default function Door({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <main className="mx-auto -mb-28 flex min-h-dvh max-w-xl flex-col px-5 pt-5 pb-[calc(24px+env(safe-area-inset-bottom))]">

@@ -9,7 +9,7 @@ export default function TourOffer() {
   const router = useRouter();
   const [pending, work] = useWork();
   return (
-    <section className="mt-auto">
+    <section>
       <h2 className="text-2xl leading-tight font-bold">See how it works?</h2>
       <p className="mt-1 mb-4 leading-snug text-muted">Five short stops on an example trip. You can stop at any time, and open it again from My Settings.</p>
       <Link href="/welcome/tour" className="btn w-full">Start the Welcome Tour</Link>
