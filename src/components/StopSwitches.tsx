@@ -40,10 +40,22 @@ function Switcher({ stop, kind, pick }: { stop: Stop; kind: Kind; pick: (k: Kind
   );
 }
 
-/** Every stop of a trip that exists already, and what a switch does to its days before it is saved (Jesse, Dec 30). */
-export default function StopSwitches({ tripId, sig, today, start, end, home, choosing, legs, stays }: {
-  tripId: number; sig: string; today: string; start: string; end: string; home: boolean; choosing: boolean; legs: L[]; stays: S[];
-}) {
+type Props = { tripId: number; sig: string; today: string; start: string; end: string; home: boolean; choosing: boolean; legs: L[]; stays: S[] };
+/**
+ * Every stop of a trip that exists already, and what a switch does to its days before it is saved (Jesse, Dec 30).
+ * Other days (`sig`) start afresh, without switches made for the old ones. Why that happened is kept here, so that the reload doesn't take it away.
+ */
+export default function StopSwitches(p: Props) {
+  const [old, setOld] = useState(false);
+  return (
+    <>
+      {old && <p role="alert" className="font-semibold text-alert">This trip was changed in the meantime, so nothing was saved. These are its stops as they are. Please choose again.</p>}
+      <Switches key={p.sig} {...p} setOld={setOld} />
+    </>
+  );
+}
+
+function Switches({ tripId, sig, today, start, end, home, choosing, legs, stays, setOld }: Props & { setOld: (old: boolean) => void }) {
   const u = useUnits(), router = useRouter();
   const [picked, setPicked] = useState<Record<string, Kind>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -70,7 +82,8 @@ export default function StopSwitches({ tripId, sig, today, start, end, home, cho
 
   const save = () => run(async (anyway): Promise<Changed> => {
     const r = await saveStops(tripId, switches, sig, anyway);
-    if (!r.error) router.push(`/trips/${tripId}${r.days ? `?was=${r.days}&by=stops` : ""}`);
+    if (r.old) setOld(true);
+    else if (!r.error) router.push(`/trips/${tripId}${r.days ? `?was=${r.days}&by=stops` : ""}`);
     return r;
   });
   const all = stops.length === 1 || (stops.length <= OPEN && !small);
@@ -79,7 +92,7 @@ export default function StopSwitches({ tripId, sig, today, start, end, home, cho
       <div>
         {stops.map((s) => {
           const k = keyOf(s), kind = kindNow(s), changed = kind !== s.kind, name = short(s.place.name), day = `Day ${daysBetween(start, s.day) + 1}`;
-          const pick = (to: Kind) => setPicked({ ...picked, [k]: to });
+          const pick = (to: Kind) => { setOld(false); setPicked({ ...picked, [k]: to }); };
           const right = changed ? `Currently ${s.kind === "sleep" ? `${said(s.kind, s.nights)} there` : said(s.kind, 0)}` : s.kind === "sleep" ? `${day}, ${said(s.kind, s.nights)}` : day;
           if (!all && open !== k) return (
             <button key={k} type="button" className="row" onClick={() => setOpen(k)}>

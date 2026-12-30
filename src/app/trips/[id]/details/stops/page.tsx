@@ -16,7 +16,7 @@ export default async function Stops({ params }: { params: Promise<{ id: string }
     <>
       <ScreenHead back={`/trips/${id}/details`} title="Stops and nights" sub={tripTitles(trip.name, trip.direction, legs).title} />
       <Screen>
-        <StopSwitches key={sig} tripId={trip.id} sig={sig} today={today()} start={iso(trip.start_date)} end={iso(trip.end_date)} home={trip.direction !== "oneway"} choosing={!!trip.suggest_stops}
+        <StopSwitches tripId={trip.id} sig={sig} today={today()} start={iso(trip.start_date)} end={iso(trip.end_date)} home={trip.direction !== "oneway"} choosing={!!trip.suggest_stops}
           legs={legs.map((l) => ({ id: l.id, day: l.day, mode: l.mode, from_place: l.from_place, to_place: l.to_place, via: l.via, km: l.fuel?.route_km ?? null }))}
           stays={stays.map((s) => ({ id: s.id, place: s.place, check_in: s.check_in, check_out: s.check_out }))} />
       </Screen>

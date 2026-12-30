@@ -105,7 +105,10 @@ await Promise.all([
   }),
   // The trip was changed on another phone meanwhile.
   on(14, async (s) => {
-    await s.set("Uniondale", "Ride through"); await sql`update travel.stays set accommodation = 'Camping' where trip_id = 14`; await s.p.getByRole("button", { name: "Save", exact: true }).click(); await s.says("This trip changed. Reload the page."); assert.equal((await saved(14)).days, 2);
+    await s.set("Uniondale", "Ride through"); await sql`update travel.stays set accommodation = 'Camping' where trip_id = 14`; await s.p.getByRole("button", { name: "Save", exact: true }).click(); await s.says(/changed in the meantime, so nothing was saved/); assert.equal((await saved(14)).days, 2);
+    // The page then shows the trip as it is, and still says why.
+    await s.p.getByRole("button", { name: "Save", exact: true }).waitFor({ state: "detached" }); await s.p.waitForTimeout(1500); await s.says(/changed in the meantime, so nothing was saved/); await s.fits("changed in the meantime");
+    await s.set("Uniondale", "Ride through"); await s.p.getByText(/changed in the meantime/).waitFor({ state: "detached" }); await s.save(); assert.equal((await saved(14)).days, 1);
   }),
   // Many stops: one line each. Three nights go at one, one at the next, and a new one comes before them.
   on(15, async (s) => {

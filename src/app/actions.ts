@@ -804,11 +804,11 @@ export async function setLegVia(legId: number, via: Place[]) {
 
 /**
  * Stops and nights (lib/switchStops.ts): every switched stop at once. `sig`: the days as the rider saw them, so that an old screen can't change other ones.
- * `days`: how many days the trip took before, when that changed.
+ * `days`: how many days the trip took before, when that changed. `old`: nothing was saved, because the trip isn't as the rider saw it any more.
  */
-export async function saveStops(tripId: number, switches: Switch[], sig: string, anyway = false): Promise<Changed & { days?: number }> {
+export async function saveStops(tripId: number, switches: Switch[], sig: string, anyway = false): Promise<Changed & { days?: number; old?: boolean }> {
   if (!(await owns("trips", tripId))) return GONE;
-  const t = await loadTrip(tripId), OLD = { error: "This trip changed. Reload the page." };
+  const t = await loadTrip(tripId), OLD = { old: true };
   if (!t || !Array.isArray(switches) || switches.some((s) => !["through", "2h", "half", "sleep"].includes(s?.kind)) || t.trip.suggest_stops || sig !== (await daysSig(sql, tripId))) return OLD;
   const { trip, legs, stays } = t, d = switchStops(legs, stays, switches, today());
   const start = iso(trip.start_date), was = daysBetween(start, iso(trip.end_date)) + 1;
