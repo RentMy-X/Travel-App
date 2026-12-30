@@ -25,7 +25,8 @@
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
     "test:tripmap": "node test/tripmap.mjs",
     "test:daymap": "node test/daymap.mjs",
-    "test:switch": "test/switch.sh"
+    "test:switch": "test/switch.sh",
+    "test:default": "node test/defaultbike.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

@@ -128,7 +128,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
   // What is filled in is kept on this phone, so leaving halfway (My Trips, a closed app) loses nothing. Gone once the trip is made.
   const [loaded, setLoaded] = useState(false);
   const [resumed, setResumed] = useState(false);
-  const draft = JSON.stringify({ v: 3, p, via, towns, step });
+  const draft = JSON.stringify({ v: 3, p, via, towns, step, first: fresh.bikeId });
   useEffect(() => {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null");
@@ -138,7 +138,8 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
         // Drafts from before the visits hold only the places.
         const list = ((d.via ?? []) as (PlanStop | Place | null)[]).map((v) => (v && "nights" in v ? v : { place: v as Place | null, nights: 0 }));
         const mine = old && d.p.suggest === false; // the rider's own stops had lists of their own
-        setP({ ...fresh, ...d.p, ...(old ? { shape: null, suggest: d.p.shape !== "loop" || d.p.suggest !== false, there: [], back: mine && !d.sameBack ? d.p.back ?? [] : [] } : {}), bikeId: has(bikes, d.p.bikeId) ?? fresh.bikeId });
+        // A bike the rider didn't change follows the default bike, also when that was chosen halfway.
+        setP({ ...fresh, ...d.p, ...(old ? { shape: null, suggest: d.p.shape !== "loop" || d.p.suggest !== false, there: [], back: mine && !d.sameBack ? d.p.back ?? [] : [] } : {}), bikeId: (d.first !== undefined && String(d.first) === String(d.p.bikeId) ? null : has(bikes, d.p.bikeId)) ?? fresh.bikeId });
         setVia(mine ? ((d.p.there ?? []) as PlanStop[]).map((x) => (d.sameBack ? { ...x, back: true } : x)) : list);
         setTowns(old ? null : d.v === 2 ? (d.stops == null ? null : d.stops ? "both" : "app") : d.towns ?? null); setStep(old || !d.p.name?.trim() ? NAME : Math.min(d.step ?? NAME, WHO)); setResumed(true);
       }
@@ -146,7 +147,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
     setLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
   }, []);
-  const untouched = JSON.stringify({ v: 3, p: fresh, via: [], towns: null, step: 0 });
+  const untouched = JSON.stringify({ v: 3, p: fresh, via: [], towns: null, step: 0, first: fresh.bikeId });
   const keep = () => { try { if (draft === untouched) localStorage.removeItem(DRAFT); else localStorage.setItem(DRAFT, draft); } catch { /* private mode */ } };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when an answer changes
   useEffect(() => { if (loaded) keep(); }, [loaded, draft]);

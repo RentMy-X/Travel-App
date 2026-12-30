@@ -1455,6 +1455,7 @@ const num = (v: FormDataEntryValue | null, d = 0) => (String(v ?? "").trim() ===
 const formUnits = (form: FormData) => unitsFor(readUnits(form.get("units")));
 
 export async function saveVehicle(form: FormData) {
+  const rider = await me();
   const id = num(form.get("id"));
   if (!(await owns("vehicles", id || null))) return;
   const name = String(form.get("name") ?? "").trim();
@@ -1470,7 +1471,12 @@ export async function saveVehicle(form: FormData) {
   const iconColor = ["orange", "red", "blue", "green", "yellow", "black", "grey", "white"].includes(String(form.get("icon_color"))) ? String(form.get("icon_color")) : "orange";
   const icon = ["superbike", "adventure", "offroad", "classic"].includes(String(form.get("icon"))) ? String(form.get("icon")) : "superbike";
   if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm}, icon=${icon}, icon_color=${iconColor} where id=${id}`;
-  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor})`;
+  const saved = id || (await sql<{ id: number }[]>`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor}) returning id`)[0].id;
+  // The bike new trips start with. A bike that is hidden stops being it, and without the question on the form nothing changes.
+  const can = active && kind === "motorcycle", asked = form.get("default_asked") === "1";
+  if (can && asked && form.get("default_bike") === "on") await sql`insert into travel.settings (key, value) values ('default_bike', ${String(saved)})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  else if (!can || asked) await sql`delete from travel.settings where rider_id = ${rider} and key = 'default_bike' and value = ${String(saved)}`;
   revalidatePath("/settings");
   revalidatePath("/trips", "layout");
   redirect("/settings");

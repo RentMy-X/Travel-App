@@ -138,6 +138,13 @@ export async function vehicles(): Promise<Vehicle[]> {
   return sql<Vehicle[]>`select * from travel.vehicles where rider_id = ${await me()} order by active desc, kind, name`;
 }
 
+/** The bike that new trips start with, if the rider chose one (Jesse, Dec 30). A hidden bike is never the default. */
+export async function defaultBikeId(): Promise<string | null> {
+  const [r] = await sql<{ id: string }[]>`select v.id::text as id from travel.settings s join travel.vehicles v on v.id::text = s.value and v.rider_id = s.rider_id
+    where s.rider_id = ${await me()} and s.key = 'default_bike' and v.active and v.kind = 'motorcycle'`;
+  return r?.id ?? null;
+}
+
 export async function options(type: "kind" | "activity" | "accommodation"): Promise<string[]> {
   const rows = await sql<{ value: string }[]>`select value from travel.options where rider_id = ${await me()} and type = ${type} order by sort, value`;
   return rows.map((r) => r.value);
