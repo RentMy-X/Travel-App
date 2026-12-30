@@ -35,7 +35,7 @@ const PAGES = {
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
   "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
-  "/admin": { admin: "Activity in the app", shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Put on hold and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
+  "/admin": { admin: "Activity in the app", shows: true }, "/admin/active": { admin: "Riders who opened the app that day" }, "/admin/where": { admin: "From the sign-up form" }, "/admin/where/unknown": { admin: "Choose the country of these riders", shows: true }, "/admin/where/[who]": { admin: "Your choice always wins", url: (o) => `/admin/where/r${o / 1000}`, shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Put on hold and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
     "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/details/sleep": "/details/sleep", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
     "/day/[leg]": "/day/LEG", "/day/[leg]/beeline": "/day/LEG/beeline", "/day/[leg]/beeline/parts": "/day/LEG/beeline/parts", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/roads": "/day/LEG/roads", "/day/[leg]/stretch": "/day/LEG/stretch?from=10&to=20&is=gravel", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
@@ -88,11 +88,11 @@ const ACTIONS = {
   renameTrip: own((o) => [o + 1, "Taken over"]),
   login: more({ door: true }, () => ["nobody@example.com", "wrong password"]), join: more({ door: true }, () => ["x".repeat(43), "a@example.com", "a long password"]), spareKey: more({ door: true }, () => ["wrong", "a@example.com", "a long password"]),
   leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
-  understood: more({ self: true }, () => [1]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
+  understood: more({ self: true }, () => [1]), confirmMyEmail: more({ self: true }, () => ["taken@example.com", "wrong password"]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
-  judgeSignup: more({ admin: true }, (o) => [o + 1, "declined"]), inviteFromSignup: more({ admin: true }, (o) => [o + 1]), removeSignup: more({ admin: true }, (o) => [o + 1]), connectForm: more({ admin: true }, () => []),
+  judgeSignup: more({ admin: true }, (o) => [o + 1, "declined"]), inviteFromSignup: more({ admin: true }, (o) => [o + 1]), removeSignup: more({ admin: true }, (o) => [o + 1]), connectForm: more({ admin: true }, () => []), chooseCountry: more({ admin: true }, (o) => [`r${o / 1000}`, "NA"], (o) => [`s${o + 1}`, "NA"]),
 };
 const LISTED = [["page", pages, PAGES], ["address", apis, APIS], ["action", ACTION_FILES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1])), ACTIONS]];
 for (const [what, inCode, list] of LISTED) {
@@ -131,7 +131,7 @@ async function people() {
   await sql`delete from travel.riders where id > 1`;
   for (const [id, name, admin, blocked] of [[2, "Olive", false, false], [3, "Otto", false, false], [4, "Ada", true, false], [5, "Bob", false, true]]) {
     await sql`insert into travel.riders (id, name, email, password, is_admin, blocked, welcome, joined_at) values (${id}, ${name}, ${`${name}@example.com`}, ${PASSWORD}, ${admin}, ${blocked}, 'done', now())`;
-    await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+    await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
     await login(id);
   }
 }
@@ -163,8 +163,8 @@ const from = (name, o) => {
   const p = w.find((x) => !x.includes("[")) ?? w[0];
   return p.replace("/trips/[id]", `/trips/${o + 1}`).replace("/pack/off/[item]", `/pack/off/${o + 1}`).replace("[leg]", o + 1).replace("[n]", "1").replace("[id]", o + 1).replace("[token]", "x".repeat(43));
 };
-const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, welcome, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
-const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)], names: [JSON.stringify(await sql`select * from travel.town_names order by id`)], signups: [JSON.stringify(await sql`select id, response_id, name, phone, answers, status, invited_id from travel.signups order by id`), JSON.stringify(await sql`select key from travel.signup_key`)] });
+const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, welcome, country, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
+const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)], names: [JSON.stringify(await sql`select * from travel.town_names order by id`)], signups: [JSON.stringify(await sql`select id, response_id, name, phone, answers, status, invited_id, country from travel.signups order by id`), JSON.stringify(await sql`select key from travel.signup_key`)] });
 const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSON.stringify(b[t]));
 await signups();
 let before = await state();
@@ -312,9 +312,10 @@ if (!appOnly) {
   await does(n1, "tourDone", [], "/welcome"); ok(!/\/welcome"/.test((await get(n1, "/")).to), "the welcome never ends");
 
   // The safety warning: a rider who uses the app already has to accept it first, keeps everything, and gets back to the screen they wanted.
-  const [said] = await sql`select version, wording, accepted_at > now() - interval '1 minute' as fresh from travel.agreements where rider_id = ${nina.id}`;
+  const [said] = await sql`select version, wording, accepted_at > now() - interval '1 minute' as fresh from travel.agreements where rider_id = ${nina.id} and version > 0`;
   ok(said?.version === 1 && said.fresh && said.wording.includes("[I understand and accept]") && said.wording.includes("Refueling Point"), "what the rider accepted isn't saved");
-  await sql`delete from travel.agreements where rider_id = 2`;
+  ok((await sql`select wording from travel.agreements where rider_id = ${nina.id} and version = -1`)[0]?.wording.includes("to contact you"), "what a new rider read about the email address isn't saved");
+  await sql`delete from travel.agreements where rider_id = 2 and version > 0`;
   before = await state();
   const toWarning = (r) => /\/welcome/.test(r.to) || /NEXT_REDIRECT;[a-z]+;\/welcome/.test(r.text) || /url=\/welcome/.test(r.text), o = token(2);
   for (const [p, c] of Object.entries(PAGES)) if (!c.open && !c.admin && !c.fixed && p !== "/welcome") { const r = await get(o, (c.url ?? (() => p))(OWNER)); ok(toWarning(r) && !leaks(r), `page ${p}: opens without accepting the warning (${r.status} ${r.to})`); }
@@ -329,6 +330,18 @@ if (!appOnly) {
   const back = await get(o, `/welcome?to=${day}`); ok(back.to === day || back.text.includes(`;${day};`), `not back at the day after accepting (${back.to})`);
   for (const evil of ["//evil.example", "https://evil.example", "/\\evil.example"]) { const r = await get(o, `/welcome?to=${encodeURIComponent(evil)}`); ok(!/evil/.test(r.to) && !/NEXT_REDIRECT;[a-z]+;[^;]*evil/.test(r.text), `sent to another website: ${evil}`); }
   ok(!diff(before, await state()).length && leaks(await get(o, day)), "accepting the warning changes the rider's trips or place");
+  // The email address, also for keeping in touch: once, for riders who joined before that. Another address only with the password.
+  await sql`delete from travel.agreements where rider_id = 2 and version = -1`; before = await state();
+  const asked = async () => (await get(o, `/welcome?to=${day}`)).text.includes("Until now, your email address"), mail = async () => (await sql`select email from travel.riders where id = 2`)[0].email;
+  for (const [p, c] of Object.entries(PAGES)) if (!c.open && !c.admin && !c.fixed && p !== "/welcome") { const r = await get(o, (c.url ?? (() => p))(OWNER)); ok(toWarning(r) && !leaks(r), `page ${p}: opens before the email address is confirmed (${r.status} ${r.to})`); }
+  ok((await get(o, "/api/alerts")).status === 200, "the spoken alerts stop until the email address is confirmed");
+  ok(await asked(), "a rider isn't asked about the email address");
+  ok((await does(o, "confirmMyEmail", ["new@example.com", "wrong"], "/welcome")).says?.includes("not right") && (await mail()) === "Olive@example.com" && (await asked()), "another email address is saved without the password");
+  ok((await does(o, "confirmMyEmail", ["nothing", "wrong"], "/welcome")).says?.includes("full email address") && (await asked()), "half an email address is accepted");
+  await does(o, "confirmMyEmail", [" olive@example.com ", ""], "/welcome");
+  const on = await get(o, `/welcome?to=${day}`); ok(on.to === day || on.text.includes(`;${day};`), `not back at the day after confirming the email address (${on.to})`);
+  ok(!diff(before, await state()).length && (await mail()) === "Olive@example.com" && leaks(await get(o, day)), "confirming the email address changes something else");
+  ok((await sql`select wording from travel.agreements where rider_id = 2 and version = -1`)[0]?.wording.includes("[Confirm my email address]"), "what the rider confirmed isn't saved");
   const asApp = postgres(`postgres://travel_app@${PG}/${NAME}`, { onnotice() {}, max: 1 });
   for (const q of ["update travel.agreements set version = 2", "delete from travel.agreements"]) ok(await asApp.begin(async (tx) => { await tx`select set_config('travel.door', 'open', true)`; await tx.unsafe(q); }).then(() => false, (e) => e.code === "42501"), `the app can do: ${q}`);
   await asApp.end();
@@ -383,7 +396,7 @@ if (!appOnly) {
   ok((await does(null, "spareKey", ["wrong", "jesse@example.com", pass])).says?.includes("not right") && (await sql`select email from travel.riders where id = 1`)[0].email === null, "the spare key works with a wrong passcode");
   const j = (await does(null, "spareKey", ["test-passcode", "jesse@example.com", pass])).token;
   ok(toWarning(await get(j, "/admin")), "the first rider, an admin, doesn't have to accept the warning");
-  await does(j, "understood", [1], "/welcome?to=/admin");
+  await does(j, "understood", [1], "/welcome?to=/admin"); await does(j, "confirmMyEmail", ["jesse@example.com", ""], "/welcome?to=/admin");
   ok((await inside(j)) && (await get(j, "/admin")).text.includes("Activity in the app"), "the spare key doesn't work");
   ok(!diff(before, await state()).filter((t) => t !== "defaults").length, "the logins of others changed the owner");
   console.log(`logins, ${checks} checks`);
@@ -447,7 +460,7 @@ if (!appOnly) {
   for (const { t, on } of all) ok(on, `table ${t} has no lock`);
   ok(await refused(as(3, (tx) => tx`update travel.town_names set name = 'Taken over'`)) && await refused(as(3, (tx) => tx`insert into travel.town_names (map_name, name, lat, lon) values ('x', 'Taken over', 1, 1)`)), "a rider changes the town names");
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
-  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key"].includes(t), `table ${t} has no owner`);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
@@ -457,7 +470,7 @@ if (!appOnly) {
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
-  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
   ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
   ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
   ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");

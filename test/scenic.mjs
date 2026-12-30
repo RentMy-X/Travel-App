@@ -19,7 +19,7 @@ const token = (n) => createHash("sha256").update(`token ${n}`).digest("base64url
 const RIDER = 2, OTHER = 3;
 for (const [id, name] of [[RIDER, "Thabo Example"], [OTHER, "Piet Example"]]) {
   await sql`insert into travel.riders (id, name, is_admin, welcome, joined_at) values (${id}, ${name}, false, 'done', now())`;
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token(id))}, ${id}, current_date)`;
 }
 await sql`insert into travel.vehicles (id, name, kind, refuel_km, max_km, max_day_km, icon, icon_color, rider_id) values (100, 'Honda CB500X', 'motorcycle', 300, 380, 600, 'adventure', 'blue', ${RIDER})`;

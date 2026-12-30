@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import BikeWizard from "@/components/BikeWizard";
 import BetaNotice from "@/components/BetaNotice";
 import BikeIcon from "@/components/BikeIcon";
+import EmailNote from "@/components/EmailNote";
 import Door from "@/components/Door";
 import TourOffer from "@/components/TourOffer";
 import { currentRider } from "@/lib/riders";
@@ -13,12 +14,13 @@ export const dynamic = "force-dynamic";
 
 /**
  * A new rider's first screens, one after the other: the safety warning, the first bike, and the offer of the Welcome Tour.
- * A rider who already uses the app only gets the warning, when it is new or changed, and then goes on to the screen they wanted (`to`).
+ * A rider who already uses the app only gets the warning, when it is new or changed, and once the question about the email address, and then goes on to the screen they wanted (`to`).
  */
 export default async function Welcome({ searchParams }: { searchParams: Promise<{ to?: string | string[] }> }) {
   const r = (await currentRider()) ?? redirect("/login"), { to } = await searchParams;
   if (!r.agreed || r.welcome === "beta") return <BetaNotice again={r.welcome === "done"} />;
-  const u = await units(); // not before the warning is accepted: until then every look at a rider's own data leads back here
+  if (!r.emailOk) return <EmailNote email={r.email ?? ""} />;
+  const u = await units(); // not before both are accepted: until then every look at a rider's own data leads back here
   if (r.welcome === "bike") return <UnitsProvider choice={u.choice}><BikeWizard /></UnitsProvider>;
   if (r.welcome === "done") redirect(typeof to === "string" && /^\/[\w-][\w/-]*$/.test(to) ? to : "/");
   const bike = (await vehicles()).find((v) => v.kind === "motorcycle");

@@ -19,6 +19,8 @@ export default async function MyList() {
   return (
     <>
       {(await isAdmin()) && <ListTabs on="own" />}
+      {/* Also at the top, because the list is long (Jesse, Dec 30). */}
+      <Link href="/settings/packing/item/new" className="btn w-full">Add an item</Link>
       <p className="text-[15px] leading-snug text-muted">This list is used for all your future trips. A new item also goes onto trips you have planned, except those you have started packing for. Only you see it.</p>
       <h2 className="text-[22px] leading-tight font-bold">Your own items</h2>
       {byCategory(on.filter((i) => !i.default_id), order).map(([c, l]) => (
