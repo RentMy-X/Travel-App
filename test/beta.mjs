@@ -102,6 +102,9 @@ await shot("2-my-trips", TESTER, "/", "2027-01-09T16:00:00+02:00");
 await shot("3-beta-test", TESTER, "/beta-test", "2027-01-09T16:00:00+02:00");
 r = await get(TESTER, "/"); ok(r.text.includes("1 of 3 done") && !r.text.includes("How were your first rides?"), "one day gives a tick, or the questionnaire");
 r = await get(ADMIN, "/admin/beta"); ok(r.text.includes("1 of 2 days ridden") && r.text.includes("No trip planned yet") && !r.text.includes(">Ada<"), "the list of testers is wrong");
+// Thabo: a trip and one of two days, 1.5 of 3 steps. Piet: nothing. Together 25%.
+const stage = (name, n) => r.text.includes(`<dt>${name}</dt><dd class="font-bold">${n}</dd>`);
+ok(r.text.includes(">25%</b>") && r.text.includes("<b>50%</b>") && r.text.includes("<b>0%</b>") && stage("No trip planned yet", 1) && stage("Trip planned", 1) && stage("Two days ridden", 0) && stage("All testers", 2), "the progress of the test is wrong");
 ok((await get(ADMIN, `/admin/rider/${TESTER}`)).text.includes("Last opened today") && (await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes("Last opened 4 days ago"), "a rider's page doesn't say when they last opened the app");
 await sql`update travel.riders set email = name || '@example.com' where id in (${TESTER}, ${OTHER})`; await sql`update travel.riders set email = replace(lower(email), ' example', '') where id in (${TESTER}, ${OTHER})`;
 ok((await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes('href="mailto:piet@example.com"') && !(await get(TESTER, `/admin/rider/${OTHER}`)).text.includes("piet@"), "an admin can't email a rider, or a rider sees the address");
@@ -141,6 +144,7 @@ await shot("6-last", TESTER, "/beta-test/last", "2027-02-15T08:00:00+02:00");
 await act(TESTER, "sendFeedback", ["last", { plan: "Easy", route: "Well", used: ["Fuel stops", "Made up"], again: "Yes", price: "Up to R80", change: "A dark screen for riding at night." }], "/beta-test/last");
 r = await get(TESTER, "/"); ok(r.text.includes("3 of 3 done") && r.text.includes("Your first 6 months are free"), "all three, and still not finished");
 r = await get(ADMIN, "/admin"); ok(r.text.includes("1 of 2 riders finished"), "the admin page counts wrong");
+r = await get(ADMIN, "/admin/beta"); ok(r.text.includes(">50%</b>") && r.text.includes("<b>100%</b>") && stage("Finished, feedback given", 1) && stage("No trip planned yet", 1), "the progress at the end is wrong");
 r = await get(ADMIN, "/admin/beta/answers/last"); ok(/Up to R80<\/span><b>1</.test(r.text) && /Fuel stops<\/span><b>1</.test(r.text) && !r.text.includes("Made up"), "the answers are counted wrong");
 await shot("7-admin-list", ADMIN, "/admin/beta", "2027-02-15T08:00:00+02:00"); await shot("8-admin-answers", ADMIN, "/admin/beta/answers/last", "2027-02-15T08:00:00+02:00"); await shot("9-done", TESTER, "/beta-test", "2027-02-15T08:00:00+02:00"); await shot("10-admin", ADMIN, "/admin", "2027-02-15T08:00:00+02:00");
 
