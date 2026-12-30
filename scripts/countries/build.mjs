@@ -1,10 +1,11 @@
 /*
  * Makes src/data/countries.json and src/data/places.json, for src/lib/country.ts. Run it again only to refresh them:
- *   npm i --no-save all-the-cities@3 countries-list@3 && node scripts/countries/build.cjs
+ *   npm i --no-save all-the-cities@3 countries-list@3 && node scripts/countries/build.mjs
  * Places come from GeoNames (geonames.org, CC BY 4.0) through all-the-cities; continents and dialling codes from countries-list (MIT).
  */
-const { writeFileSync } = require("node:fs");
-const cities = require("all-the-cities"), { countries } = require("countries-list");
+import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+const load = createRequire(import.meta.url), cities = load("all-the-cities"), { countries } = load("countries-list");
 
 const names = new Intl.DisplayNames(["en"], { type: "region" }), CONT = { AF: "Africa", AS: "Asia", EU: "Europe", NA: "North America", SA: "South America", OC: "Oceania" };
 // Shared dialling codes: the country most people with that number live in. +1 (USA, Canada and others) and +7 say too little.

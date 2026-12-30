@@ -3,7 +3,7 @@ import places from "@/data/places.json";
 
 /**
  * Which country a rider lives in, from what they typed in the sign-up form ("Jhb", "KZN", "Hanoi, Vietnam"). Worked out here, so that
- * no answer goes to another company. Null when it isn't clear: an admin then chooses. Data: scripts/countries/build.cjs.
+ * no answer goes to another company. Null when it isn't clear: an admin then chooses. Data: scripts/countries/build.mjs.
  */
 export type Country = { code: string; name: string; continent: string };
 const RAW = list as unknown as [string, string, string, string[]][];
