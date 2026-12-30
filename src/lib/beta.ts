@@ -19,6 +19,14 @@ export type Tester = { id: number; name: string; planned: boolean; ridden: numbe
 /** The three ticks: trip planned, two days ridden, feedback given. Only the last questionnaire counts for the third. */
 export const ticks = (t: Tester): [boolean, boolean, boolean] => [t.planned, t.ridden >= BETA.days, !!t.feedback.last];
 export const finished = (t: Tester) => ticks(t).every(Boolean);
+/** How far testers are together, in percent (Jesse, Dec 30): three steps each, and one of the two riding days is half a step. 100 only when everybody has finished. */
+export function progress(list: Tester[]): number {
+  const steps = list.reduce((n, t) => n + Number(t.planned) + Math.min(t.ridden, BETA.days) / BETA.days + Number(!!t.feedback.last), 0);
+  return !list.length ? 0 : list.every(finished) ? 100 : Math.min(99, Math.round((steps / list.length / 3) * 100));
+}
+/** How many testers are at each stage. Each counts once, by the steps done in order, so that the numbers add up to all testers. */
+export const stages = (list: Tester[]): [string, number][] =>
+  ["No trip planned yet", "Trip planned", "Two days ridden", "Finished, feedback given"].map((name, i) => [name, list.filter((t) => { const n = ticks(t).indexOf(false); return (n < 0 ? 3 : n) === i; }).length]);
 
 /** Null: the database has no beta test yet (db/0033_beta_test.sql). */
 async function there<T>(work: () => Promise<T>): Promise<T | null> {
