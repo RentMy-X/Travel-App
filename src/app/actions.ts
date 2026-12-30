@@ -26,6 +26,8 @@ import { asksSide, openSides, turnPlace } from "@/lib/sideRoad";
 import { dayNo, endKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
+import { openedTip } from "@/lib/tipAnswers";
+import { DISPUTE, type DisputeReason } from "@/lib/tips";
 import { loadFixes } from "@/lib/roadsDb";
 import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
@@ -1715,4 +1717,30 @@ export async function renameTrip(tripId: number, name: string): Promise<{ error?
   revalidatePath(`/trips/${tripId}`, "layout");
   revalidatePath("/");
   return {};
+}
+
+/** A rider agrees with an approved tip of somebody else, or disputes it with a reason (Jesse, Dec 30). One answer each, which they can change. */
+export async function answerTip(id: number, agrees: boolean, reason?: DisputeReason, note?: string): Promise<{ error?: string }> {
+  const t = await openedTip(Number(id));
+  if (!t || t.mine) return { error: "This tip is no longer shared." };
+  const why = agrees ? null : reason ?? null, more = agrees ? "" : String(note ?? "").trim().slice(0, 500);
+  if (!agrees && !DISPUTE.some((d) => d.reason === why)) return { error: "Choose what is wrong." };
+  try {
+    await sql`insert into travel.tip_answers (tip_id, agrees, reason, note) values (${t.id}, ${!!agrees}, ${why}, ${more})
+      on conflict (tip_id, rider_id) do update set agrees = excluded.agrees, reason = excluded.reason, note = excluded.note`;
+  } catch (e) {
+    if ((e as { code?: string }).code === "42501") return { error: "This tip is no longer shared." }; // taken away a moment ago
+    throw e;
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** The rider has seen the thank-you for these approved tips and answers about roads: it doesn't come back. */
+export async function thanked(tips: number[], roads: number[]) {
+  const rider = await me(), ids = (l: unknown) => (Array.isArray(l) ? l.map(Number).filter(Number.isSafeInteger).slice(0, 1000) : []);
+  const t = ids(tips), r = ids(roads);
+  if (t.length) await sql`update travel.tips set thanked_at = now() where rider_id = ${rider} and status = 'approved' and id in ${sql(t)}`;
+  if (r.length) await sql`update travel.road_fixes set thanked_at = now() where rider_id = ${rider} and status = 'approved' and id in ${sql(r)}`;
+  revalidatePath("/", "layout");
 }

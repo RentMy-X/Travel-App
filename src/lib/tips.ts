@@ -20,6 +20,16 @@ export type Tip = {
   mine?: boolean; status?: "new" | "approved" | "rejected";
 };
 
+/** How many riders agree with a tip, of all who answered. */
+export type AnswerTotals = { agree: number; total: number };
+export const agreeText = ({ agree, total }: AnswerTotals) => (total ? `${agree} of ${total} ${total === 1 ? "rider agrees" : "riders agree"} (${Math.round((agree * 100) / total)}%)` : "No rider has answered yet");
+export type DisputeReason = "gone" | "place" | "details" | "other";
+export const DISPUTE: { reason: DisputeReason; label: string }[] = [
+  { reason: "gone", label: "Not there any more" }, { reason: "place", label: "Wrong place on the map" }, { reason: "details", label: "The details are wrong" }, { reason: "other", label: "Something else" },
+];
+/** Where a tip was opened from, for the way back: a day or today's ride, and nothing else. */
+export const tipBack = (from: unknown) => (typeof from === "string" && /^\/trips\/\d+\/(today|day\/\d+)$/.test(from) ? from : "/");
+
 export const TIP_TYPES: { type: TipType; label: string; icon: IconName }[] = [
   { type: "fuel", label: "Fuel", icon: "fuel" },
   { type: "road", label: "Road", icon: "route" },

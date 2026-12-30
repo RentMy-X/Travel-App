@@ -18,6 +18,7 @@ import BetaBox, { BetaRow } from "@/components/BetaBox";
 import { myTest } from "@/lib/beta";
 import SortTrips from "@/components/SortTrips";
 import { isTripSort, sortTrips } from "@/lib/sortTrips";
+import ThanksBox from "@/components/ThanksBox";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
 import { redirect } from "next/navigation";
@@ -125,6 +126,7 @@ export default async function Home() {
       <ScreenHead title="My Trips" />
       <Screen className="space-y-5">
         <TipsWaiting />
+        <ThanksBox />
         <BetaBox test={test} />
         {now.length > 0 && (
           <section className="space-y-2.5">

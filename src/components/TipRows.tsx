@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { Tip } from "@/lib/tips";
 import { tipDay, tipIcon, tipTitle } from "@/lib/tips";
 import { fmtDay } from "@/lib/dates";
@@ -13,15 +15,15 @@ import { useUnits } from "./UnitsProvider";
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
 export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string }) {
-  // Another rider's tip can be read, not changed.
-  const own = tip.mine !== false;
+  // Another rider's tip opens on a screen of its own, to agree with or dispute.
+  const own = tip.mine !== false, path = usePathname();
   const body = (
       <RowBody icon={tipIcon(tip)} title={<>{tipTitle(tip)}{tag && <span className="tag ml-2">{tag}</span>}</>}
         sub={<>{tip.note && <span className="block break-words whitespace-pre-line text-ink">{tip.note}</span>}{sub}</>}
         // eslint-disable-next-line @next/next/no-img-element
-        right={tip.has_photo ? <img src={`/api/tips/${tip.id}/photo`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-line object-cover" /> : own ? undefined : <span />} />
+        right={tip.has_photo ? <img src={`/api/tips/${tip.id}/photo`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-line object-cover" /> : undefined} />
   );
-  return own ? <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>{body}</button> : <div className="row active:!bg-transparent">{body}</div>;
+  return own ? <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>{body}</button> : <Link href={`/tips/${tip.id}?back=${encodeURIComponent(path)}`} className="row">{body}</Link>;
 }
 
 /** The tips a riding day passes, in riding order. */

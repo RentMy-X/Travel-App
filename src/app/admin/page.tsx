@@ -19,7 +19,8 @@ export default async function Admin() {
   if (!me) notFound();
   const riders = await listRiders();
   const waiting = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}
-    union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}`;
+    union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}
+    union all select count(distinct a.tip_id)::int from travel.tip_answers a join travel.tips t on t.id = a.tip_id where not a.agrees and a.settled_at is null and t.status = 'approved'`;
   const n = waiting.reduce((x, r) => x + r.n, 0);
   const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = await testers(), warned = await listAgreements();

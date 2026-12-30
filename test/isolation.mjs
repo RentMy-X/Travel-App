@@ -30,7 +30,7 @@ const pages = globSync("src/app/**/page.tsx").map(route), apis = globSync("src/a
 /** see: what the owner sees there (so the others must not). open: for everybody. list: a page that everybody has, each with their own things. fixed: the same text for everybody, with nothing of a rider in it. */
 const PAGES = {
   "/": { list: true }, "/login": { open: true }, "/unlock": { open: true }, "/offline": { open: true }, "/beta": { open: true }, "/privacy": { open: true }, "/join/[token]": { open: true, url: () => `/join/${"x".repeat(43)}` },
-  "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/beta-test": { list: true }, "/report": { list: true, plain: true }, "/beta-test/[form]": { list: true, url: () => "/beta-test/first" }, "/trips/new": { list: true },
+  "/welcome": { list: true }, "/welcome/tour": { list: true }, "/preview": { list: true, fixed: true }, "/tips": { list: true }, "/tips/[id]": { url: (o) => `/tips/${o + 1}` }, "/tips/[id]/dispute": { url: (o) => `/tips/${o + 1}/dispute`, bare: true }, "/beta-test": { list: true }, "/report": { list: true, plain: true }, "/beta-test/[form]": { list: true, url: () => "/beta-test/first" }, "/trips/new": { list: true },
   "/settings": { list: true }, "/settings/account": { list: true }, "/settings/checklist": { list: true }, "/settings/choices": { list: true }, "/settings/clothing": { list: true }, "/settings/level": { list: true, plain: true }, "/settings/units": { list: true, plain: true }, "/settings/more": { list: true, plain: true }, "/settings/more/hours": { list: true, plain: true }, "/settings/more/day": { list: true, plain: true }, "/settings/more/trips": { list: true, plain: true },
   "/settings/packing": { list: true }, "/settings/skipped": { list: true }, "/settings/clothing/[id]": { url: (o) => `/settings/clothing/${o + 1}` }, "/settings/packing/item/[id]": { url: (o) => `/settings/packing/item/${o + 1}` },
   "/settings/vehicle/[id]": { url: (o) => `/settings/vehicle/${o + 1}` },
@@ -92,6 +92,7 @@ const ACTIONS = {
   understood: more({ self: true }, () => [1]), confirmMyEmail: more({ self: true }, () => ["taken@example.com", "wrong password"]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
+  thanked: more({ reads: true }, (o) => [[o + 4], [o + 2]]), answerTip: more({ reads: true }, (o) => [o + 1, true], (o) => [o + 4, false, "nonsense", "Taken over"]), settleDispute: more({ admin: true }, () => [OTHER + 4, "2100-01-01", true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
   judgeSignup: more({ admin: true }, (o) => [o + 1, "declined"]), inviteFromSignup: more({ admin: true }, (o) => [o + 1]), removeSignup: more({ admin: true }, (o) => [o + 1]), connectForm: more({ admin: true }, () => []), chooseCountry: more({ admin: true }, (o) => [`r${o / 1000}`, "NA"], (o) => [`s${o + 1}`, "NA"]),
 };
@@ -121,6 +122,8 @@ const stop = () => { try { process.kill(-server.pid); } catch { /* gone */ } };
 process.on("exit", stop);
 for (let i = 0; ; i++) { try { if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break; } catch { /* not yet */ } if (i > 60) throw new Error("The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
 
+/** Olive disputes a shared tip of Otto's. */
+const dispute = () => sql`insert into travel.tip_answers (tip_id, rider_id, agrees, reason, note) values (${OTHER + 4}, 2, false, 'gone', 'OLIVE-Dispute') on conflict do nothing`;
 // Owner: Olive. Trying: Otto (a rider), Ada (an admin), Bob (blocked), someone whose login doesn't exist, and nobody.
 const OWNER = 2000, OTHER = 3000, ADMIN = 4000;
 const markOf = (o) => ({ 2000: "OLIVE", 3000: "OTTO", 4000: "ADA" })[o];
@@ -139,7 +142,7 @@ async function people() {
 await sql`select setval(pg_get_serial_sequence('travel.riders', 'id'), 100)`;
 const login = (id) => sql`insert into travel.sessions (token, rider_id, seen_on) values (${scramble(token(id))}, ${id}, (now() + interval '2 hours')::date) on conflict (token) do nothing`;
 await people();
-await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA");
+await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); await dispute();
 const cookie = (t) => (t ? { cookie: `travel_rider=${t}` } : {});
 const TRY = [["another rider", token(3), 3], ["an admin", token(4), 4], ["a blocked rider", token(5), 5], ["a login that ended", token(99)], ["nobody", null]];
 const get = async (t, url, init = {}) => {
@@ -174,7 +177,7 @@ async function signups() {
   await sql`delete from travel.signups`;
   await sql`insert into travel.signups (id, response_id, name, phone, answers, sent_at) values (${OWNER + 1}, ${`g${OWNER}`}, 'OLIVE-Signup', '082 123 4567', ${sql.json([["Your name and surname", "OLIVE-Signup"], ["Where do you live?", "OLIVE-Town"]])}, '2026-12-28T10:00:00Z')`;
 }
-async function reset() { await people(); await signups(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); before = await state(); }
+async function reset() { await people(); await signups(); await seed(sql, 2, OWNER, "OLIVE"); await seed(sql, 3, OTHER, "OTTO"); await seed(sql, 4, ADMIN, "ADA"); await dispute(); before = await state(); }
 const leaks = (r) => /OLIVE|olive@example|Olive@example/i.test(r.text.replace(/OLIVE-Fishing/g, (m) => m));
 const toLogin = (r) => (r.status >= 300 && r.status < 400 && /\/login$/.test(r.to)) || /NEXT_REDIRECT;[a-z]+;\/login/.test(r.text) || /url=\/login/.test(r.text);
 
@@ -278,7 +281,43 @@ const check = (await get(token(4), "/admin/tips")).text.replace(/<!-- -->/g, "")
 // Olive: three finished tips and two answers about roads; the tip without details doesn't count.
 ok(/Added by\s+Olive\s+5 tips in total: 2 \(40%\) approved, 2 \(40%\) declined, 1 \(20%\) waiting/.test(check), "an admin doesn't see who added a tip, with the right totals");
 ok(!/Added by\s+Ada/.test(check), "an admin's own tips wait for a check");
+{
+// Agree or dispute: totals for everybody, names for admins only, one answer each, and none on their own tip.
 await reset();
+const answers = async (tip) => JSON.stringify((await sql`select rider_id::int r, agrees a, reason, settled_at is not null as done from travel.tip_answers where tip_id = ${tip} order by rider_id`).map((x) => Object.values(x)));
+const T = OTHER + 4, text = async (id, url) => (await get(token(id), url)).text.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+await act(token(3), "answerTip", [T, true], "/tips"); ok(await answers(T) === '[[2,false,"gone",false]]', "a rider answers on their own tip");
+await act(token(4), "answerTip", [T, true], "/tips"); await act(token(4), "answerTip", [T, true], "/tips"); ok(await answers(T) === '[[2,false,"gone",false],[4,true,null,false]]', `one answer per rider: ${await answers(T)}`);
+await act(token(4), "answerTip", [OTHER + 1, true], "/tips"); await act(token(4), "answerTip", [OTHER + 3, true], "/tips"); ok(await answers(OTHER + 1) === "[]" && await answers(OTHER + 3) === "[]", "a tip that isn't shared gets an answer");
+const own = await text(3, "/tips"), one = await text(3, `/tips/${T}`), theirs = await text(2, `/tips/${T}`), adm = await text(4, "/admin/tips");
+ok([own, one, theirs].every((x) => x.includes("1 of 2 riders agree (50%)")) && ![own, one].some((x) => /Olive|OLIVE/.test(x)), "the totals of a tip are wrong, or show who answered");
+ok(theirs.includes("You disputed this tip") && !one.includes("Is this tip right?"), "a rider doesn't see their answer, or is asked about their own tip");
+ok(/Disputed by Olive , today Not there any more\. OLIVE-Dispute 1 of 2 riders agree \(50%\) Added by Otto/.test(adm), "an admin doesn't see the dispute");
+await act(token(4), "settleDispute", [T, "2000-01-01", true], "/admin/tips"); ok((await answers(T)).startsWith('[[2,false,"gone",false]'), "a dispute is settled that the admin hasn't seen");
+await act(token(3), "settleDispute", [T, "2100-01-01", false], "/admin/tips"); ok((await sql`select status s from travel.tips where id = ${T}`)[0].s === "approved", "a rider settles a dispute");
+await act(token(4), "settleDispute", [T, "2100-01-01", true], "/admin/tips"); ok((await answers(T)).startsWith('[[2,false,"gone",true]') && !(await text(4, "/admin/tips")).includes("Disputed by"), "a tip that is kept is still to be checked");
+await act(token(2), "answerTip", [T, false, "place", ""], "/tips"); ok((await answers(T)).startsWith('[[2,false,"place",false]'), "a changed dispute isn't checked again");
+await act(token(4), "settleDispute", [T, "2100-01-01", false], "/admin/tips"); ok((await sql`select status s from travel.tips where id = ${T}`)[0].s === "rejected", "Stop sharing does nothing");
+const gone = await text(2, `/tips/${T}`); ok(!gone.includes("Is this tip right?") && !gone.includes("Shared note"), "a tip is still shown after Stop sharing");
+// An admin's own tip can be stopped too, and changing it starts afresh.
+const A = ADMIN + 4; await act(token(3), "answerTip", [A, false, "gone", ""], "/tips"); await act(token(4), "settleDispute", [A, "2100-01-01", false], "/admin/tips"); ok((await sql`select status s from travel.tips where id = ${A}`)[0].s === "rejected", "an admin can't stop sharing their own tip");
+await get(token(4), "/api/tips", json({ client_id: uuid(A), lat: -27.2, lon: 28.2, type: "food", place: "Here", note: "New words" })); ok((await sql`select status s from travel.tips where id = ${A}`)[0].s === "approved" && await answers(A) === "[]", "a changed tip keeps the answers about the old one");
+await reset();
+}
+// The thank-you: once, for what another person approved, and only for the rider's own.
+{
+  const say = async (id) => (await get(token(id), "/")).text.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/Thank you, [^!]+! .*?riders?(?: can now see (?:it|them))?\./)?.[0];
+  ok(!(await say(2)) && !(await say(4)), "thanks for tips that nobody approved, or for an admin's own");
+  await sql`update travel.tips set approved_by = '4' where id in (${OWNER + 4}, ${OTHER + 4})`;
+  ok(await say(2) === "Thank you, Olive! Your tip about Shared place was approved, and other riders can now see it.", `one approved tip: ${await say(2)}`);
+  await sql`update travel.road_fixes set approved_by = '4' where id = ${OWNER + 2}`;
+  ok(await say(2) === "Thank you, Olive! 2 of your tips were approved, and other riders can now see them.", `two approved: ${await say(2)}`);
+  await act(token(3), "thanked", [[OWNER + 4], [OWNER + 2]], "/"); ok((await say(2))?.includes("2 of your tips"), "somebody else closes a rider's thank-you");
+  await act(token(2), "thanked", [[OWNER + 4], []], "/"); ok(await say(2) === "Thank you, Olive! Your tip about the road at Shared road was approved, and it now helps other riders.", `only the road left: ${await say(2)}`);
+  await act(token(2), "thanked", [[], [OWNER + 2]], "/"); ok(!(await say(2)) && !!(await say(3)), "a closed thank-you comes back, or closes another rider's");
+  ok((await sql`select 1 from travel.tips where id = ${OWNER + 4} and status = 'approved'`).length === 1, "closing the thank-you takes the approval away");
+  await reset();
+}
 const near = await get(token(3), "/tips"); ok(!near.text.includes("Shared note") || !near.text.includes("Olive"), "a shared tip shows whose it is");
 if (errors.length) console.log(`(the app logged ${errors.length} errors, for example ${errors.join("").slice(0, Number(process.env.SHOW ?? 300))})`);
 
@@ -480,9 +519,9 @@ if (!appOnly) {
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
-    const where = t === "tips" && id === 4 ? "and type is null" : t === "road_fixes" && id === 4 ? "and false" : shared ? "and status <> 'approved'" : "";
+    const where = t === "tips" && id === 4 ? "and type is null" : t === "road_fixes" && id === 4 ? "and false" : t === "tip_answers" && id === 4 ? "and false" : shared ? "and status <> 'approved'" : "";
     ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t} where rider_id = 2 ${where}`))).length === 0, `database: ${who} reads ${t}`);
-    if (!(id === 4 && shared)) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = rider_id where rider_id = 2`))), `database: ${who} changes ${t}`);
+    if (!(id === 4 && (shared || t === "tip_answers"))) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = rider_id where rider_id = 2`))), `database: ${who} changes ${t}`);
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
@@ -506,6 +545,9 @@ if (!appOnly) {
   ok((await sql`select status from travel.road_fixes where id = ${OTHER + 2}`)[0].status === "new", "database: a changed answer about a road stays approved");
   await as(4, (tx) => tx`insert into travel.road_fixes (surface, line, place, km) values ('tar', '[]', 'By admin', 5)`);
   ok((await sql`select status from travel.road_fixes where place = 'By admin'`)[0].status === "approved", "database: an admin's own answer about a road isn't approved at once");
+  ok(await refused(as(3, (tx) => tx`insert into travel.tip_answers (tip_id, agrees) values (${OTHER + 4}, true)`)) && await refused(as(3, (tx) => tx`insert into travel.tip_answers (tip_id, agrees) values (${OWNER + 1}, true)`)) && await refused(as(3, (tx) => tx`insert into travel.tip_answers (tip_id, rider_id, agrees) values (${ADMIN + 4}, 4, true)`)), "database: an answer on their own tip, on one that isn't shared, or for someone else");
+  ok(await refused(as(4, (tx) => tx`update travel.tip_answers set agrees = true, reason = null where rider_id = 2`)), "database: an admin changes a rider's answer");
+  ok((await as(null, (tx) => tx`select * from travel.tip_answer_totals()`)).length === 0, "database: nobody reads the totals of tips");
   ok((await as(3, (tx) => tx`select travel.activity(30) as a`))[0].a === null, "database: a rider reads the totals");
   ok((await as(3, (tx) => tx`select travel.remove_rider(2) as g`))[0].g === false, "database: a rider removes a rider");
   // Removing a rider takes everything but approved tips, which stay without an owner.

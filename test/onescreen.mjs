@@ -77,7 +77,7 @@ async function screen([rider, size, width, height], path, body, near = STATIONS)
         const top = (els) => Math.min(innerHeight, ...els.map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width).map((b) => b.top));
         const root = [...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("main")) ?? document.body, page = root === document.body;
         const main = root.querySelector(only ?? "main") ?? root.querySelector("form"), head = root.querySelector("header")?.getBoundingClientRect();
-        const y = [...main.querySelectorAll("*")].filter((e) => !e.closest("header, .fixed")).map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
+        const y = [...main.querySelectorAll("*")].filter((e) => !e.closest("header, .fixed") && !e.parentElement.closest(".leaflet-container")).map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
         // The round button in the middle of the bar sticks out above it: no button may lie under that.
         const nav = page ? top([...document.querySelectorAll("nav *")]) : innerHeight;
         return { under: Math.max(0, ...[...main.querySelectorAll("button")].map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - (page ? top([...document.querySelectorAll("nav, main ~ .fixed.inset-x-0")]) : innerHeight), high: (head?.bottom ?? 0) - Math.min(...y.map((b) => b.top)), top: head && Math.round(head.top), bare: !page || !document.querySelector("nav") };
@@ -127,6 +127,14 @@ const tip = async (s, o) => {
   const [x] = await sql`select type, fuel_status f, note, lon from travel.tips where rider_id = ${o / 1000} and note = 'Pumps off'`; assert.deepEqual([x.type, x.f, Number(x.lon).toFixed(2)], ["fuel", "nofuel", "28.22"]);
   // An older tip: open again, or deleted, straight from its first screen.
   await s.p.goto(`${URL0}/tips`); await s.p.locator("main").getByText("Shared note").click(); await s.fits("tip open again"); await s.tap("Delete this tip"); await s.says("Delete this tip?"); await s.p.getByRole("dialog").last().getByRole("button", { name: /Delete|Yes/ }).click(); await s.p.getByText("Tip deleted.").waitFor();
+};
+/** Another rider's tip: agree, then dispute it after all. */
+const opened = async (s, o) => {
+  const id = more(o / 1000) * 1000 + 4, mine = async () => { const [a] = await sql`select agrees, reason, note from travel.tip_answers where tip_id = ${id} and rider_id = ${o / 1000}`; return a && { ...a }; };
+  await s.says("No rider has answered yet"); await s.fits("tip opened"); await s.tap("Agree"); await s.says("1 of 1 rider agrees (100%)"); await s.fits("tip agreed"); assert.deepEqual(await mine(), { agrees: true, reason: null, note: "" });
+  await s.p.getByRole("link", { name: "Dispute" }).click(); await s.says("What is wrong?"); await s.tap("Send"); await s.says("Choose what is wrong."); await s.p.getByRole("radio", { name: "Not there any more" }).click(); await s.p.locator("textarea").fill("The shop is empty."); await s.fits("tip dispute");
+  await s.tap("Send"); await s.says("0 of 1 rider agrees (0%)"); await s.fits("tip disputed"); assert.deepEqual(await mine(), { agrees: false, reason: "gone", note: "The shop is empty." });
+  await s.p.getByRole("link", { name: "Dispute" }).click(); assert.equal(await s.p.locator("textarea").inputValue(), "The shop is empty.");
 };
 const plainTip = async (s) => {
   await s.p.getByRole("button", { name: "Add a tip" }).click(); await s.tap("Add the details now"); await s.tap("Fuel"); await s.tap("Next"); await s.tap("Good stop", false); await s.tap("Next");
@@ -215,7 +223,7 @@ const rest = async ([id, ...z]) => { const m = more(id), o = m * 1000, t = `/tri
   return c; };
 try {
   const n = (await Promise.all(SIZES.flatMap((z) => [rest(z), (async () => { const o = z[0] * 1000; let c = 0;
-    for (const part of [["/beta-test/last", feedback], [`/trips/${o + 1}/details`, sleep], [`/trips/${o + 1}/add?do=stop`, stop(false)], [`/trips/${o + 3}/add?do=stop`, stop(true)], [`/trips/${o + 1}`, tip], ["/", plainTip, []]]) c += await screen(z, ...part);
+    for (const part of [["/beta-test/last", feedback], [`/trips/${o + 1}/details`, sleep], [`/trips/${o + 1}/add?do=stop`, stop(false)], [`/trips/${o + 3}/add?do=stop`, stop(true)], [`/trips/${o + 1}`, tip], ["/", plainTip, []], [`/tips/${more(z[0]) * 1000 + 4}`, opened]]) c += await screen(z, ...part);
     return c; })()]))).reduce((a, b) => a + b);
   assert.deepEqual(wrong, []);
   console.log(`${n} screens fit without scrolling`);
