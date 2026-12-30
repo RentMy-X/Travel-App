@@ -422,8 +422,15 @@ if (!appOnly) {
   await send(key, [...rows, { ...row1("z", "Late Lena", "083 123 4567"), at: "2026-12-29T07:30:00.000Z" }]);
   const groups = (await get(token(4), "/admin/signups")).text, at = (s) => groups.indexOf(s);
   ok(at("Nina Botha") > 0 && at("Nina Botha") < at("Waiting List") && at("Waiting List") < at("Late Lena"), "somebody who signed up after the first group was full isn't on the Waiting List");
-  await sql`update travel.signups set id = 73 where response_id = 'z'`;
-  const moved = (await get(token(4), "/admin/signups/73")).text; ok(moved.includes("New. Signed up") && !moved.includes("On the Waiting List"), "somebody moved from the Waiting List isn't under New");
+  // With a trip planned: straight to New. Only one of two sign-ups with the same number, and nobody whom an admin put aside.
+  const says = async (id, what) => (await get(token(4), `/admin/signups/${id}`)).text.includes(`${what}. Signed up`), idOf = async (r) => (await sql`select id::int as id from travel.signups where response_id = ${r}`)[0].id;
+  const trip = (id, name, phone, answer) => { const r = row1(id, name, phone); return { ...r, at: "2026-12-30T07:30:00.000Z", answers: [...r.answers, ["Will you be touring by motorcycle in January or February 2027?", answer]] }; }, yes = "Yes, I have a trip planned";
+  await send(key, [...rows, trip("t1", "Tess", "084 111 2222", yes), trip("t2", "Tess again", "+27 84 111 2222", yes), trip("t3", "Pete", "084 333 4444", "Probably, but nothing is fixed yet"), trip("t4", "Pete again", "0843334444", yes)]);
+  const [t1, t2, t3, t4] = await Promise.all(["t1", "t2", "t3", "t4"].map(idOf));
+  ok(await says(t1, "New"), "somebody with a trip planned isn't under New"); ok(await says(t2, "On the Waiting List"), "somebody who signed up twice is under New twice");
+  ok(await says(t3, "On the Waiting List") && (await says(t4, "New")), "somebody without a planned trip is under New, or can't sign up again once there is one");
+  await sql`update travel.signups set status = 'waiting' where id = ${t3}`; ok(await says(t4, "On the Waiting List"), "somebody put on hold comes back under New by signing up again");
+  await sql`delete from travel.signups where response_id like 't_'`;
   await sql`update travel.signups set id = 37 where response_id = 'z'`;
   ok((await get(token(4), "/admin/signups/37")).text.includes("On hold. Signed up"), "somebody put on hold isn't under On hold");
   await sql`delete from travel.signups where response_id = 'z'`;

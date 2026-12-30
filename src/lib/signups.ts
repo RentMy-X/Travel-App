@@ -3,16 +3,14 @@ import { countryOf, whereStats, type Where } from "./country";
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
-/** new: the first group. listed: signed up after the first group was full. waiting: put on hold by an admin. */
+/** new: the first group, and everybody after it with a trip planned. listed: the others who signed up after the first group was full. waiting: put on hold by an admin. */
 export type State = "new" | "listed" | "waiting" | "invited" | "joined" | "declined";
 export type Signup = { id: number; name: string; phone: string | null; answers: [string, string][]; state: State; rider: number | null; sent: string };
 /** One rider's answers, as the form's script sends them. */
 export type Answers = { id: string; at: string; answers: [string, string][] };
 
-/** Jesse stopped the first group here (Dec 29 2026, 08:59 in South Africa); from then on the form is a waiting list. */
+/** Jesse stopped the first group here (Dec 29 2026, 08:59 in South Africa); from then on the form is a waiting list, except for riders with a trip planned (Dec 30). */
 const FULL = "2026-12-29T06:59:16Z";
-/** On the waiting list, but with a trip planned in January or February: Jesse moved them to New (Dec 29 2026). Sign-up numbers. */
-const MOVED = [73, 78, 82, 85, 86, 87, 89, 91, 93, 95, 96, 98, 100, 103, 107, 112, 113];
 /** In the first group, but only "Probably" a trip: Jesse put them on hold (Dec 29 2026). Inviting or declining one still works. */
 const HELD = [37, 42, 44, 46, 47, 48, 51, 52, 53, 55, 59, 60, 61, 62, 68, 69, 70];
 
@@ -33,9 +31,13 @@ async function there<T>(work: () => Promise<T>): Promise<T | null> {
   try { return await work(); } catch (e) { if ((e as { code?: string }).code === "42P01") return null; throw e; }
 }
 export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<Signup[]>`
+  with s as (select *, right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) as number,
+    exists (select 1 from jsonb_array_elements(answers) a where a->>0 ~* 'touring' and a->>1 ~* '^yes') as trip from travel.signups where status <> 'deleted')
   select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, (s.sent_at at time zone 'Africa/Johannesburg')::date::text as sent,
-    case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and not (s.id = any(${MOVED})) then 'listed' else s.status end as state
-  from travel.signups s left join travel.riders r on r.id = s.invited_id where s.status <> 'deleted' order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
+    case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and (not s.trip or exists (
+      -- The same number signed up twice: only one of the two is there to invite, and nobody comes back whom an admin put on hold or declined.
+      select 1 from s o where o.id <> s.id and o.number = s.number and length(s.number) = 9 and (o.invited_id is not null or o.status in ('waiting', 'declined') or (o.trip and o.id < s.id)))) then 'listed' else s.status end as state
+  from s left join travel.riders r on r.id = s.invited_id order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
 /** The WhatsApp number a tester signed up with, or null. */
 export const phoneOf = (riderId: number) => there(() => adminDoor(async (tx) =>
   waNumber((await tx<{ phone: string | null }[]>`select phone from travel.signups where invited_id = ${riderId} and status <> 'deleted'`)[0]?.phone ?? null)));
