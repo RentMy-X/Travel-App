@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The web app's icon: a pin at the end of a dotted road. -->
+    <group android:scaleX="0.157" android:scaleY="0.157" android:translateX="14.1" android:translateY="13.8">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M300,95 A95,95 0 0 0 218,238 L300,385 L382,238 A95,95 0 0 0 300,95 Z M300,150 A40,40 0 1 1 299.9,150 Z" />
+        <path android:strokeColor="#FACC15" android:strokeWidth="16" android:pathData="M115,410 L131,406 M149,400 L165,394 M180,389 L194,383 M203,380 L217,372 M224,368 L230,360 M234,355 L234,345 M231,338 L225,330 M219,328 L211,322 M208,318 L202,310 M198,302 L196,292 M200,286 L202,276" />
+    </group>
+</vector>

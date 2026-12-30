@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Trip Planner</string>
+    <string name="site">https://travel-app-935k.vercel.app</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://travel-app-935k.vercel.app\"}}]</string>
+    <string name="no_browser">This app needs a browser, such as Chrome. Please switch one on or install it, then try again.</string>
+</resources>
