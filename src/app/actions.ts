@@ -11,7 +11,8 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
-import { crowKm, geocode, haversineKm, kmToLine } from "@/lib/geo";
+import { crowKm, haversineKm, kmToLine } from "@/lib/geo";
+import { findPlaces } from "@/lib/search";
 import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, ownWrong, type Pace, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
@@ -51,7 +52,7 @@ export async function searchPlaces(q: string, here?: [number, number] | null): P
   const ok = (p?: [number, number] | null): p is [number, number] => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
   const near: [number, number] | undefined = ok(here) ? here : lat && lon ? [lat, lon] : undefined;
   try {
-    return { places: await geocode(q.trim(), near) };
+    return { places: await findPlaces(q.trim(), near) };
   } catch (e) {
     return { places: [], error: (e as Error).message };
   }

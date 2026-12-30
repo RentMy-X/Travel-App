@@ -14,6 +14,7 @@ const PATHS = {
   nav: <path d="M4 11l16-7-7 16-2-7-7-2z" />,
   wind: <path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h7" />,
   map: <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />,
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
   plus: <path d="M12 5v14M5 12h14" />,
   gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></>,
   stats: <path d="M3 20h18M5 20v-8M12 20V4M19 20v-5" />,
