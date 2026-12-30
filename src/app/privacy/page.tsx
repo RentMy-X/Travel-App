@@ -98,7 +98,7 @@ export default function Privacy() {
         <li><b>The country you live in:</b> if you join, it is kept with your account and deleted with it. When your sign-up answers are deleted, only a total per country remains, with nothing in it that says who you are.</li>
         <li><b>Your name and number in my contacts:</b> deleted together with your sign-up answers, unless we already knew each other or you want to stay in touch.</li>
         <li><b>Our WhatsApp messages:</b> kept in our chat, until you ask me to delete them.</li>
-        <li><b>Your account and trips, and the days you opened the app:</b> kept until you delete them.</li>
+        <li><b>Your account and trips, and the days you opened the app:</b> kept until you delete them. The daily totals, such as how many riders used the app, stay without names.</li>
         <li><b>Your acceptance of the safety warning:</b> kept with your account, and deleted with it.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
         <li><b>Backups:</b> a copy of the app&apos;s data is made every day, in case something goes wrong. What you delete can stay in those copies for up to 7 days.</li>
