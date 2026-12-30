@@ -22,7 +22,7 @@ export default function EmailNote({ email }: { email: string }) {
         <Sand title={EMAIL_NOTE.promiseTitle}>{EMAIL_NOTE.promises.map((p) => <p key={p}>{p}</p>)}</Sand>
         <EmailField label="Is this address right?" value={typed} onChange={(e) => setTyped(e.target.value)} sub={other ? undefined : "If not, change it here."} />
         {other && <PasswordField label="Your password, to change your login" name="now" autoComplete="current-password" />}
-        <div className="mt-auto space-y-3">
+        <div className="space-y-3">
           <Problem>{error}</Problem>
           <button className="btn w-full" disabled={pending}>{pending ? <Busy>One moment</Busy> : EMAIL_NOTE.button}</button>
         </div>

@@ -140,7 +140,7 @@ export default function BikeWizard() {
             <p className="text-[15px] leading-snug text-muted">A guide only. Wind, gravel and mountain roads make a day longer.</p>
           </>
         )}
-        <div className="mt-auto space-y-3">
+        <div className="space-y-3">
           <Problem>{error}</Problem>
           <button className="btn w-full" disabled={pending}>{pending ? <Busy>Saving</Busy> : step < 2 ? "Next" : "Save my bike"}</button>
         </div>
