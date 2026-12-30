@@ -349,7 +349,7 @@ async function refreshPacking(tripId: number, before: Set<string>) {
   } catch { /* worked out again when the trip opens */ }
 }
 
-/** Where the rider sleeps at each stop, and what is planned (Trip details). Packing items follow: see refreshPacking. */
+/** Where the rider sleeps at each stop, and what is planned (Trip Settings). Packing items follow: see refreshPacking. */
 export async function saveSleepAndPlans(tripId: number, sleeps: { id: number; accommodation: string | null }[], activities: string[]): Promise<{ error?: string }> {
   if (!(await owns("trips", tripId))) return GONE;
   const acts = [...new Set(activities.map((a) => a.trim()).filter(Boolean))];
