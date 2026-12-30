@@ -32,7 +32,8 @@ import { DISPUTE, type DisputeReason } from "@/lib/tips";
 import { loadFixes } from "@/lib/roadsDb";
 import { stretchOf, surfaceOf } from "@/lib/surface";
 import { stayDays } from "@/lib/fixedDays";
-import { rememberDays, restoreDays } from "@/lib/undoTowns";
+import { switchStops, type Switch } from "@/lib/switchStops";
+import { daysSig, rememberDays, restoreDays } from "@/lib/undoTowns";
 import { calmRoads, otherRoads } from "@/lib/changeTrip";
 import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
@@ -799,6 +800,46 @@ export async function setLegVia(legId: number, via: Place[]) {
     ferry_choice_for = case when ${same} and ferry_choice_for = ${was} then ${is} else ferry_choice_for end
     where id = ${legId} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
+}
+
+/**
+ * Stops and nights (lib/switchStops.ts): every switched stop at once. `sig`: the days as the rider saw them, so that an old screen can't change other ones.
+ * `days`: how many days the trip took before, when that changed.
+ */
+export async function saveStops(tripId: number, switches: Switch[], sig: string, anyway = false): Promise<Changed & { days?: number }> {
+  if (!(await owns("trips", tripId))) return GONE;
+  const t = await loadTrip(tripId), OLD = { error: "This trip changed. Reload the page." };
+  if (!t || !Array.isArray(switches) || switches.some((s) => !["through", "2h", "half", "sleep"].includes(s?.kind)) || t.trip.suggest_stops || sig !== (await daysSig(sql, tripId))) return OLD;
+  const { trip, legs, stays } = t, d = switchStops(legs, stays, switches, today());
+  const start = iso(trip.start_date), was = daysBetween(start, iso(trip.end_date)) + 1;
+  const old = (id: string | null) => legs.find((l) => String(l.id) === id);
+  const r = await changeDays(tripId, anyway, async (tx) => {
+    for (const [seq, l] of d.legs.entries()) {
+      if (l.id == null) {
+        await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, road_pref, from_place, to_place, via)
+          select trip_id, ${seq}, ${l.day}, mode, vehicle_id, support_vehicle_id, road_pref, ${tx.json(l.from)}::jsonb, ${tx.json(l.to)}::jsonb, ${tx.json(l.via)}::jsonb from travel.legs where id = ${l.of} and trip_id = ${tripId}`;
+      } else if (l.road) {
+        await tx`update travel.legs set seq = ${seq}, day = ${l.day}, from_place = ${tx.json(l.from)}, to_place = ${tx.json(l.to)}, via = ${tx.json(l.via)}, fuel = null, fuel_error = null, over_ok_km = null, short_ok = null where id = ${l.id}`;
+      } else await tx`update travel.legs set seq = ${seq}, day = ${l.day} where id = ${l.id}`;
+    }
+    if (d.gone.length) await tx`delete from travel.legs where trip_id = ${tripId} and id = any(${d.gone}::bigint[])`;
+    if (d.dropped.length) await tx`delete from travel.stays where trip_id = ${tripId} and id = any(${d.dropped.map(String)}::bigint[])`;
+    for (const s of d.stays) await tx`update travel.stays set check_in = ${s.check_in}, check_out = ${s.check_out} where id = ${s.id} and trip_id = ${tripId}`;
+    for (const s of d.added) await tx`insert into travel.stays (trip_id, seq, place, check_in, check_out, added, keep) values (${tripId}, 0, ${tx.json(s.place)}, ${s.check_in}, ${addDays(s.check_in, 1)}, false, true)`;
+    await tx`update travel.stays s set seq = o.n from (
+      select id, row_number() over (order by check_in, id) - 1 as n from travel.stays where trip_id = ${tripId}) o where s.id = o.id`;
+    // Without a night left there are no towns for the app to choose again.
+    const one = d.legs.length === 1;
+    await tx`update travel.trips set end_date = end_date + ${d.shift}::int,
+      direction = case when direction = 'sameday' and end_date + ${d.shift}::int > start_date then 'return' when direction = 'return' and end_date + ${d.shift}::int = start_date then 'sameday' else direction end,
+      towns_km = case when ${one} then null else towns_km end, towns_from = case when ${one} then null else towns_from end where id = ${tripId}`;
+  });
+  if (r.error) return r;
+  // Only the time spent somewhere changed: these keep their road and fuel stops.
+  for (const l of d.legs) if (l.id && !l.road && JSON.stringify(old(l.id)!.via) !== JSON.stringify(l.via)) await setLegVia(+l.id, l.via);
+  revalidatePath(`/trips/${tripId}`, "layout");
+  revalidatePath("/");
+  return d.shift ? { days: was } : {};
 }
 
 /** One day by the direct road instead of a scenic one (lib/scenicRoads.ts): without the towns the app chose to ride through. */

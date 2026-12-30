@@ -72,14 +72,20 @@ export default async function Route({ params, searchParams }: { params: Promise<
         {/* Not everyone opens today's ride before leaving, so the reminder is here too, until it is answered (Jesse, Dec 28). */}
         {morning.items.length > 0 && !morning.done && <MorningCheck tripId={trip.id} {...morning} />}
         <TripTotals t={t} limitOf={limitOf} />
-        {!trip.suggest_stops && legs.length > 0 && <Link href={`/trips/${id}/map`} className="btn-ghost w-full"><Icon name="map" />See the whole trip on a map</Link>}
+        {!trip.suggest_stops && legs.length > 0 && (
+          <div className="flex gap-2.5">
+            <Link href={`/trips/${id}/map`} className="btn-ghost flex-1 !px-2 whitespace-nowrap"><Icon name="map" />See the map</Link>
+            {/* A rider couldn't find where to edit a trip (Dec 30). */}
+            <Link href={`/trips/${id}/details`} className="btn-ghost flex-1 !border-2 !border-ink !px-2 !font-bold whitespace-nowrap"><Icon name="edit" />Edit this trip</Link>
+          </div>
+        )}
         <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && roadAgain(l.fuel, fixes)).map((l) => l.id)} />
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>
         )}
         {was > 0 && (
           <div className="rounded-[14px] bg-sun-light px-3.5 py-3"><p>
-            {by === "day" ? "That day now ends in a closer town, for your own maximum. " : by === "direct" ? "Your trip takes the direct road. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${u.d(limit.km)} a day. ` : "Your days have new towns. "}
+            {by === "stops" ? "Your stops are changed. " : by === "day" ? "That day now ends in a closer town, for your own maximum. " : by === "direct" ? "Your trip takes the direct road. " : by && limit ? `Your route is planned again${by === "bike" && limit.bike ? ` for the ${limit.bike.name}` : by === "road" ? " for the roads you like" : limit.own ? " for your own maximum" : " for a leisurely pace"}, up to ${u.d(limit.km)} a day. ` : "Your days have new towns. "}
             {long === was ? `The trip still takes ${days(was)}${isUndated(start) ? "" : `, ${fmtRange(start, end)}`}.` : `The trip now takes ${days(long)} instead of ${was}${isUndated(start) ? "" : `: ${fmtRange(start, end)}`}.`}
           </p>{undo && <UndoTowns tripId={trip.id} text={undoText} />}</div>
         )}

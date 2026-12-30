@@ -138,6 +138,7 @@ type Props = {
   month: number | null; pace: Pace | null; shorter: Record<string, number>; group: boolean;
   levels: { own: Level; group: Level | null } | null; // null: not in a group, or no gravel on the way
   camping: boolean | null; fixed: string[];
+  stops: string | null; // null: no stop on the way that can still change
 };
 
 /** What can be changed, each on its own screen (Jesse, Dec 29: a form that opened inside the list had its Save below the edge). */
@@ -180,6 +181,7 @@ export function DetailRows(p: Props) {
   const row = (form: Form, sub: React.ReactNode, action = "Change") => <RowLink href={`/trips/${p.tripId}/details?edit=${form}`} title={FORMS[form]} sub={sub} right={<span className="font-semibold text-sea-dark">{action}</span>} />;
   return (
     <section>
+      {p.stops && <RowLink href={`/trips/${p.tripId}/details/stops`} title="Stops and nights" sub={p.stops} right={<span className="font-semibold text-sea-dark">Change</span>} />}
       {row("name", p.name.trim() || "No name yet", "Rename")}
       {row("dates", p.dates, isUndated(p.start) ? "Set" : "Change")}
       {p.bikes && row("bike", p.bike ? `${p.bike.name}, ${u.d(p.dayKm)} a day` : "Not chosen yet")}

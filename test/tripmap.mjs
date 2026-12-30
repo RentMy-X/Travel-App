@@ -90,7 +90,7 @@ async function check(p, height, width = 390) {
 try {
   const a = await open("/trips/2001");
   await a.shot("button");
-  await a.p.getByRole("link", { name: "See the whole trip on a map" }).click();
+  await a.p.getByRole("link", { name: "See the map" }).click();
   await a.p.waitForURL("**/trips/2001/map");
   if (!SHOTS) await busy(a.p).waitFor();
   const seen = await check(a.p, 844);
