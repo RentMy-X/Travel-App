@@ -1,0 +1,79 @@
+/*
+ * Active riders on the Admin page (Jesse, Dec 30), against the built app (npm run build) and a throwaway database, with the clock set
+ * to 31 January 2027. SHOTS=folder: also saves pictures.
+ */
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import postgres from "postgres";
+
+registerHooks({ resolve: (s, c, next) => next(/^\.\/\w+$/.test(s) && c.parentURL?.includes("/src/lib/") ? `${s}.ts` : s, c) });
+const { activeStats, ticksFor } = await import("../src/lib/active.ts");
+
+// ---------- The counting ----------
+let s = activeStats({ active: { "2026-12-26": 1, "2026-12-29": 2, "2026-12-30": 5 }, joined: { "2026-12-26": 2, "2026-12-29": 2, "2026-12-30": 9 } }, "2026-12-30");
+const last = s.days[29];
+assert.deepEqual([last.active, last.riders, last.pct, last.title, s.today], [2, 4, 50, "yesterday", 5]); // today's riders don't count for yesterday
+assert.deepEqual(s.days.filter((d) => d.active != null).map((d) => [d.key, d.active, d.riders]), [["2026-12-26", 1, 2], ["2026-12-27", 0, 2], ["2026-12-28", 0, 2], ["2026-12-29", 2, 4]]); // nothing before logins existed
+assert.deepEqual([s.months.length, s.months[11].key, s.months[11].active, s.months[11].riders, s.months[11].pct, s.months[10].active], [12, "2026-12", 0.8, 2.5, 30, null]);
+s = activeStats({ active: { "2027-01-31": 3 }, joined: { "2026-12-26": 3 } }, "2027-02-01"); // the 1st: the last full day is in the month before
+assert.deepEqual([s.months[11].key, s.months[0].key, s.days[29].pct], ["2027-01", "2026-02", 100]);
+assert.equal(activeStats({ active: {}, joined: {} }, "2027-02-01").days[29].pct, null);
+assert.deepEqual([0, 1, 3, 4, 23, 31, 200].map(ticksFor), [[0, 1], [0, 1], [0, 1, 2, 3], [0, 2, 4], [0, 10, 20, 30], [0, 20, 40], [0, 100, 200]]);
+
+// ---------- The screen ----------
+const NAME = "active", PORT = 3226, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
+const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
+run("start"); run("fresh", NAME);
+const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
+const token = (n) => createHash("sha256").update(`active ${n}`).digest("base64url");
+const JOINED = [4, 9, 13, 17, 20, 22, 24, 26, 28, 29, 31, 32, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], ACTIVE = [3, 8, 9, 10, 9, 9, 8, 10, 14, 15, 11, 10, 11, 12, 16, 19, 18, 13, 12, 13, 14, 15, 20, 22, 15, 14, 15, 17, 21, 23];
+const day = (i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
+// Riders 1000 and up join on 1 January and later, at 00:30 South African time, which is still the day before in UTC.
+for (let i = 0; i < 52; i++) await sql`insert into travel.riders (id, name, welcome, joined_at) values (${1000 + i}, 'Thabo', 'done', ${`${day(JOINED.findIndex((n) => n > i))}T00:30:00+02:00`})`;
+for (const [d, n] of ACTIVE.entries()) for (let i = 0; i < n; i++) await sql`insert into travel.usage (rider_id, day) values (${1000 + i}, ${day(d)})`;
+for (let i = 0; i < 9; i++) await sql`insert into travel.usage (rider_id, day) values (${1000 + i}, '2027-01-31')`;
+// Not counted: an admin, a blocked rider and someone who hasn't joined.
+await sql`insert into travel.riders (id, name, is_admin, blocked, welcome, joined_at) values (2, 'Ada', true, false, 'done', '2026-12-26'), (3, 'Bob', false, true, 'done', '2026-12-26'), (4, 'Invited', false, false, 'beta', null)`;
+for (const id of [2, 3]) await sql`insert into travel.usage (rider_id, day) values (${id}, '2027-01-30')`;
+for (const id of [2, 1000]) {
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-01-31')`;
+}
+const server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT)], { env: { ...process.env, CLOCK: "2027-01-31T08:00:00+02:00", NODE_OPTIONS: `--import ${process.cwd()}/test/clock.mjs`, DATABASE_URL: `postgres://travel_app@${PG}/${NAME}`, GEOAPIFY_KEY: "", GEOAPIFY_API_KEY: "" }, stdio: "ignore", detached: true });
+process.on("exit", () => { try { process.kill(-server.pid); } catch { /* gone */ } });
+for (let i = 0; ; i++) { try { if ((await fetch(`${URL0}/api/health`)).ok) break; } catch { /* not yet */ } assert(i < 80, "The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
+
+const browser = await createRequire("/")("playwright").chromium.launch();
+async function open(id, path, width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true });
+  await ctx.addCookies([{ name: "travel_rider", value: token(id), domain: "localhost", path: "/" }]);
+  await ctx.addInitScript(() => sessionStorage.setItem("opened", "1"));
+  const p = await ctx.newPage(); p.errors = []; p.on("pageerror", (e) => p.errors.push(e.message));
+  await p.goto(URL0 + path, { waitUntil: "networkidle" }); return p;
+}
+const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(400); await p.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+const has = async (p, ...texts) => { const t = await p.locator("body").innerText(); for (const x of texts) assert(t.includes(x), `"${x}" isn't on the screen:\n${t}`); };
+
+const a = await open(2, "/admin", 390, 844);
+await has(a, "Active riders", "23 of 52 yesterday, 44%"); await shot(a, "1-admin");
+for (const [width, height] of [[390, 844], [360, 740]]) {
+  const p = await open(2, "/admin/active", width, height);
+  await has(p, "Active yesterday", "of 52 riders", "44%", "Today so far: 9 riders", "2 Jan", "30 Jan"); await shot(p, `2-days-${width}`);
+  const over = await p.evaluate(() => { const nav = document.querySelector("nav a[href=\"/trips/new\"]").getBoundingClientRect().top; return Math.max(...[...document.querySelectorAll("main p, main svg")].map((e) => e.getBoundingClientRect().bottom)) - nav; });
+  assert(over <= 0, `On ${width} x ${height} the screen is ${Math.round(over)} px too long`);
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "wider than the phone");
+  const box = await p.locator("svg[role=img]").first().boundingBox();
+  await p.touchscreen.tap(box.x + (box.width * (308 / 30) * 8.5) / 350, box.y + 60); // 9 January
+  await has(p, "Active on Sat, 9 Jan", "of 28 riders", "50%"); await shot(p, `3-picked-${width}`);
+  await p.getByRole("button", { name: "Last 12 months" }).tap();
+  await has(p, "Active per day in January", "on average"); await shot(p, `4-months-${width}`);
+  assert.deepEqual(p.errors, []);
+}
+const r = await open(1000, "/admin/active", 390, 844);
+assert(!(await r.locator("body").innerText()).includes("Active yesterday"), "a rider who isn't an admin sees it");
+await browser.close(); await sql.end();
+console.log("Active riders: all good.");
+process.exit(0);

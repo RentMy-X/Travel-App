@@ -16,6 +16,7 @@ const PATHS = {
   map: <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></>,
+  stats: <path d="M3 20h18M5 20v-8M12 20V4M19 20v-5" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
   send: <path d="M12 15V4M8 8l4-4 4 4M5 12v7h14v-7" />,
