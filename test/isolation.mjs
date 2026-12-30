@@ -270,6 +270,13 @@ for (const list of ["own", "default"]) {
 }
 
 // ---------- Leaks between lists: what is shared is shared without a name ----------
+await reset();
+await sql`update travel.tips set status = 'rejected' where id = ${OWNER + 1}`;
+const check = (await get(token(4), "/admin/tips")).text.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ");
+// Olive: three finished tips and two answers about roads; the tip without details doesn't count.
+ok(/Added by\s+Olive\s+5 tips in total: 2 \(40%\) approved, 2 \(40%\) declined, 1 \(20%\) waiting/.test(check), "an admin doesn't see who added a tip, with the right totals");
+ok(!/Added by\s+Ada/.test(check), "an admin's own tips wait for a check");
+await reset();
 const near = await get(token(3), "/tips"); ok(!near.text.includes("Shared note") || !near.text.includes("Olive"), "a shared tip shows whose it is");
 if (errors.length) console.log(`(the app logged ${errors.length} errors, for example ${errors.join("").slice(0, Number(process.env.SHOW ?? 300))})`);
 
