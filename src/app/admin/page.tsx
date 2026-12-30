@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import OpenList from "@/components/OpenList";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
+import { activeStats } from "@/lib/active";
 import { finished, testers } from "@/lib/beta";
-import { fmtDay } from "@/lib/dates";
+import { fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { townList } from "@/lib/names";
-import { admin, hasAccepted, listAgreements, listRiders } from "@/lib/riders";
+import { activeCounts, admin, hasAccepted, listAgreements, listRiders } from "@/lib/riders";
 import { listSignups } from "@/lib/signups";
 
 type Totals = { trips: number; km: number; ridden: number; tripDays: number | null; activeDays: number; riders: number; pdfs: number; tips: number };
@@ -20,6 +21,7 @@ export default async function Admin() {
   const n = waiting.reduce((x, r) => x + r.n, 0);
   const signups = await listSignups(), fresh = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = await testers(), warned = await listAgreements();
+  const last = activeStats(await activeCounts(), today()).days[29];
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
   const stats: [string, string][] = [
@@ -33,6 +35,7 @@ export default async function Admin() {
       <ScreenHead back="/settings" title="Admin page" sub="Only admins see this" />
       <Screen className="space-y-6 !pb-16">
         <section>
+          <RowLink href="/admin/active" icon="stats" title="Active riders" sub={last.riders ? `${last.active} of ${last.riders} yesterday, ${last.pct}%` : "No riders yet"} />
           {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={listed ? `${listed} on the Waiting List` : fresh ? "Riders who want to join the test" : "Nobody new"} right={fresh ? <span className="tag">{fresh} new</span> : undefined} />}
           {test && <RowLink href="/admin/beta" icon="flag" title="Beta test" sub={test.length ? `${test.filter(finished).length} of ${test.length} ${s(test.length, "rider")} finished` : "No riders yet"} />}
           <RowLink href="/admin/warning" icon="check" title="Safety warning" sub={`${warned.filter(hasAccepted).length} of ${warned.length} ${s(warned.length, "rider")} accepted it`} />

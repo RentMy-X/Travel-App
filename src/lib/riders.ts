@@ -3,6 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { TransactionSql } from "postgres";
+import { firstDayNeeded, type Counts } from "./active";
 import { SESSION_COOKIE } from "./auth";
 import { daysBetween, fmtDay, today } from "./dates";
 import { NOTICE, noticeText } from "./notice";
@@ -377,6 +378,18 @@ export function lastOpened(r: RiderRow): string | null {
   if (!r.opened) return null;
   const n = daysBetween(r.opened, today());
   return `Last opened ${n < 1 ? "today" : n === 1 ? "yesterday" : `${n} days ago`}`;
+}
+
+/** For the graphs of active riders: per South African day how many opened the app and how many joined. Admins and blocked riders don't count. */
+export async function activeCounts(): Promise<Counts> {
+  return adminDoor(async (tx) => {
+    const active = await tx<{ day: string; n: number }[]>`select u.day::text as day, count(*)::int as n from travel.usage u join travel.riders r on r.id = u.rider_id
+      where u.day >= ${firstDayNeeded(today())} and r.joined_at is not null and not r.blocked and not r.is_admin and u.day >= (r.joined_at at time zone 'Africa/Johannesburg')::date group by u.day`;
+    const joined = await tx<{ day: string; n: number }[]>`select (joined_at at time zone 'Africa/Johannesburg')::date::text as day, count(*)::int as n from travel.riders
+      where joined_at is not null and not blocked and not is_admin group by 1`;
+    const byDay = (rows: { day: string; n: number }[]) => Object.fromEntries(rows.map((x) => [x.day, x.n]));
+    return { active: byDay(active), joined: byDay(joined) };
+  });
 }
 
 /** Per rider who joined: the last version of the safety warning they accepted, and when ("2026-12-28 16:20", South African time). */
