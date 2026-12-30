@@ -42,7 +42,7 @@ export default function Privacy() {
       <H>When we message on WhatsApp</H>
       <p>My AI assistant, called Carrie, helps me with the test. Carrie is Claude, an AI made by the company Anthropic.</p>
       <List>
-        <li><b>What it does:</b> it sends invitations and welcome messages for me, and it reads and answers the private messages that testers send me. It answers questions about using the app. Complaints, promises, and anything about money or personal matters wait for me.</li>
+        <li><b>What it does:</b> it sends invitations and welcome messages for me, and it reads and answers the private messages that testers send me. If you have a trip planned, it may also write to you first: to help you plan it in the app, just before you leave, and after you&apos;re back. For that it uses the dates you give in our chat. It answers questions about using the app. Complaints, promises, and anything about money or personal matters wait for me.</li>
         <li><b>What it sees:</b> our private chat with its pictures and voice messages, your sign-up answers, and what admins see in the app. The assistant turns voice messages into text, and deletes its copy of the recording afterwards.</li>
         <li><b>If you don&apos;t want this:</b> say so in our chat or by email. From then on, the assistant leaves your chat to me.</li>
       </List>
@@ -72,7 +72,7 @@ export default function Privacy() {
       <H>Who can see what</H>
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
-        <li><b>Admins</b> see your sign-up answers, your name, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. When you add a tip, or say that a road is tar or gravel, admins see your name with it, and how many of yours were approved and declined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates of your rides.</li>
+        <li><b>Admins</b> see your sign-up answers, your name and email address, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. When you add a tip, or say that a road is tar or gravel, admins see your name with it, and how many of yours were approved and declined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates of your rides.</li>
         <li><b>My AI assistant</b> sees what admins see, and our private WhatsApp chat.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
@@ -98,7 +98,7 @@ export default function Privacy() {
         <li><b>The country you live in:</b> if you join, it is kept with your account and deleted with it. When your sign-up answers are deleted, only a total per country remains, with nothing in it that says who you are.</li>
         <li><b>Your name and number in my contacts:</b> deleted together with your sign-up answers, unless we already knew each other or you want to stay in touch.</li>
         <li><b>Our WhatsApp messages:</b> kept in our chat, until you ask me to delete them.</li>
-        <li><b>Your account and trips, and the days you opened the app:</b> kept until you delete them.</li>
+        <li><b>Your account and trips, and the days you opened the app:</b> kept until you delete them. The daily totals, such as how many riders used the app, stay without names.</li>
         <li><b>Your acceptance of the safety warning:</b> kept with your account, and deleted with it.</li>
         <li><b>Your riding days and feedback from the beta test:</b> kept with your account, and deleted with it.</li>
         <li><b>Backups:</b> a copy of the app&apos;s data is made every day, in case something goes wrong. What you delete can stay in those copies for up to 7 days.</li>

@@ -72,6 +72,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
         {/* Not everyone opens today's ride before leaving, so the reminder is here too, until it is answered (Jesse, Dec 28). */}
         {morning.items.length > 0 && !morning.done && <MorningCheck tripId={trip.id} {...morning} />}
         <TripTotals t={t} limitOf={limitOf} />
+        {!trip.suggest_stops && legs.length > 0 && <Link href={`/trips/${id}/map`} className="btn-ghost w-full"><Icon name="map" />See the whole trip on a map</Link>}
         <FindBends legIds={legs.filter((l) => l.mode !== "air" && l.day >= now && !needsPlan(l, tips) && roadAgain(l.fuel, fixes)).map((l) => l.id)} />
         {String(newest.id) !== String(trip.id) && (
           <p className="rounded-[14px] bg-sun-light px-3.5 py-3">You are looking at an older version of this trip. <Link href={`/trips/${newest.id}`} className="font-semibold underline">Open the newest</Link></p>

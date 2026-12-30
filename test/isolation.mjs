@@ -37,7 +37,7 @@ const PAGES = {
   "/settings/packing/default": { admin: "What every new rider starts with" }, "/settings/packing/default/[id]": { admin: "Take it off the Default list", url: () => "/settings/packing/default/1" },
   "/admin": { admin: "Activity in the app", shows: true }, "/admin/active": { admin: "Riders who opened the app that day" }, "/admin/where": { admin: "From the sign-up form" }, "/admin/where/unknown": { admin: "Choose the country of these riders", shows: true }, "/admin/where/[who]": { admin: "Your choice always wins", url: (o) => `/admin/where/r${o / 1000}`, shows: true }, "/admin/invite": { admin: "So you know whose link it is" }, "/admin/tips": { admin: "Tips to check", shows: true }, "/admin/warning": { admin: "Riders accept it before they can use the app", shows: true }, "/admin/names": { admin: "View in Google Sheets", shows: true }, "/admin/names/[id]": { admin: "Take it off the list", url: () => "/admin/names/1" }, "/admin/signups": { admin: "Riders who want to join the test", shows: true }, "/admin/signups/connect": { admin: "Make the script" }, "/admin/signups/[id]": { admin: "Put on hold and Decline only change this list", url: (o) => `/admin/signups/${o + 1}`, shows: true }, "/admin/beta": { admin: "Trip planned, two days ridden", shows: true }, "/admin/beta/[id]": { admin: "Two days ridden", url: (o) => `/admin/beta/${o / 1000}`, shows: true }, "/admin/beta/answers/[form]": { admin: "Could you refuel where the app said?", url: () => "/admin/beta/answers/first", shows: true }, "/admin/rider/[id]": { admin: "Remove", url: (o) => `/admin/rider/${o / 1000}`, shows: true },
   ...Object.fromEntries(Object.entries({
-    "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/details/sleep": "/details/sleep", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
+    "": "", "/add": "/add", "/check": "/check", "/details": "/details", "/details/sleep": "/details/sleep", "/map": "/map", "/fuel": "/fuel", "/pack": "/pack", "/pack/add": "/pack/add", "/pack/off/[item]": "/pack/off/ITEM", "/review": "/review", "/today": "/today",
     "/day/[leg]": "/day/LEG", "/day/[leg]/beeline": "/day/LEG/beeline", "/day/[leg]/beeline/parts": "/day/LEG/beeline/parts", "/day/[leg]/change": "/day/LEG/change", "/day/[leg]/road": "/day/LEG/road?from=10&to=20", "/day/[leg]/roads": "/day/LEG/roads", "/day/[leg]/stretch": "/day/LEG/stretch?from=10&to=20&is=gravel", "/day/[leg]/sleep": "/day/LEG/sleep", "/day/[leg]/stop/[n]": "/day/LEG/stop/0", "/rest/[leg]": "/rest/LEG",
   }).map(([p, u]) => [`/trips/[id]${p}`, { url: (o) => `/trips/${o + 1}${u.replace("ITEM", o + 1).replace("LEG", o + 1)}`, bare: ["/fuel", "/today", "/rest/[leg]", "/day/[leg]/sleep"].includes(p) }])),
 };
@@ -56,6 +56,7 @@ const APIS = {
     ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
   "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },
   "/trips/[id]/pdf": { tries: (o) => [[`/trips/${o + 1}/pdf`]] },
+  "/trips/[id]/pack/pdf": { tries: (o) => [[`/trips/${o + 1}/pack/pdf`]] },
   ...Object.fromEntries([["alerts", "GET"], ["gpx", "GET"], ["names", "POST"], ["plan", "POST"], ["road", "POST"], ["roads", "GET"], ["stretch", "GET"], ["towns", "GET"], ["twisty", "POST"], ["wind", "GET"]].map(([n, method]) => [`/api/legs/[id]/${n}`, { net: true, tries: (o) => [[`/api/legs/${o + 1}/${n}`, method === "POST" ? json({}) : {}]] }])),
   "/api/legs/[id]/stations": { net: true, tries: (o) => [[`/api/legs/${o + 1}/stations?km=100`], [`/api/legs/${o + 1}/stations`, json({ action: "skip", station: { lat: -28, lon: 28, label: "x" }, km: 100 })], [`/api/legs/${o + 1}/stations`, json({ action: "reset" })]] },
   ...Object.fromEntries([["change", { pace: "leisurely" }], ["replan", { nights: 1 }], ["stops", {}], ["towns", { keep: true }]].map(([n, b]) => [`/api/trips/[id]/${n}`, { net: true, tries: (o) => [[`/api/trips/${o + 1}/${n}`, json(b)], [`/api/trips/${o + 1}/${n}`, { ...json(b), headers: { "content-type": "application/json", accept: "application/x-ndjson" } }],
@@ -214,6 +215,7 @@ for (const [p, c] of Object.entries(APIS)) for (const [k, [url, init]] of c.trie
   if (c.photo) ok((await get(token(2), url)).buf.equals(JPEG), `${what}: the owner doesn't get the photo`);
 }
 const pdf = await get(token(2), `/trips/${OWNER + 1}/pdf`); ok(pdf.type.includes("pdf") && pdf.buf.length > 3000, `the owner doesn't get the PDF (${pdf.status})`);
+const list = await get(token(2), `/trips/${OWNER + 1}/pack/pdf`); ok(list.type.includes("pdf") && list.buf.length > 1000, `the owner doesn't get the packing list PDF (${list.status})`);
 await reset();
 ok((await get(token(2), "/api/tips", json({ client_id: uuid(OWNER + 1), deleted: true }))).status === 200 && diff(before, await state()).includes("tips"), "the owner can't delete a tip");
 await reset();
@@ -474,7 +476,7 @@ if (!appOnly) {
   for (const { t, on } of all) ok(on, `table ${t} has no lock`);
   ok(await refused(as(3, (tx) => tx`update travel.town_names set name = 'Taken over'`)) && await refused(as(3, (tx) => tx`insert into travel.town_names (map_name, name, lat, lon) values ('x', 'Taken over', 1, 1)`)), "a rider changes the town names");
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
-  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts"].includes(t), `table ${t} has no owner`);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts", "active_days"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
@@ -484,7 +486,7 @@ if (!appOnly) {
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
-  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts", "active_days"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
   ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
   ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
   ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");

@@ -16,8 +16,8 @@ import { freshNames } from "./townNames";
  * database refuses those tables to all other code (the "door" below, db/0026_riders_lock.sql).
  */
 export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean; emailOk: boolean };
-/** What an admin may see of a rider: never their trips, bikes or activity. */
-export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; opened: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
+/** What an admin may see of a rider: never their trips or bikes. `email` only once the rider knows that it is also for keeping in touch (lib/emailNote.ts). */
+export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; opened: string | null; email: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
 
 const DAY = 24 * 3600;
 export const INVITE_DAYS = 7, RESET_HOURS = 24;
@@ -384,7 +384,8 @@ export async function adminDoor<T>(work: (tx: TransactionSql, me: Rider) => Prom
 export async function listRiders(): Promise<RiderRow[]> {
   return adminDoor(async (tx) => (await tx<(Omit<RiderRow, "link"> & { kind: "invite" | "reset" | null; expires: string | null })[]>`
     select r.id, r.name, r.is_admin, r.blocked, r.joined_at::date::text as joined,
-      (select max(day)::text from travel.usage where rider_id = r.id) as opened, l.kind, l.expires_at::text as expires
+      (select max(day)::text from travel.usage where rider_id = r.id) as opened,
+      (select r.email from travel.agreements a where a.rider_id = r.id and a.version = ${EMAIL_NOTE.version}) as email, l.kind, l.expires_at::text as expires
     from travel.riders r left join travel.links l on l.rider_id = r.id and l.expires_at > now() order by r.joined_at nulls last, r.id`)
     .map(({ kind, expires, ...r }) => ({ ...r, id: Number(r.id), link: kind && expires ? { kind, expires } : null })));
 }
@@ -404,7 +405,10 @@ export async function activeCounts(): Promise<Counts> {
     const joined = await tx<{ day: string; n: number }[]>`select (joined_at at time zone 'Africa/Johannesburg')::date::text as day, count(*)::int as n from travel.riders
       where joined_at is not null and not blocked and not is_admin group by 1`;
     const byDay = (rows: { day: string; n: number }[]) => Object.fromEntries(rows.map((x) => [x.day, x.n]));
-    return { active: byDay(active), joined: byDay(joined) };
+    // The app goes live before or after db/0036.
+    const [{ there }] = await tx<{ there: boolean }[]>`select to_regclass('travel.active_days') is not null as there`;
+    const saved = there ? await tx<{ day: string; active: number; riders: number }[]>`select day::text as day, active, riders from travel.active_days where day >= ${firstDayNeeded(today())}` : [];
+    return { active: byDay(active), joined: byDay(joined), saved: Object.fromEntries(saved.map(({ day, ...x }) => [day, x])) };
   });
 }
 
