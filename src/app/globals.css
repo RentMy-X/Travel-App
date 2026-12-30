@@ -56,5 +56,5 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* The whole-trip map may stop between two zooms, and then thin lines show between the map's pictures: let them overlap a little. */
+/* The full-screen maps may stop between two zooms, and then thin lines show between the map's pictures: let them overlap a little. */
 .whole-trip .leaflet-tile { width: 256.5px !important; height: 256.5px !important; mix-blend-mode: normal !important; }

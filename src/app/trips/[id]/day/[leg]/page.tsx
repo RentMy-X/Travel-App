@@ -18,7 +18,7 @@ import { fmtDay, today } from "@/lib/dates";
 import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
-import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasBeeline, keptShort, short, whyNight } from "@/lib/tripSteps";
+import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasBeeline, keptShort, roadChoice, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, listsShown, loadTrip } from "@/lib/trips";
 import { routeOpened } from "@/lib/beta";
 import { DayTips } from "@/components/TipRows";
@@ -48,9 +48,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
   const points = dayPoints(leg);
-  // While a choice between two roads is open, both are on the map in the colours of their buttons (Jesse, Dec 26).
-  const choice = problem === "ferry" ? { other: f?.ferry?.other, planFirst: true }
-    : problem === "route" ? { other: f?.route_alt?.other, planFirst: f?.route_alt?.kind !== "shorter" } : undefined;
+  const choice = roadChoice(problem, f);
   // The day's main button (Jesse, Dec 28), unless there is something to decide first: then that has it.
   const main = !problem, beeline = f && hasBeeline(leg) && <SendToBeeline href={`${base}/beeline?save=1`} main={main} />;
   const oneLink = googleParts(points).length === 1;
@@ -60,7 +58,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${u.d(f.route_km)}${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.filter((v) => v.side !== "past").map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {/* What there is to decide comes before the map, so that all its answers are in view (Jesse, Dec 29). */}
       {problem && <div className="mx-auto max-w-xl px-5 pt-0.5 pb-3"><DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} /></div>}
-      {f && <div className="mx-auto max-w-xl"><DayMap legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
+      {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
       <Screen className="space-y-4 !pt-4 !pb-32">
         {main && beeline}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}

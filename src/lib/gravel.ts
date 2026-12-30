@@ -13,7 +13,7 @@ export type Fix = { id: number; surface: "tar" | "gravel"; line: [number, number
 /** Change it when the data or the way of measuring changes: every saved day is then measured once more when it is opened. */
 export const SURFACE_V = 1;
 /** Africa south of the equator, as in scripts/roads/build.py: [west, south, east, north]. */
-const AREA = [8, -35, 51, 0];
+export const AREA = [8, -35, 51, 0] as const;
 /** Only a road that lies in the area as a whole: a day that is half known would look like tar for the other half. */
 export const inArea = (line: [number, number][]) => line.length > 1 && line.every(([lat, lon]) => lon > AREA[0] && lat > AREA[1] && lon < AREA[2] && lat < AREA[3]);
 
@@ -76,3 +76,7 @@ export const partText = ([a, b, km]: [number, number, number?], u: Units) => (km
 /** Beside every list of gravel road (Jesse, Dec 27). */
 export const SURFACE_NOTE = "Road surfaces come from outside map data and may be wrong. Check locally before you ride.";
 export const SURFACE_CREDIT = "Overture Maps Foundation";
+
+/** The zooms at which a full-screen map draws small roads itself (lib/smallRoads.ts): closer in the map service's pictures have them, further out they are one tangle. */
+export const SMALL_FROM = 9, SMALL_TO = 12;
+export const SMALL_COLOUR = { gravel: "#9a5b1f", other: "#5b6470" };

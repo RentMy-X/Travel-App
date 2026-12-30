@@ -24,14 +24,14 @@ registerHooks({
 process.env.GEOAPIFY_API_KEY = "test";
 let answer, asked;
 globalThis.fetch = async (url) => { const u = new URL(url); asked.push(u); return Response.json(answer(u)); };
-const { geocode } = await import("../src/lib/geo.ts");
+const { findPlaces } = await import("../src/lib/search.ts");
 const HOME = [-26.14, 27.99];
 
 /** `all`: the answer to the usual question, `city`: to the question for cities only. */
-async function search(q, { near = [], all = [], city = [] }, home = HOME) {
+async function search(q, { near = [], all = [], city = [] } = {}, home = HOME) {
   asked = [];
-  answer = (u) => ({ results: u.searchParams.get("type") === "city" ? city : u.searchParams.has("filter") ? near : all });
-  return { places: await geocode(q, home), cityAsked: asked.filter((u) => u.searchParams.get("type") === "city") };
+  answer = (u) => ({ features: [], results: u.searchParams.get("type") === "city" ? city : u.searchParams.has("filter") ? near : all });
+  return { places: await findPlaces(q, home), cityAsked: asked.filter((u) => u.searchParams.get("type") === "city") };
 }
 const tuscany = { state: "Tuscany", country: "Italy" };
 const siena = { name: "Siena", city: "Siena", county: "Siena", ...tuscany, lat: 43.31882, lon: 11.33076, result_type: "city", formatted: "Siena, Tuscany, Italy" };
@@ -67,5 +67,27 @@ assert.equal(r.places[0].name, "Linden, Johannesburg, Gauteng, South Africa"); a
 delete process.env.GEOAPIFY_API_KEY; asked = [];
 const f = (type, lat, lon, osm_key, osm_value) => ({ geometry: { coordinates: [lon, lat] }, properties: { name: "Siena", ...tuscany, countrycode: "IT", type, osm_key, osm_value } });
 answer = (u) => (u.host.includes("photon") ? { features: u.searchParams.has("osm_tag") && u.searchParams.get("osm_tag") !== "place" ? [] : [f("county", province.lat, province.lon, "place", "city"), f("county", province.lat, province.lon, "boundary", "administrative"), f("city", siena.lat, siena.lon, "place", "city")] } : []);
-assert.deepEqual(await geocode("Siena", HOME), only);
+assert.deepEqual(await findPlaces("Siena", HOME), only);
+
+// Our own places to stay (data/stays.json.gz, real data): guest farms the map service doesn't know (a rider, Dec 30). First without any answer from it.
+process.env.GEOAPIFY_API_KEY = "test";
+const WANDER = { name: "Wandersheim, Cottage, near Lüneburg, KwaZulu-Natal, South Africa", lat: -27.2774, lon: 30.5789 };
+const names = async (q, a = {}, home) => (await search(q, a, home)).places.map((p) => p.name);
+for (const q of ["Wandersheim", "wandersheim", "Wandersheim, KZN", "Wandersheim Luneburg", "Wandersheim cottages", "Wanderheim", "Wandershiem"]) assert.deepEqual((await search(q)).places[0], WANDER, q);
+// The town after the comma decides between two with the same name.
+assert.match((await names("Rose Cottage, Clarens"))[0], /Rose Cottage, .*Clarens, Free State/);
+// Before something else that the map service makes of it, and only once when it does know the place.
+const other = { name: "Wanderheim", country: "Germany", lat: 50, lon: 8, result_type: "city" };
+assert.deepEqual((await names("Wandersheim", { all: [other] })).slice(0, 2), [WANDER.name, "Wanderheim, Germany"]);
+const same = { name: "Wandersheim Cottages", country: "South Africa", lat: -27.277, lon: 30.579, result_type: "amenity", category: "accommodation.guest_house" };
+assert.deepEqual(await names("Wandersheim", { all: [same] }), ["Wandersheim Cottages, Guest house, South Africa"]);
+// A town is a town: not all its guest houses. Neither do words that fit every place to stay find one, nor a name outside Africa.
+const clarens = { name: "Clarens", city: "Clarens", state: "Free State", country: "South Africa", lat: -28.515, lon: 28.42, result_type: "city" };
+assert.deepEqual(await names("Clarens", { all: [clarens] }), ["Clarens, Free State, South Africa"]);
+for (const q of ["guest house", "Hotel", "camp site", "Xqzzvw"]) assert.deepEqual(await names(q), [], q);
+assert.deepEqual((await search("Siena", { all: [siena] })).places, only);
+// Without the map service our own places are still found; without either, the error is told.
+globalThis.fetch = async () => { throw new Error("no network"); };
+assert.deepEqual((await findPlaces("Wandersheim", HOME))[0], WANDER);
+await assert.rejects(findPlaces("Xqzzvw", HOME));
 console.log("The place search is fine");

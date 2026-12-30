@@ -64,6 +64,10 @@ export function balanceFor({ trip, legs, stays }: T, legId: number | string, lim
   return { legA: a.id, legB: b.id, labelA: tripDay(start, a.day), labelB: tripDay(start, b.day), aKm, bKm, stop: short(a.to_place.name), from: short(a.from_place.name), end: b.to_place, skip };
 }
 
+/** While a choice between two roads is open, both are on the map in the colours of their buttons (Jesse, Dec 26). */
+export const roadChoice = (problem: Problem | null, f: Leg["fuel"]) => (problem === "ferry" ? { other: f?.ferry?.other, planFirst: true }
+  : problem === "route" ? { other: f?.route_alt?.other, planFirst: f?.route_alt?.kind !== "shorter" } : undefined);
+
 /** The first thing to decide on a day, or null. Choices that change the route or the limit come before the length. */
 export function dayProblem(t: T, l: Leg, limitOf: LimitOf): Problem | null {
   if (l.mode === "air" || l.day < today()) return null; // a day already ridden has nothing left to decide
