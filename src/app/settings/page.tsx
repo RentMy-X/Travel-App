@@ -26,7 +26,8 @@ export default async function Settings() {
       (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
   // Only for admins: what waits for them, and how many riders have joined (an open invitation doesn't count).
   const riders = rider.is_admin ? (await listRiders()).filter((r) => r.joined).length : 0;
-  const [check] = rider.is_admin ? await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id}` : [];
+  const [check] = rider.is_admin ? await sql<{ n: number }[]>`select (select count(*)::int from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id})
+    + (select count(distinct a.tip_id)::int from travel.tip_answers a join travel.tips t on t.id = a.tip_id where not a.agrees and a.settled_at is null and t.status = 'approved') as n` : [];
   const signups = rider.is_admin ? (await listSignups())?.map((s) => s.id) ?? [] : [];
   const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where rider_id = ${rider.id} and active and days_per_item is not null order by sort limit 1`;
   return (

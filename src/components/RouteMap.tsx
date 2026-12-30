@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { mapPictures } from "./mapPictures";
+import { mapPictures, smallRoadPictures } from "./mapPictures";
+import { inArea, SMALL_COLOUR, SMALL_FROM, SMALL_TO } from "@/lib/gravel";
 import { SCENIC_ICON } from "@/lib/scenic";
 import type { FuelStop } from "@/lib/types";
 import { useUnits } from "./UnitsProvider";
@@ -11,13 +12,19 @@ import { useUnits } from "./UnitsProvider";
 export type TipPin = { lat: number; lon: number; label: string; scenic?: boolean };
 const NONE: TipPin[] = [];
 
-export default function RouteMap({ line, stops, tips = NONE, other, planFirst = true }: { tips?: TipPin[]; other?: [number, number][]; planFirst?: boolean; line: [number, number][]; stops: FuelStop[] }) {
+/** `full`: fills the screen it is on, with the small roads and what their colours mean (Jesse, Dec 30). */
+export default function RouteMap({ line, stops, tips = NONE, other, planFirst = true, full = false }: { full?: boolean; tips?: TipPin[]; other?: [number, number][]; planFirst?: boolean; line: [number, number][]; stops: FuelStop[] }) {
   const u = useUnits();
   const ref = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(0);
   useEffect(() => {
     if (!ref.current || line.length < 2) return;
-    const map = L.map(ref.current, { scrollWheelZoom: false });
+    const map = L.map(ref.current, { scrollWheelZoom: full });
     mapPictures().addTo(map);
+    if (full) {
+      smallRoadPictures().addTo(map);
+      map.on("zoomend", () => setZoom(map.getZoom()));
+    }
     const bounds = L.latLngBounds(line);
     if (other && other.length > 1) {
       // Two roads to choose from, in the colours of their buttons: the first orange, the second black. Black is wider and
@@ -36,6 +43,17 @@ export default function RouteMap({ line, stops, tips = NONE, other, planFirst = 
     tips.forEach((t) => L.marker([t.lat, t.lon], { icon: t.scenic ? scenic : pin, title: t.label }).addTo(map).bindPopup(t.label));
     map.fitBounds(bounds, { padding: [20, 20] });
     return () => { map.remove(); };
-  }, [line, stops, tips, other, planFirst, u]);
-  return <div ref={ref} className="relative isolate z-0 h-56 overflow-hidden bg-line" />;
+  }, [line, stops, tips, other, planFirst, full, u]);
+  if (!full) return <div ref={ref} className="relative isolate z-0 h-56 overflow-hidden bg-line" />;
+  const swatch = (color: string) => <span aria-hidden className="mr-1.5 inline-block h-1 w-5 rounded-full align-middle" style={{ background: color }} />;
+  return (
+    <>
+      {inArea(line) && zoom > 0 && zoom <= SMALL_TO && (
+        <p className="bg-paper px-5 pb-2 text-[15px] leading-snug">
+          {zoom < SMALL_FROM ? "Zoom in to see the small roads." : <>Small roads: <span className="whitespace-nowrap">{swatch(SMALL_COLOUR.gravel)}gravel</span>, <span className="whitespace-nowrap">{swatch(SMALL_COLOUR.other)}tar or not known</span></>}
+        </p>
+      )}
+      <div ref={ref} role="region" aria-label="Map of the day" className="whole-trip relative isolate z-0 flex-1 overflow-hidden bg-line" />
+    </>
+  );
 }
