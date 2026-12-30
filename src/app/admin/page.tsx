@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Icon from "@/components/Icon";
+import { NewSignups } from "@/components/NewSignups";
 import OpenList from "@/components/OpenList";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { activeStats } from "@/lib/active";
@@ -19,7 +21,7 @@ export default async function Admin() {
   const waiting = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}
     union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}`;
   const n = waiting.reduce((x, r) => x + r.n, 0);
-  const signups = await listSignups(), fresh = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
+  const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = await testers(), warned = await listAgreements();
   const last = activeStats(await activeCounts(), today()).days[29];
   const live = (await whereRidersLive())?.joined, top = live?.groups[0];
@@ -38,7 +40,8 @@ export default async function Admin() {
         <section>
           <RowLink href="/admin/active" icon="stats" title="Active riders" sub={last.riders ? `${last.active} of ${last.riders} yesterday, ${last.pct}%` : "No riders yet"} />
           {live && <RowLink href="/admin/where" icon="globe" title="Where riders live" sub={top ? `${top.n} of ${live.total} in ${top.name}, ${top.pct}` : "Riders per continent"} />}
-          {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={listed ? `${listed} on the Waiting List` : fresh ? "Riders who want to join the test" : "Nobody new"} right={fresh ? <span className="tag">{fresh} new</span> : undefined} />}
+          {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={[toInvite && `${toInvite} to invite`, listed && `${listed} on the Waiting List`].filter(Boolean).join(", ") || "Nobody to invite"}
+            right={<NewSignups ids={signups.map((s) => s.id)}><Icon name="next" size={18} className="text-[#8a8d90]" /></NewSignups>} />}
           {test && <RowLink href="/admin/beta" icon="flag" title="Beta test" sub={test.length ? `${test.filter(finished).length} of ${test.length} ${s(test.length, "rider")} finished` : "No riders yet"} />}
           <RowLink href="/admin/warning" icon="check" title="Safety warning" sub={`${warned.filter(hasAccepted).length} of ${warned.length} ${s(warned.length, "rider")} accepted it`} />
           <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />

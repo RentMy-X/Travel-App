@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SignupsSeen } from "@/components/NewSignups";
 import OpenList from "@/components/OpenList";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { isAdmin } from "@/lib/admin";
@@ -18,6 +19,7 @@ export default async function Signups() {
   return (
     <>
       <ScreenHead back="/admin" title="Sign-ups" sub="Riders who want to join the test" />
+      <SignupsSeen ids={all.map((s) => s.id)} />
       <Screen className="space-y-6 !pb-16">
         {!link.seen && <section className="rounded-2xl bg-sand p-4">
           <h2 className="text-[17px] font-bold">The Google Form isn&apos;t connected</h2>
