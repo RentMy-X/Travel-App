@@ -1,6 +1,6 @@
 /** Trip titles: the name the rider typed, and the route ("Linden - Clarens - Linden") worked out from the days. */
 type P = { name: string; lat: number; lon: number };
-type L = { from_place: P; to_place: P };
+type L = { from_place: P; to_place: P; via?: P[] };
 
 const short = (p: P) => p.name.split(",")[0].replace(/ (Local|Metropolitan|District) Municipality$/, "");
 
@@ -10,7 +10,10 @@ export function routeTitle(direction: string, legs: L[]): string {
   const from = legs[0].from_place;
   if (direction === "oneway") return `${short(from)} - ${short(legs[legs.length - 1].to_place)}`;
   const dist = (p: P) => (p.lat - from.lat) ** 2 + ((p.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180)) ** 2;
-  const far = legs.map((l) => l.to_place).reduce((a, b) => (dist(b) > dist(a) ? b : a));
+  const furthest = (ps: P[]) => ps.reduce((a, b) => (dist(b) > dist(a) ? b : a), from);
+  let far = furthest(legs.map((l) => l.to_place));
+  // A round of one day: the furthest place on the way.
+  if (dist(far) < 1e-4) far = furthest(legs.flatMap((l) => l.via ?? []));
   return `${short(from)} - ${short(far)} - ${short(from)}`;
 }
 

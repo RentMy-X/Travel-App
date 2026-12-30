@@ -10,6 +10,7 @@ import TripDetails, { DetailRows } from "@/components/TripDetails";
 import TripTotals, { TripSub } from "@/components/TripTotals";
 import { daysBetween, fmtDay, fmtRange, fmtRangeDays, isUndated, iso, MONTHS, today, tripDay } from "@/lib/dates";
 import { sql } from "@/lib/db";
+import { stopsOf } from "@/lib/switchStops";
 import { haversineKm } from "@/lib/geo";
 import { gravelKm, unknownKm } from "@/lib/gravel";
 import { canChoose, roadLike } from "@/lib/roads";
@@ -83,6 +84,10 @@ export default async function Details({ params, searchParams }: { params: Promis
     roads: bikeLegs.some(canChoose) ? { value: roadLike(trip), replans: movesTowns(t, today()), other: bikeLegs.filter((l) => l.road_pref).length } : null,
     pace: bikeLegs.length ? { value: trip.pace ?? "longer", own: trip.own_km ?? null, leisurely: paceKm(fullKm, "leisurely"), longer: fullKm, replansBelow: movesTowns(t, today()) ? trip.towns_km! : 0, asks: end >= today() && savesDays(t, fullKm, today(), limitOf) } : null,
     shorter,
+    stops: (() => {
+      const list = trip.suggest_stops ? [] : stopsOf(legs, today()), nights = list.reduce((a, s) => a + s.nights, 0);
+      return list.length ? `${days(list.length, "stop")}${nights ? `, ${days(nights, "night")}` : ""}` : null;
+    })(),
   };
   const newTowns = newTownsStep(t, limitOf, today(), u);
 

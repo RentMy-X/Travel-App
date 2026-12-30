@@ -10,7 +10,7 @@ export default function TripBar({ id }: { id: string }) {
   const path = usePathname();
   const base = `/trips/${id}`;
   const now = path.startsWith(`${base}/pack`) ? "Packing" : path.startsWith(`${base}/details`) || path === `${base}/review` ? "Trip Settings" : "Route"; // the day screens belong to the route
-  const tabs: [string, string, IconName][] = [["My Trips", "/", "map"], ["Route", base, "route"], ["Packing", `${base}/pack`, "bag"], ["Trip Settings", `${base}/details`, "info"]];
+  const tabs: [string, string, IconName][] = [["My Trips", "/", "map"], ["Route", base, "route"], ["Packing", `${base}/pack`, "bag"], ["Trip Settings", `${base}/details`, "edit"]];
   // Two halves of the same width keep Tip in the middle; within a half, a longer name gets more room, so that it stays on one line.
   const side = (part: typeof tabs) => (
     <div className="flex min-w-0 flex-1">
