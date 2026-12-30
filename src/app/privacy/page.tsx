@@ -51,7 +51,7 @@ export default function Privacy() {
 
       <H>When you use the app</H>
       <Rows rows={[
-        ["Your login", "Your name, email address and password. The email address is only for logging in: the app sends no email. The password is stored scrambled, so nobody can read it."],
+        ["Your login", "Your name, email address and password. The email address is for logging in, and to contact you about the app and the beta test. If a test version comes to the Google Play Store, it is also used to give Android riders access to it. The password is stored scrambled, so nobody can read it."],
         ["The safety warning", "When you accepted it, and the exact wording you accepted. It shows that you knew what the app can't do."],
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],

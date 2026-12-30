@@ -32,7 +32,7 @@ export default async function Join({ params }: { params: Promise<{ token: string
     <Door title={`Welcome, ${link.name}`} sub={`${link.by ?? "The admin"} invited you to join the beta testing group for this motorcycle trip planning app.`}>
       <p className="leading-snug">You only create your account once.</p>
       <DoorForm way={{ on: "join", token }} button="Create my account">
-        <Sand title="What others can see"><p>Your trips, bikes and packing list are only for you. The app counts totals for all riders together, such as trips planned and km. Tips are shared without your name, after a check.</p></Sand>
+        <Sand title="What others can see"><p>Your trips, bikes and packing list are only for you. The app counts totals for all riders together, such as km. Tips are shared without your name, after a check.</p></Sand>
       </DoorForm>
     </Door>
   );

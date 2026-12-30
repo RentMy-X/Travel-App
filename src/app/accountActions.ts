@@ -14,7 +14,7 @@ import type { UnitChoice } from "@/lib/units";
 import { namesChanged } from "@/lib/townNames";
 import { deleteSignup, formScript, inviteSignup, newKey, setSignup } from "@/lib/signups";
 import {
-  accept, changeLogin, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
+  accept, changeLogin, confirmEmail, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
 } from "@/lib/riders";
 
 type TownRow = { id: number; map_name: string; name: string; old_name: string | null; also: string[]; lat: number; lon: number; active: boolean };
@@ -62,6 +62,13 @@ export async function deleteMyAccount(password: string): Promise<{ error?: strin
 export async function understood(version: number) {
   await accept(Number(version));
   revalidatePath("/", "layout");
+}
+/** The rider confirms or corrects the email address (lib/emailNote.ts). */
+export async function confirmMyEmail(email: string, now: string): Promise<{ error?: string }> {
+  const error = await confirmEmail(String(email ?? ""), String(now ?? ""));
+  if (error) return { error };
+  revalidatePath("/", "layout");
+  return {};
 }
 /** The tour was seen, stopped or skipped. */
 export async function tourDone() {

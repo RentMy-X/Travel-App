@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { TransactionSql } from "postgres";
 import { SESSION_COOKIE } from "./auth";
 import { fmtDay, today } from "./dates";
+import { EMAIL_JOIN, EMAIL_NOTE, emailNoteText } from "./emailNote";
 import { NOTICE, noticeText } from "./notice";
 import { raw } from "./rawDb";
 import { freshNames } from "./townNames";
@@ -13,7 +14,7 @@ import { freshNames } from "./townNames";
  * Riders and their logins: the only code that reads or writes the tables riders, sessions, links, tries, usage and agreements. The
  * database refuses those tables to all other code (the "door" below, db/0026_riders_lock.sql).
  */
-export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean };
+export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean; emailOk: boolean };
 /** What an admin may see of a rider: never their trips, bikes or activity. */
 export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
 
@@ -90,7 +91,8 @@ async function lookUp(token: string): Promise<Rider | null> {
   const key = scramble(token), now = today();
   return door(async (tx) => {
     const [r] = await tx<(Rider & { seen: string })[]>`select r.id, r.name, r.email, r.is_admin, r.welcome, s.seen_on::text as seen,
-        exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version >= ${NOTICE.version}) as agreed
+        exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version >= ${NOTICE.version}) as agreed,
+        r.email is null or exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version = ${EMAIL_NOTE.version}) as "emailOk"
       from travel.sessions s join travel.riders r on r.id = s.rider_id
       where s.token = ${key} and not r.blocked and s.created_at > now() - interval '1 year'`;
     if (!r) return null;
@@ -116,13 +118,13 @@ export async function currentRider(): Promise<Rider | null> {
   return hit;
 }
 /**
- * The rider who is logged in; anybody else goes to the login screen, and a rider who hasn't accepted the safety warning goes there
- * first, then back to the screen they wanted. Only for screens and what is tapped on them: addresses that send data (/api, the PDF)
+ * The rider who is logged in; anybody else goes to the login screen, and a rider who hasn't accepted the safety warning or
+ * confirmed the email address (lib/emailNote.ts) goes there first, then back to the screen they wanted. Only for screens and what is tapped on them: addresses that send data (/api, the PDF)
  * go on, so that spoken alerts and tips that wait for signal aren't lost during a ride. The path comes from src/middleware.ts.
  */
 export async function rider(): Promise<Rider> {
   const r = (await currentRider()) ?? redirect("/login");
-  if (!r.agreed) {
+  if (!r.agreed || !r.emailOk) {
     const path = (await headers()).get("x-path") ?? "/";
     if (!/^\/api\/|\/pdf$/.test(path)) redirect(r.welcome === "done" && path !== "/" ? `/welcome?to=${encodeURIComponent(path)}` : "/welcome");
   }
@@ -197,8 +199,8 @@ export async function logOut(everywhere: boolean) {
 
 // ---------- Your own account ----------
 /** Another email address or password: only with the password as it is now. With a new password, other phones have to log in again. */
-export async function changeLogin(now: string, change: { email?: string; password?: string }): Promise<string | null> {
-  const r = await rider();
+export const changeLogin = async (now: string, change: { email?: string; password?: string }) => newLogin(await rider(), now, change);
+async function newLogin(r: Rider, now: string, change: { email?: string; password?: string }): Promise<string | null> {
   const email = change.email === undefined ? null : cleanEmail(change.email), password = change.password ?? null;
   const wrong = problem(email, password);
   if (wrong) return wrong;
@@ -264,6 +266,19 @@ export async function accept(version: number) {
   r.agreed = true; r.welcome = next;
 }
 
+/** The rider confirms that the email address may be used to keep in touch. Another address: only with the password, because it is the login. */
+export async function confirmEmail(emailIn: string, now: string): Promise<string | null> {
+  const r = (await currentRider()) ?? redirect("/login"), email = cleanEmail(emailIn);
+  if (email !== cleanEmail(r.email)) {
+    const error = await newLogin(r, now, { email });
+    if (error) return error;
+    r.email = email;
+  }
+  await door((tx) => tx`insert into travel.agreements (rider_id, version, wording) values (${r.id}, ${EMAIL_NOTE.version}, ${emailNoteText()}) on conflict do nothing`);
+  r.emailOk = true;
+  return null;
+}
+
 /** Count a trip PDF, for the totals on the admin page. */
 export async function countPdf() {
   const id = await me();
@@ -300,6 +315,7 @@ export async function followLink(token: string, emailIn: string | null, password
       const id = Number(l.rider_id);
       if (l.kind === "invite") {
         await tx`update travel.riders set email = ${email}, password = ${hash}, joined_at = now() where id = ${id}`;
+        await tx`insert into travel.agreements (rider_id, version, wording) values (${id}, ${EMAIL_NOTE.version}, ${EMAIL_JOIN}) on conflict do nothing`; // read on the invitation screen
         await tx`select set_config('travel.rider', ${String(id)}, true)`;
         await tx`select travel.start_lists()`;
       } else await tx`update travel.riders set password = ${hash} where id = ${id}`;
@@ -375,7 +391,7 @@ export async function listRiders(): Promise<RiderRow[]> {
 export type Agreement = { id: number; name: string; version: number | null; at: string | null };
 export const listAgreements = () => adminDoor(async (tx) => (await tx<Agreement[]>`
   select r.id, r.name, a.version, to_char(a.accepted_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD HH24:MI') as at from travel.riders r
-  left join lateral (select version, accepted_at from travel.agreements where rider_id = r.id order by version desc limit 1) a on true
+  left join lateral (select version, accepted_at from travel.agreements where rider_id = r.id and version > 0 order by version desc limit 1) a on true
   where r.joined_at is not null order by a.accepted_at desc nulls last, r.id`).map((r) => ({ ...r, id: Number(r.id) })));
 export const hasAccepted = (a: Agreement) => (a.version ?? 0) >= NOTICE.version;
 export const acceptedAt = (a: Agreement) => {

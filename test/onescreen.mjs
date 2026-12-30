@@ -20,7 +20,7 @@ const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
 const SIZES = [[2, "small", 360, 640], ...(SHOTS ? [[3, "common", 390, 780]] : [])], more = (id) => id + 2, fresh = (id) => id + 4;
 for (const id of SIZES.flatMap(([id]) => [id, more(id)])) {
   await sql`insert into travel.riders (id, name, welcome, joined_at) values (${id}, 'Thabo', 'done', now())`;
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-02-16')`;
   await seed(sql, id, id * 1000, "T");
   await sql`delete from travel.options where rider_id = ${id}`;
@@ -40,7 +40,7 @@ for (const [id] of SIZES) {
   await sql`update travel.legs set fuel = fuel || ${sql.json({ ferry: { text: "", sea_km: 12, sail_min: 60, ride_km: 165, only: true, chosen: "ferry", decided: true } })} where id = ${o + 2}`;
   await sql`update travel.trips set is_group = true, name = 'Lesotho loop' where id = ${o + 1}`;
   await sql`insert into travel.settings (key, value, rider_id) values ('gravel_level', 'experienced', ${m})`;
-  await sql`insert into travel.riders (id, name, welcome, joined_at) values (${n}, 'Naledi', 'beta', now())`;
+  await sql`insert into travel.riders (id, name, email, welcome, joined_at) values (${n}, 'Naledi', ${`naledi${n}@example.com`}, 'beta', now())`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(n)).digest("hex")}, ${n}, '2027-02-16')`;
   await sql`insert into travel.riders (id, name) values (${n + 4}, 'Naledi')`;
   await sql`insert into travel.links (token, rider_id, kind, made_by, expires_at) values (${createHash("sha256").update(token(n + 4)).digest("hex")}, ${n + 4}, 'invite', 1, now() + interval '90 days')`;
@@ -200,7 +200,7 @@ const longer = async (s, o) => {
 };
 const start = async (s, o) => {
   const who = o / 1000; await s.fits("beta notice 1"); await next(s); await s.fits("beta notice 2"); assert.equal((await sql`select 1 from travel.agreements where rider_id = ${who}`).length, 0);
-  await s.tap("I understand and accept"); await s.p.getByLabel("What do you ride?").fill("Honda CB500X"); await s.fits("first bike 1"); await next(s); await s.p.getByText("How far on a full tank?").waitFor(); await s.fits("first bike 2");
+  await s.tap("I understand and accept"); await s.p.getByText(/^Until now, your email address/).waitFor(); await s.fits("email address"); await s.p.getByLabel("Is this address right?").fill("new@example.com"); await s.p.getByLabel("Your password").fill("not my password"); await s.fits("email address changed"); await s.tap("Confirm my email address", false); await s.says("Your current password is not right."); await s.p.getByLabel("Is this address right?").fill(`naledi${who}@example.com`); await s.tap("Confirm my email address"); await s.p.getByLabel("What do you ride?").fill("Honda CB500X"); await s.fits("first bike 1"); await next(s); await s.p.getByText("How far on a full tank?").waitFor(); await s.fits("first bike 2");
   await s.tap("Not sure? Work it out"); await s.p.getByLabel("Tank size, litres").fill("17"); await s.p.getByLabel("Km per litre").fill("24"); await s.p.getByText("400 km").waitFor(); await s.fits("first bike 2 not sure"); await s.tap("Close"); await s.p.getByText("320 km").waitFor(); await next(s); await s.fits("first bike 3"); await s.tap("Save my bike"); await s.p.getByText("Your bike is ready").waitFor(); await s.fits("bike ready");
   const v = await one(sql`select name, max_km::int m, refuel_km::int r from travel.vehicles where rider_id = ${who}`); assert.deepEqual({ ...v }, { name: "Honda CB500X", m: 400, r: 320 });
 };

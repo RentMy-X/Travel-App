@@ -18,7 +18,7 @@ const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
 const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
 await sql`insert into travel.riders (id, name, is_admin, welcome, joined_at) values (2, 'Test', true, 'done', now())`;
-await sql`insert into travel.agreements (rider_id, version, wording) values (2, 999, 'For the test')`;
+await sql`insert into travel.agreements (rider_id, version, wording) values (2, 999, 'For the test'), (2, -1, 'For the test')`;
 await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(TOKEN).digest("hex")}, 2, (now() + interval '2 hours')::date)`;
 await seed(sql, 2, 2000, "T");
 
