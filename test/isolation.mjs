@@ -88,7 +88,7 @@ const ACTIONS = {
   renameTrip: own((o) => [o + 1, "Taken over"]),
   login: more({ door: true }, () => ["nobody@example.com", "wrong password"]), join: more({ door: true }, () => ["x".repeat(43), "a@example.com", "a long password"]), spareKey: more({ door: true }, () => ["wrong", "a@example.com", "a long password"]),
   leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
-  understood: more({ self: true }, () => [1]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
+  understood: more({ self: true }, () => [1]), confirmMyEmail: more({ self: true }, () => ["taken@example.com", "wrong password"]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
@@ -131,7 +131,7 @@ async function people() {
   await sql`delete from travel.riders where id > 1`;
   for (const [id, name, admin, blocked] of [[2, "Olive", false, false], [3, "Otto", false, false], [4, "Ada", true, false], [5, "Bob", false, true]]) {
     await sql`insert into travel.riders (id, name, email, password, is_admin, blocked, welcome, joined_at) values (${id}, ${name}, ${`${name}@example.com`}, ${PASSWORD}, ${admin}, ${blocked}, 'done', now())`;
-    await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+    await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
     await login(id);
   }
 }
@@ -312,9 +312,10 @@ if (!appOnly) {
   await does(n1, "tourDone", [], "/welcome"); ok(!/\/welcome"/.test((await get(n1, "/")).to), "the welcome never ends");
 
   // The safety warning: a rider who uses the app already has to accept it first, keeps everything, and gets back to the screen they wanted.
-  const [said] = await sql`select version, wording, accepted_at > now() - interval '1 minute' as fresh from travel.agreements where rider_id = ${nina.id}`;
+  const [said] = await sql`select version, wording, accepted_at > now() - interval '1 minute' as fresh from travel.agreements where rider_id = ${nina.id} and version > 0`;
   ok(said?.version === 1 && said.fresh && said.wording.includes("[I understand and accept]") && said.wording.includes("Refueling Point"), "what the rider accepted isn't saved");
-  await sql`delete from travel.agreements where rider_id = 2`;
+  ok((await sql`select wording from travel.agreements where rider_id = ${nina.id} and version = -1`)[0]?.wording.includes("to contact you"), "what a new rider read about the email address isn't saved");
+  await sql`delete from travel.agreements where rider_id = 2 and version > 0`;
   before = await state();
   const toWarning = (r) => /\/welcome/.test(r.to) || /NEXT_REDIRECT;[a-z]+;\/welcome/.test(r.text) || /url=\/welcome/.test(r.text), o = token(2);
   for (const [p, c] of Object.entries(PAGES)) if (!c.open && !c.admin && !c.fixed && p !== "/welcome") { const r = await get(o, (c.url ?? (() => p))(OWNER)); ok(toWarning(r) && !leaks(r), `page ${p}: opens without accepting the warning (${r.status} ${r.to})`); }
@@ -329,6 +330,18 @@ if (!appOnly) {
   const back = await get(o, `/welcome?to=${day}`); ok(back.to === day || back.text.includes(`;${day};`), `not back at the day after accepting (${back.to})`);
   for (const evil of ["//evil.example", "https://evil.example", "/\\evil.example"]) { const r = await get(o, `/welcome?to=${encodeURIComponent(evil)}`); ok(!/evil/.test(r.to) && !/NEXT_REDIRECT;[a-z]+;[^;]*evil/.test(r.text), `sent to another website: ${evil}`); }
   ok(!diff(before, await state()).length && leaks(await get(o, day)), "accepting the warning changes the rider's trips or place");
+  // The email address, also for keeping in touch: once, for riders who joined before that. Another address only with the password.
+  await sql`delete from travel.agreements where rider_id = 2 and version = -1`; before = await state();
+  const asked = async () => (await get(o, `/welcome?to=${day}`)).text.includes("Until now, your email address"), mail = async () => (await sql`select email from travel.riders where id = 2`)[0].email;
+  for (const [p, c] of Object.entries(PAGES)) if (!c.open && !c.admin && !c.fixed && p !== "/welcome") { const r = await get(o, (c.url ?? (() => p))(OWNER)); ok(toWarning(r) && !leaks(r), `page ${p}: opens before the email address is confirmed (${r.status} ${r.to})`); }
+  ok((await get(o, "/api/alerts")).status === 200, "the spoken alerts stop until the email address is confirmed");
+  ok(await asked(), "a rider isn't asked about the email address");
+  ok((await does(o, "confirmMyEmail", ["new@example.com", "wrong"], "/welcome")).says?.includes("not right") && (await mail()) === "Olive@example.com" && (await asked()), "another email address is saved without the password");
+  ok((await does(o, "confirmMyEmail", ["nothing", "wrong"], "/welcome")).says?.includes("full email address") && (await asked()), "half an email address is accepted");
+  await does(o, "confirmMyEmail", [" olive@example.com ", ""], "/welcome");
+  const on = await get(o, `/welcome?to=${day}`); ok(on.to === day || on.text.includes(`;${day};`), `not back at the day after confirming the email address (${on.to})`);
+  ok(!diff(before, await state()).length && (await mail()) === "Olive@example.com" && leaks(await get(o, day)), "confirming the email address changes something else");
+  ok((await sql`select wording from travel.agreements where rider_id = 2 and version = -1`)[0]?.wording.includes("[Confirm my email address]"), "what the rider confirmed isn't saved");
   const asApp = postgres(`postgres://travel_app@${PG}/${NAME}`, { onnotice() {}, max: 1 });
   for (const q of ["update travel.agreements set version = 2", "delete from travel.agreements"]) ok(await asApp.begin(async (tx) => { await tx`select set_config('travel.door', 'open', true)`; await tx.unsafe(q); }).then(() => false, (e) => e.code === "42501"), `the app can do: ${q}`);
   await asApp.end();
@@ -383,7 +396,7 @@ if (!appOnly) {
   ok((await does(null, "spareKey", ["wrong", "jesse@example.com", pass])).says?.includes("not right") && (await sql`select email from travel.riders where id = 1`)[0].email === null, "the spare key works with a wrong passcode");
   const j = (await does(null, "spareKey", ["test-passcode", "jesse@example.com", pass])).token;
   ok(toWarning(await get(j, "/admin")), "the first rider, an admin, doesn't have to accept the warning");
-  await does(j, "understood", [1], "/welcome?to=/admin");
+  await does(j, "understood", [1], "/welcome?to=/admin"); await does(j, "confirmMyEmail", ["jesse@example.com", ""], "/welcome?to=/admin");
   ok((await inside(j)) && (await get(j, "/admin")).text.includes("Activity in the app"), "the spare key doesn't work");
   ok(!diff(before, await state()).filter((t) => t !== "defaults").length, "the logins of others changed the owner");
   console.log(`logins, ${checks} checks`);

@@ -39,7 +39,7 @@ for (let i = 0; i < 9; i++) await sql`insert into travel.usage (rider_id, day) v
 await sql`insert into travel.riders (id, name, is_admin, blocked, welcome, joined_at) values (2, 'Ada', true, false, 'done', '2026-12-26'), (3, 'Bob', false, true, 'done', '2026-12-26'), (4, 'Invited', false, false, 'beta', null)`;
 for (const id of [2, 3]) await sql`insert into travel.usage (rider_id, day) values (${id}, '2027-01-30')`;
 for (const id of [2, 1000]) {
-  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test')`;
+  await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-01-31')`;
 }
 const server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT)], { env: { ...process.env, CLOCK: "2027-01-31T08:00:00+02:00", NODE_OPTIONS: `--import ${process.cwd()}/test/clock.mjs`, DATABASE_URL: `postgres://travel_app@${PG}/${NAME}`, GEOAPIFY_KEY: "", GEOAPIFY_API_KEY: "" }, stdio: "ignore", detached: true });

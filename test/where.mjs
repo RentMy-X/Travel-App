@@ -16,7 +16,7 @@ const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
 const token = createHash("sha256").update("where").digest("base64url");
 // The first rider is the admin (South Africa from db/0035); 21 joined through the form, one joined without it, one is only invited.
 await sql`update travel.riders set name = 'Ada', is_admin = true, welcome = 'done', joined_at = now() where id = 1`;
-await sql`insert into travel.agreements (rider_id, version, wording) values (1, 999, 'For the test')`;
+await sql`insert into travel.agreements (rider_id, version, wording) values (1, 999, 'For the test'), (1, -1, 'For the test')`;
 await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token).digest("hex")}, 1, '2027-01-31')`;
 let n = 0;
 const signUp = async (name, answer, phone, rider = null) => (await sql`insert into travel.signups (response_id, name, phone, answers, sent_at, invited_id) values (${`g${++n}`}, ${name}, ${phone}, ${sql.json([["Your name", name], ["Where do you live?", answer]])}, now(), ${rider}) returning id::int as id`)[0].id;
