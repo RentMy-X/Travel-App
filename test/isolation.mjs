@@ -92,7 +92,7 @@ const ACTIONS = {
   understood: more({ self: true }, () => [1]), confirmMyEmail: more({ self: true }, () => ["taken@example.com", "wrong password"]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
   invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
-  answerTip: more({ reads: true }, (o) => [o + 1, true], (o) => [o + 4, false, "nonsense", "Taken over"]), settleDispute: more({ admin: true }, () => [OTHER + 4, "2100-01-01", true]),
+  thanked: more({ reads: true }, (o) => [[o + 4], [o + 2]]), answerTip: more({ reads: true }, (o) => [o + 1, true], (o) => [o + 4, false, "nonsense", "Taken over"]), settleDispute: more({ admin: true }, () => [OTHER + 4, "2100-01-01", true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
   judgeSignup: more({ admin: true }, (o) => [o + 1, "declined"]), inviteFromSignup: more({ admin: true }, (o) => [o + 1]), removeSignup: more({ admin: true }, (o) => [o + 1]), connectForm: more({ admin: true }, () => []), chooseCountry: more({ admin: true }, (o) => [`r${o / 1000}`, "NA"], (o) => [`s${o + 1}`, "NA"]),
 };
@@ -303,6 +303,20 @@ const gone = await text(2, `/tips/${T}`); ok(!gone.includes("Is this tip right?"
 const A = ADMIN + 4; await act(token(3), "answerTip", [A, false, "gone", ""], "/tips"); await act(token(4), "settleDispute", [A, "2100-01-01", false], "/admin/tips"); ok((await sql`select status s from travel.tips where id = ${A}`)[0].s === "rejected", "an admin can't stop sharing their own tip");
 await get(token(4), "/api/tips", json({ client_id: uuid(A), lat: -27.2, lon: 28.2, type: "food", place: "Here", note: "New words" })); ok((await sql`select status s from travel.tips where id = ${A}`)[0].s === "approved" && await answers(A) === "[]", "a changed tip keeps the answers about the old one");
 await reset();
+}
+// The thank-you: once, for what another person approved, and only for the rider's own.
+{
+  const say = async (id) => (await get(token(id), "/")).text.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/Thank you, [^!]+! .*?riders?(?: can now see (?:it|them))?\./)?.[0];
+  ok(!(await say(2)) && !(await say(4)), "thanks for tips that nobody approved, or for an admin's own");
+  await sql`update travel.tips set approved_by = '4' where id in (${OWNER + 4}, ${OTHER + 4})`;
+  ok(await say(2) === "Thank you, Olive! Your tip about Shared place was approved, and other riders can now see it.", `one approved tip: ${await say(2)}`);
+  await sql`update travel.road_fixes set approved_by = '4' where id = ${OWNER + 2}`;
+  ok(await say(2) === "Thank you, Olive! 2 of your tips were approved, and other riders can now see them.", `two approved: ${await say(2)}`);
+  await act(token(3), "thanked", [[OWNER + 4], [OWNER + 2]], "/"); ok((await say(2))?.includes("2 of your tips"), "somebody else closes a rider's thank-you");
+  await act(token(2), "thanked", [[OWNER + 4], []], "/"); ok(await say(2) === "Thank you, Olive! Your tip about the road at Shared road was approved, and it now helps other riders.", `only the road left: ${await say(2)}`);
+  await act(token(2), "thanked", [[], [OWNER + 2]], "/"); ok(!(await say(2)) && !!(await say(3)), "a closed thank-you comes back, or closes another rider's");
+  ok((await sql`select 1 from travel.tips where id = ${OWNER + 4} and status = 'approved'`).length === 1, "closing the thank-you takes the approval away");
+  await reset();
 }
 const near = await get(token(3), "/tips"); ok(!near.text.includes("Shared note") || !near.text.includes("Olive"), "a shared tip shows whose it is");
 if (errors.length) console.log(`(the app logged ${errors.length} errors, for example ${errors.join("").slice(0, Number(process.env.SHOW ?? 300))})`);

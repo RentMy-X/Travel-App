@@ -1735,3 +1735,12 @@ export async function answerTip(id: number, agrees: boolean, reason?: DisputeRea
   revalidatePath("/", "layout");
   return {};
 }
+
+/** The rider has seen the thank-you for these approved tips and answers about roads: it doesn't come back. */
+export async function thanked(tips: number[], roads: number[]) {
+  const rider = await me(), ids = (l: unknown) => (Array.isArray(l) ? l.map(Number).filter(Number.isSafeInteger).slice(0, 1000) : []);
+  const t = ids(tips), r = ids(roads);
+  if (t.length) await sql`update travel.tips set thanked_at = now() where rider_id = ${rider} and status = 'approved' and id in ${sql(t)}`;
+  if (r.length) await sql`update travel.road_fixes set thanked_at = now() where rider_id = ${rider} and status = 'approved' and id in ${sql(r)}`;
+  revalidatePath("/", "layout");
+}
