@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { TransactionSql } from "postgres";
 import { SESSION_COOKIE } from "./auth";
-import { fmtDay, today } from "./dates";
+import { daysBetween, fmtDay, today } from "./dates";
 import { NOTICE, noticeText } from "./notice";
 import { raw } from "./rawDb";
 import { freshNames } from "./townNames";
@@ -15,7 +15,7 @@ import { freshNames } from "./townNames";
  */
 export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean };
 /** What an admin may see of a rider: never their trips, bikes or activity. */
-export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
+export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; opened: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
 
 const DAY = 24 * 3600;
 export const INVITE_DAYS = 7, RESET_HOURS = 24;
@@ -96,7 +96,7 @@ async function lookUp(token: string): Promise<Rider | null> {
     if (!r) return null;
     const { seen, ...rider } = r;
     if (seen !== now) await tx`update travel.sessions set seen_on = ${now} where token = ${key}`;
-    // Which days the app is used, for the totals on the admin page.
+    // Which days the app is used, for the totals and "Last opened" on each rider's page for admins.
     if (seen !== now) await tx`insert into travel.usage (rider_id, day) values (${r.id}, ${now}) on conflict do nothing`;
     return { ...rider, id: Number(rider.id) };
   });
@@ -366,9 +366,17 @@ export async function adminDoor<T>(work: (tx: TransactionSql, me: Rider) => Prom
 
 export async function listRiders(): Promise<RiderRow[]> {
   return adminDoor(async (tx) => (await tx<(Omit<RiderRow, "link"> & { kind: "invite" | "reset" | null; expires: string | null })[]>`
-    select r.id, r.name, r.is_admin, r.blocked, r.joined_at::date::text as joined, l.kind, l.expires_at::text as expires
+    select r.id, r.name, r.is_admin, r.blocked, r.joined_at::date::text as joined,
+      (select max(day)::text from travel.usage where rider_id = r.id) as opened, l.kind, l.expires_at::text as expires
     from travel.riders r left join travel.links l on l.rider_id = r.id and l.expires_at > now() order by r.joined_at nulls last, r.id`)
     .map(({ kind, expires, ...r }) => ({ ...r, id: Number(r.id), link: kind && expires ? { kind, expires } : null })));
+}
+
+/** "Last opened 3 days ago", or null when they never did (Jesse, Dec 30: per rider, also after the beta test). /privacy says that admins see it. */
+export function lastOpened(r: RiderRow): string | null {
+  if (!r.opened) return null;
+  const n = daysBetween(r.opened, today());
+  return `Last opened ${n < 1 ? "today" : n === 1 ? "yesterday" : `${n} days ago`}`;
 }
 
 /** Per rider who joined: the last version of the safety warning they accepted, and when ("2026-12-28 16:20", South African time). */
