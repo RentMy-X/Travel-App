@@ -395,13 +395,13 @@ if (!appOnly) {
   const send = async (key, rows) => { const r = await get(null, "/api/signups", json({ key, rows })); return { ...r, remove: r.status === 200 ? JSON.parse(r.text).remove : null }; };
   const script = async () => { const r = await act(token(4), "connectForm", [], "/admin/signups/connect"); return { key: /const KEY = \\?"([\w-]{43})/.exec(r.text)?.[1], url: /const APP = \\?"([^"\\]+)/.exec(r.text)?.[1] }; };
   const all = () => sql`select id::int as id, response_id, name, phone, answers, status, invited_id::int as invited from travel.signups where response_id <> ${`g${OWNER}`} order by response_id`;
-  const row1 = (id, name, phone) => ({ id, at: "2026-12-28T10:00:00.000Z", answers: [["Your name and surname", name], ["Your WhatsApp number", phone], ["Is your phone Android or iPhone?", "iPhone"], ["In which Facebook group did you see my post?", ""]] });
+  const row1 = (id, name, phone) => ({ id, at: "2026-12-28T10:00:00.000Z", answers: [["Your name and surname", name], ["Your WhatsApp number", phone], ["Your email address", "rider@example.com"], ["Is your phone Android or iPhone?", "iPhone"], ["In which Facebook group did you see my post?", ""]] });
   const { key, url } = await script();
   ok(!!key && url?.endsWith("/api/signups"), "no script to connect the form");
   ok(!(await sql`select 1 from travel.signup_key where key = ${key}`).length, "the form's key itself is kept in the database");
   const rows = [row1("a", "Nina Botha", "082 123 4567"), row1("b", "Sam O'Neil <b>", "+264 81 123 4567")];
   ok((await send(key, rows)).remove?.length === 0 && (await all()).length === 2, "sign-ups don't come in");
-  ok((await all())[0].name === "Nina Botha" && (await all())[0].phone === "082 123 4567" && (await all())[0].answers.length === 4, "a sign-up came in wrong");
+  ok((await all())[0].name === "Nina Botha" && (await all())[0].phone === "082 123 4567" && (await all())[0].answers.length === 5, "a sign-up came in wrong");
   await send(key, rows); ok((await all()).length === 2, "the same sign-up comes in twice");
   ok((await send(key, [{ id: "c", at: "never", answers: [] }])).status === 400 && (await send(key, "x")).status === 400 && (await get(null, "/api/signups", { method: "POST", body: "{" })).status === 400, "a wrong message isn't refused");
   ok((await send("x".repeat(43), [row1("c", "Nobody", "1")])).status === 401 && (await all()).length === 2, "sign-ups come in with a wrong key");
