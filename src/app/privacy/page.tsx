@@ -42,7 +42,7 @@ export default function Privacy() {
       <H>When we message on WhatsApp</H>
       <p>My AI assistant, called Carrie, helps me with the test. Carrie is Claude, an AI made by the company Anthropic.</p>
       <List>
-        <li><b>What it does:</b> it sends invitations and welcome messages for me, and it reads and answers the private messages that testers send me. It answers questions about using the app. Complaints, promises, and anything about money or personal matters wait for me.</li>
+        <li><b>What it does:</b> it sends invitations and welcome messages for me, and it reads and answers the private messages that testers send me. If you have a trip planned, it may also write to you first: to help you plan it in the app, just before you leave, and after you&apos;re back. For that it uses the dates you give in our chat. It answers questions about using the app. Complaints, promises, and anything about money or personal matters wait for me.</li>
         <li><b>What it sees:</b> our private chat with its pictures and voice messages, your sign-up answers, and what admins see in the app. The assistant turns voice messages into text, and deletes its copy of the recording afterwards.</li>
         <li><b>If you don&apos;t want this:</b> say so in our chat or by email. From then on, the assistant leaves your chat to me.</li>
       </List>
