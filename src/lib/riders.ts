@@ -405,7 +405,10 @@ export async function activeCounts(): Promise<Counts> {
     const joined = await tx<{ day: string; n: number }[]>`select (joined_at at time zone 'Africa/Johannesburg')::date::text as day, count(*)::int as n from travel.riders
       where joined_at is not null and not blocked and not is_admin group by 1`;
     const byDay = (rows: { day: string; n: number }[]) => Object.fromEntries(rows.map((x) => [x.day, x.n]));
-    return { active: byDay(active), joined: byDay(joined) };
+    // The app goes live before or after db/0036.
+    const [{ there }] = await tx<{ there: boolean }[]>`select to_regclass('travel.active_days') is not null as there`;
+    const saved = there ? await tx<{ day: string; active: number; riders: number }[]>`select day::text as day, active, riders from travel.active_days where day >= ${firstDayNeeded(today())}` : [];
+    return { active: byDay(active), joined: byDay(joined), saved: Object.fromEntries(saved.map(({ day, ...x }) => [day, x])) };
   });
 }
 

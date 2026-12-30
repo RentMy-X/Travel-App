@@ -20,6 +20,8 @@ assert.deepEqual(s.days.filter((d) => d.active != null).map((d) => [d.key, d.act
 assert.deepEqual([s.months.length, s.months[11].key, s.months[11].active, s.months[11].riders, s.months[11].pct, s.months[10].active], [12, "2026-12", 0.8, 2.5, 30, null]);
 s = activeStats({ active: { "2027-01-31": 3 }, joined: { "2026-12-26": 3 } }, "2027-02-01"); // the 1st: the last full day is in the month before
 assert.deepEqual([s.months[11].key, s.months[0].key, s.days[29].pct], ["2027-01", "2026-02", 100]);
+s = activeStats({ active: { "2026-12-29": 1 }, joined: { "2026-12-26": 1 }, saved: { "2026-12-29": { active: 3, riders: 4 } } }, "2026-12-30");
+assert.deepEqual([s.days[29].active, s.days[29].riders, s.days[29].pct], [3, 4, 75]); // saved totals win
 assert.equal(activeStats({ active: {}, joined: {} }, "2027-02-01").days[29].pct, null);
 assert.deepEqual([0, 1, 3, 4, 23, 31, 200].map(ticksFor), [[0, 1], [0, 1], [0, 1, 2, 3], [0, 2, 4], [0, 10, 20, 30], [0, 20, 40], [0, 100, 200]]);
 
@@ -42,6 +44,21 @@ for (const id of [2, 1000]) {
   await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-01-31')`;
 }
+// The totals are kept for good (db/0036). The made-up days are in the future, so they are saved by hand here, twice: the second time changes nothing.
+await sql`delete from travel.active_days`; await sql`select travel.save_active_days('2027-01-31')`; await sql`select travel.save_active_days('2027-01-31')`;
+const [kept] = await sql`select count(*)::int as n, max(active) as active, max(riders) as riders, max(day)::text as last from travel.active_days`;
+assert.deepEqual({ ...kept }, { n: 36, active: 23, riders: 52, last: "2027-01-30" });
+await sql`delete from travel.riders where id between 1010 and 1019`; // ten riders leave: the past stays as it was
+// The trigger: the first time somebody opens the app on a day, the days before it are saved, but never today or later.
+await sql.begin(async (tx) => {
+  await tx`delete from travel.active_days`; await tx`delete from travel.usage`;
+  await tx`insert into travel.usage (rider_id, day) values (1001, '2027-06-01')`;
+  const [t] = await tx`select coalesce(max(day) < (now() at time zone 'Africa/Johannesburg')::date, true) as past, count(*)::int = greatest(0, (now() at time zone 'Africa/Johannesburg')::date - date '2026-12-26') as all from travel.active_days`;
+  assert.deepEqual({ ...t }, { past: true, all: true });
+  throw new Error("undo");
+}).catch((e) => { if (e.message !== "undo") throw e; });
+// The app itself can read the totals, but not change them.
+await sql.begin(async (tx) => { await tx`set local role travel_app`; await tx`select set_config('travel.door', 'open', true)`; assert.equal((await tx`select 1 from travel.active_days`).length, 36); await tx`delete from travel.active_days`; }).then(() => assert.fail("the app can delete totals"), (e) => assert.match(e.message, /permission denied/));
 const server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT)], { env: { ...process.env, CLOCK: "2027-01-31T08:00:00+02:00", NODE_OPTIONS: `--import ${process.cwd()}/test/clock.mjs`, DATABASE_URL: `postgres://travel_app@${PG}/${NAME}`, GEOAPIFY_KEY: "", GEOAPIFY_API_KEY: "" }, stdio: "ignore", detached: true });
 process.on("exit", () => { try { process.kill(-server.pid); } catch { /* gone */ } });
 for (let i = 0; ; i++) { try { if ((await fetch(`${URL0}/api/health`)).ok) break; } catch { /* not yet */ } assert(i < 80, "The app didn't start"); await new Promise((r) => setTimeout(r, 250)); }
@@ -74,6 +91,9 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
 }
 const r = await open(1000, "/admin/active", 390, 844);
 assert(!(await r.locator("body").innerText()).includes("Active yesterday"), "a rider who isn't an admin sees it");
+// The new version before the change of the database: the screen works, but counts only the riders who are still there.
+run("psql", "-d", NAME, "-f", "db/undo/0036_active_days.sql");
+await has(await open(2, "/admin/active", 390, 844), "Active yesterday", "of 42 riders", "31%");
 await browser.close(); await sql.end();
 console.log("Active riders: all good.");
 process.exit(0);
