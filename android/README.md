@@ -1,4 +1,8 @@
-# Trip alerts (Android)
+# Android apps
+
+`app/` is Trip alerts, `store/` the app for Google Play.
+
+## Trip alerts
 
 A small phone app beside the web app: it speaks the fuel stops of one planned day while a navigation app is on the screen or the screen is off. A web page can't do that, because phones stop giving it the position then.
 
@@ -16,3 +20,13 @@ Build and test (Android SDK 36, Java 17 or newer):
 The install file is signed with a key that isn't in this public repository. `TRIP_ALERTS_SIGNING` points to a `signing.properties` with `storeFile`, `storePassword` and `keyAlias`. Always use the same key, or a phone refuses the update. Raise `versionCode` in `app/build.gradle` for every file that is given to a rider.
 
 Fuel stops only for the time being; gravel and twisty roads can follow the same way.
+
+## The app for Google Play
+
+`store/` opens the web app full screen in the phone's own browser (a Trusted Web Activity), so changes to the web app reach riders without a new version. It has no permissions and keeps nothing itself.
+
+- The browser leaves out its address bar only when `public/.well-known/assetlinks.json` in the web app holds the fingerprint of the key the app was signed with. It has the upload key now. Google Play signs with a key of its own: after the first upload, add that fingerprint too (Play Console, App integrity) and put it live before riders install the app.
+- `za.co.motorcycletripplanner` can never change once it is in Google Play. The name under the icon is in `strings.xml`.
+- Another web address: change `site` and `asset_statements` in `strings.xml`, and serve `assetlinks.json` there as well.
+- Upload file: `STORE_SIGNING=<folder>/store-signing.properties ./gradlew :store:bundleRelease`, then `store/build/outputs/bundle/release/store-release.aab`. Raise `versionCode` for every upload.
+- `test/store.sh` tries it on an emulator with Chrome; GitHub does this for every pull request.
