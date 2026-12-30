@@ -21,6 +21,7 @@
     "test:bends": "node --no-warnings --experimental-strip-types test/bends.mjs",
     "test:shorter": "node --no-warnings --experimental-strip-types test/shorter.mjs",
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
+    "test:tripmap": "node test/tripmap.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {
