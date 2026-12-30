@@ -20,14 +20,20 @@ export async function tripWithWeather(id: number) {
   // The database gives ids as text, so they are compared as text.
   const rows = await sql<{ rule_id: number; name: string; qty: number; qty_manual: boolean; removed: boolean }[]>`
     select rule_id, name, qty, qty_manual, removed from travel.trip_items where trip_id = ${id} and source = 'clothing' and rule_id is not null order by sort, id`;
+  // Clothing the rider has as an own item is on the list once, with the rider's own amount.
+  const own = new Map((await sql<{ n: string; qty: number }[]>`select lower(name) as n, qty from travel.trip_items where trip_id = ${id} and source in ('list', 'added') and not removed`).map((r) => [r.n, Number(r.qty)]));
   const byRule = new Map(rows.map((r) => [String(r.rule_id), r]));
   const worked = new Set(clothing.lines.map((l) => String(l.rule.id)));
   const lines: ShownClothing[] = [
     ...clothing.lines.flatMap(({ rule, qty, why }) => {
       const r = byRule.get(String(rule.id));
+      const mine = r ? undefined : own.get(rule.name.toLowerCase());
+      if (mine != null) return [{ id: rule.id, name: rule.name, qty: mine, why: "Your own item" }];
       return r?.removed ? [] : [{ id: rule.id, name: rule.name, qty: Number(r?.qty ?? qty), why: r?.qty_manual ? "Your own amount" : why }];
     }),
     ...rows.filter((r) => !r.removed && !worked.has(String(r.rule_id))).map((r) => ({ id: r.rule_id, name: r.name, qty: Number(r.qty), why: "On your packing list" })),
   ];
-  return { ...t, weather: wx.days, weatherError: wx.error, clothing: { lines, unknownWeather: clothing.unknownWeather } };
+  /** What the app itself would pack, by clothing rule: to go back to after a change by hand. */
+  const amounts = new Map(clothing.lines.map((l) => [String(l.rule.id), l.qty]));
+  return { ...t, weather: wx.days, weatherError: wx.error, clothing: { lines, amounts, unknownWeather: clothing.unknownWeather } };
 }

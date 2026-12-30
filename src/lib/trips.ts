@@ -1,5 +1,6 @@
 import { METRIC, type Units, unitsFor } from "./units";
 import { borderCountries, countryAt } from "./borders";
+import { landNear, roadCrosses } from "./worldBorders";
 import { amountFor, onlyOvernight, CATEGORIES } from "./packing";
 import { borderDayKm, HOURS_SLACK, ownMost, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { rideClock } from "./hours";
@@ -348,11 +349,12 @@ export function involvesBike(trip: Trip, legs: Leg[]): boolean {
   return modes.includes("motorcycle") || modes.includes("moto_support");
 }
 
-/** The trip crosses a border: seen on the planned roads, or from the towns while a day has no road yet. */
+/** The trip crosses a border, anywhere in the world: seen on the planned roads, or from the towns while a day has no road yet. */
 export function crossesBorder(legs: Pick<Leg, "fuel" | "from_place" | "to_place" | "via">[]): boolean {
   return legs.some((l) => {
-    if (l.fuel?.line?.length) return !!borderCountries(l.fuel.line);
-    const lands = [l.from_place, ...l.via, l.to_place].map((p) => countryAt(p.lat, p.lon)).filter(Boolean); // null: at sea or outside Africa
+    const towns = [l.from_place, ...l.via, l.to_place], africa = towns.every((p) => countryAt(p.lat, p.lon));
+    if (l.fuel?.line?.length) return africa ? !!borderCountries(l.fuel.line) : roadCrosses(l.fuel.line);
+    const lands = towns.map((p) => landNear(p.lat, p.lon)).filter(Boolean); // null: at sea
     return new Set(lands).size > 1;
   });
 }
@@ -439,7 +441,15 @@ export function clothingFor(
  * Write clothing lines into the trip's packing list. A packed tick stays, unless more is needed than was packed: then the item is to be packed
  * again. Once the trip is under way, what was packed is what the rider has, so a packed item keeps its amount and its tick.
  */
-export async function syncClothing(tripId: number, lines: ClothingLine[], support: boolean) {
+export async function syncClothing(tripId: number, all: ClothingLine[], support: boolean) {
+  // Clothing that the rider also has on the list as an own item is on it once: the rider's own stays (Jesse, Dec 30). Either tick counts.
+  const own = await sql<{ n: string }[]>`select distinct lower(name) as n from travel.trip_items where trip_id = ${tripId} and source in ('list', 'added') and not removed`;
+  const names = own.map((o) => o.n), lines = all.filter((l) => !names.includes(l.rule.name.toLowerCase()));
+  if (lines.length < all.length) await sql.begin(async (tx) => {
+    await tx`update travel.trip_items o set packed = true from travel.trip_items c where o.trip_id = ${tripId} and o.source in ('list', 'added') and not o.removed
+      and c.trip_id = ${tripId} and c.source = 'clothing' and c.packed and not c.removed and lower(c.name) = lower(o.name)`;
+    await tx`delete from travel.trip_items where trip_id = ${tripId} and source = 'clothing' and not removed and lower(name) = any(${names}::text[])`;
+  });
   const keep = lines.map((l) => l.rule.id);
   const [trip] = await sql<{ start_date: string }[]>`select start_date::text as start_date from travel.trips where id = ${tripId}`;
   const away = !!trip && trip.start_date < today();
@@ -458,7 +468,7 @@ export async function syncClothing(tripId: number, lines: ClothingLine[], suppor
 
 export async function tripItems(tripId: number): Promise<TripItem[]> {
   return sql<TripItem[]>`
-    select ti.*, pi.times_packed, pi.times_unused
+    select ti.*, pi.times_packed, pi.times_unused, pi.default_id
     from travel.trip_items ti left join travel.packing_items pi on pi.id = ti.item_id
     where ti.trip_id = ${tripId} and not ti.removed
     order by coalesce(array_position(${CATEGORIES}::text[], ti.category), 99), ti.category, ti.sort, ti.name`;
@@ -467,7 +477,7 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
 /**
  * Keep a trip's packing list in step with the rider's own list, whenever the list or the morning reminder is opened.
  * - A trip that isn't being packed for yet moves to the new list of Dec 26 once. A trip with ticks keeps its list as it is.
- * - Border items come and go with the route, which is only known after the days are planned.
+ * - Border items come and go with the route, which is only known after the days are planned, and camping gear with the nights.
  * Items the rider added, ticked or took off are left alone.
  */
 export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
@@ -484,10 +494,12 @@ export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
     if (move && (trip.start_date <= today() || rows.some((r) => r.packed))) return;
     const fits = new Map(fit.map((i) => [String(i.id), i]));
     // These follow the route and the dates, which can still change: papers for a border, and what is only for a night away.
-    const follow = new Set(master.filter((i) => i.border || onlyOvernight(i.name)).map((i) => String(i.id)));
+    const follow = new Set(master.filter((i) => i.border || onlyOvernight(i.name) || i.accommodations.includes("Camping")).map((i) => String(i.id)));
     for (const r of rows) {
-      if (r.source === "clothing" || r.packed || r.removed) continue;
       const i = fits.get(String(r.item_id));
+      // Hidden by the app when it didn't fit any more, and it fits again.
+      if (r.removed && !r.taken_off && i && follow.has(String(r.item_id)) && r.source !== "clothing") await tx`update travel.trip_items set removed = false, location = ${locationFor(i.default_location, support, i.bike_ok)} where id = ${r.id}`;
+      if (r.source === "clothing" || r.packed || r.removed) continue;
       if (r.source !== "list") {
         if (move && i) await tx`update travel.trip_items set category = ${i.category}, sort = ${i.sort}, important = ${i.important} where id = ${r.id}`;
       } else if (!i) {
