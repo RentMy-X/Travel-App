@@ -18,7 +18,7 @@ export default function Privacy() {
   return (
     <main className="mx-auto -mb-28 max-w-xl space-y-3 px-5 pt-7 pb-[calc(56px+env(safe-area-inset-bottom))] text-[17px] leading-normal break-words">
       <h1 className="text-[40px] leading-none font-extrabold tracking-tight">Privacy</h1>
-      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 29 December 2026</p>
+      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 30 December 2026</p>
 
       <section className="space-y-2 rounded-2xl bg-sand p-4">
         <h2 className="h2">In short</h2>
@@ -35,8 +35,8 @@ export default function Privacy() {
       <p>Jesse Rowe runs this app and is responsible for your details. For any question or request about them, write to <b>{EMAIL}</b>.</p>
 
       <H>When you sign up for the test</H>
-      <p>The sign-up form asks for your name, WhatsApp number, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
-      <p>Your answers are only used to choose testers and to contact them about the test, on WhatsApp. They aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
+      <p>The sign-up form asks for your name, WhatsApp number, email address, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
+      <p>Your answers are only used to choose testers and to contact them about the test, on WhatsApp or by email. If a test version comes to the Google Play Store, the email address is also used to give Android riders access to it. The answers aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
       <p>The answers are kept in Google Forms, with a copy in the app that only an admin can open.</p>
 
       <H>When we message on WhatsApp</H>
