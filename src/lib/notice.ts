@@ -14,7 +14,7 @@ export const NOTICE = {
     ["Borders:", "the app doesn't check opening hours, visas or the papers you need. Check those before you leave."],
   ],
   decide: ["On the road, you decide.", "If a road or a distance doesn't feel safe, stop or turn around, whatever the app says. Don't use the app while you ride."],
-  report: 'Is something wrong or unclear? Tap "Report a problem" in Settings or on a trip.',
+  report: 'Is something wrong or unclear? Tap "Report a problem" in My Settings or on a trip.',
   button: "I understand and accept",
 };
 
