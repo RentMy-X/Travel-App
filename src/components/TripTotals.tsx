@@ -8,12 +8,12 @@ import { units } from "@/lib/myUnits";
 
 type Trip = Pick<NonNullable<Awaited<ReturnType<typeof loadTrip>>>, "trip" | "legs" | "stays">;
 
-/** The lines under the trip's name, the same on Route and Trip details: the route, then the dates. */
+/** The lines under the trip's name, the same on Route and Trip Settings: the route, then the dates. */
 export function TripSub({ route, start, end, choosing }: { route: string; start: string; end: string; choosing?: boolean }) {
   return <>{route && <span className="block">{route}</span>}<span className="block">{isUndated(start) ? fmtRangeDays(start, end, choosing) : fmtRange(start, end)}</span></>;
 }
 
-/** The trip in numbers, the same on Route and Trip details (Jesse, Dec 26): distances, kind of trip, days until it starts, and the pace. */
+/** The trip in numbers, the same on Route and Trip Settings (Jesse, Dec 26): distances, kind of trip, days until it starts, and the pace. */
 export default async function TripTotals({ t: { trip, legs, stays }, limitOf }: { t: Trip; limitOf: Awaited<ReturnType<typeof dayLimits>> }) {
   const u = await units();
   const start = iso(trip.start_date), end = iso(trip.end_date);

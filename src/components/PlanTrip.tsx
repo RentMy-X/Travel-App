@@ -374,7 +374,7 @@ export default function PlanTrip({ bikes, dayKm, maxHours, recent, home }: {
                   <span className="min-w-0 flex-1"><span className="block text-[17px] leading-snug font-semibold">{bike?.name}</span><span className="block text-[15px] text-muted">{u.d(full)} a day at most</span></span>
                   {bikes.length > 1 && <span className="font-semibold text-sea-dark">{pickBike ? "Close" : "Change"}</span>}
                 </button>
-              ) : <p className="py-3">You have no motorcycle in the app yet. <Link href="/settings" className="font-semibold text-sea-dark">Add one in Settings</Link>.</p>}
+              ) : <p className="py-3">You have no motorcycle in the app yet. <Link href="/settings" className="font-semibold text-sea-dark">Add one in My Settings</Link>.</p>}
               {pickBike && (
                 <div className="space-y-2.5 pb-4">
                   {bikes.map((b) => <Option key={b.id} on={b.id === p.bikeId} pick={() => { set({ bikeId: b.id }); setPickBike(false); }} title={b.name} sub={`${u.d(dayKm[String(b.id)])} a day at most`} />)}

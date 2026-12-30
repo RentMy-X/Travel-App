@@ -26,7 +26,7 @@ export default function LevelForm({ level, chosen }: { level: Level; chosen: boo
       </button>
       {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
       {saved && <p role="status" className="font-semibold">Saved. You ride as: {levelName(pick)}.</p>}
-      <p className="muted">For all your trips. Days that become too long are marked. A group has its own level, in Trip details.</p>
+      <p className="muted">For all your trips. Days that become too long are marked. A group has its own level, in Trip Settings.</p>
     </div>
   );
 }
