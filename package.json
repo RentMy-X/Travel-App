@@ -12,6 +12,7 @@
     "test:country": "node --no-warnings --experimental-strip-types test/country.mjs && node test/where.mjs",
     "test:active": "node --no-warnings --experimental-strip-types test/active.mjs",
     "test:onescreen": "node test/onescreen.mjs",
+    "test:default": "node test/defaultbike.mjs",
     "test:names": "node --experimental-strip-types test/names.mjs",
     "test:sort": "node test/sort.mjs",
     "test:units": "node --experimental-strip-types test/units.mjs",
@@ -25,8 +26,7 @@
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
     "test:tripmap": "node test/tripmap.mjs",
     "test:daymap": "node test/daymap.mjs",
-    "test:switch": "test/switch.sh",
-    "test:default": "node test/defaultbike.mjs"
+    "test:switch": "test/switch.sh"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
