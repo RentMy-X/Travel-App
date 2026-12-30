@@ -4,7 +4,7 @@ import { daysBetween } from "@/lib/dates";
 import { days, short } from "@/lib/tripSteps";
 import { loadTrip, options } from "@/lib/trips";
 
-/** Sleeping and activities, from Trip details. */
+/** Sleeping and activities, from Trip Settings. */
 export default async function Sleep({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params, t = await loadTrip(+id);
   if (!t) notFound();

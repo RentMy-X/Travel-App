@@ -104,7 +104,7 @@ export default function Privacy() {
       </List>
 
       <H>Deleting your details</H>
-      <p>In the app, go to Settings, then Your account, to delete your login, trips and bikes. This can&apos;t be undone. Tips that were already approved stay for other riders, without a link to you.</p>
+      <p>In the app, go to My Settings, then Your account, to delete your login, trips and bikes. This can&apos;t be undone. Tips that were already approved stay for other riders, without a link to you.</p>
       <p>Your sign-up answers, your number in my contacts and our WhatsApp messages are separate from your account. Ask for those to be deleted at <b>{EMAIL}</b>.</p>
 
       <H>What stays on your phone</H>

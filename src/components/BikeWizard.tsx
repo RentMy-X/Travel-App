@@ -64,7 +64,7 @@ export default function BikeWizard() {
   };
   return (
     <div className="-mb-28 flex min-h-dvh flex-col">
-      <ScreenHead title={["Add your bike", "How far on a full tank?", "How far in one day?"][step]} sub={step ? name.trim() : "You can add more bikes later, in Settings."} onBack={step ? () => go(step - 1) : undefined} />
+      <ScreenHead title={["Add your bike", "How far on a full tank?", "How far in one day?"][step]} sub={step ? name.trim() : "You can add more bikes later, in My Settings."} onBack={step ? () => go(step - 1) : undefined} />
       <div role="img" aria-label={`Step ${step + 1} of 3`} className="mx-auto flex w-full max-w-xl gap-1.5 px-5 pt-1 pb-3">
         {[0, 1, 2].map((k) => <span key={k} className={`h-1.5 flex-1 rounded-full ${k <= step ? "bg-sea" : "bg-line"}`} />)}
       </div>
