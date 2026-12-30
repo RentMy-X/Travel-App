@@ -8,6 +8,7 @@ import { activeStats } from "@/lib/active";
 import { finished, testers } from "@/lib/beta";
 import { fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
+import { LEFT } from "@/lib/left";
 import { townList } from "@/lib/names";
 import { activeCounts, admin, hasAccepted, listAgreements, listRiders } from "@/lib/riders";
 import { listSignups, whereRidersLive } from "@/lib/signups";
@@ -50,7 +51,7 @@ export default async function Admin() {
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />
         </section>
         <section>
-          {([["Riders", riders.filter((r) => r.joined)], ["Invited, not joined yet", riders.filter((r) => !r.joined)]] as const).map(([title, list]) => list.length > 0 && <OpenList key={title} id={`admin-${title}`} title={title} count={list.length}>{list.map((r) => {
+          {([["Riders", riders.filter((r) => r.joined && !r.betaOut)], ["Invited, not joined yet", riders.filter((r) => !r.joined)], [LEFT, riders.filter((r) => r.joined && r.betaOut)]] as const).map(([title, list]) => list.length > 0 && <OpenList key={title} id={`admin-${title}`} title={title} count={list.length}>{list.map((r) => {
             const sub = !r.joined ? (r.link ? "Invited, link not used yet" : "Invited, link out of date") : [r.blocked && "Blocked", r.is_admin && "Admin", `Joined ${fmtDay(r.joined, { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean).slice(0, 2).join(", ");
             return r.id === me.id
               ? <div key={r.id} className="row active:!bg-transparent"><RowBody icon="user" title={r.name} sub="Admin, this is you" right={<span />} /></div>

@@ -91,7 +91,7 @@ const ACTIONS = {
   login: more({ door: true }, () => ["nobody@example.com", "wrong password"]), join: more({ door: true }, () => ["x".repeat(43), "a@example.com", "a long password"]), spareKey: more({ door: true }, () => ["wrong", "a@example.com", "a long password"]),
   leave: more({ self: true, last: true }, () => [false], () => [true]), changeMyLogin: more({ self: true }, () => ["wrong password", { email: "taken@example.com" }]), deleteMyAccount: more({ self: true }, () => ["wrong password"]),
   understood: more({ self: true }, () => [1]), confirmMyEmail: more({ self: true }, () => ["taken@example.com", "wrong password"]), tourDone: more({ self: true }, () => []), saveFirstBike: more({ self: true }, () => [{ name: "Bike", icon: "classic", color: "red", max: 300, refuel: 200, day: 300 }]),
-  invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
+  invite: more({ admin: true }, () => ["Taken over"]), freshLink: more({ admin: true }, (o) => [o / 1000]), block: more({ admin: true }, (o) => [o / 1000, true]), betaOut: more({ admin: true }, (o) => [o / 1000, true]), makeAdmin: more({ admin: true }, (o) => [o / 1000, true]), remove: more({ admin: true }, (o) => [o / 1000]),
   judgeTip: more({ admin: true }, (o, seen) => [o + 1, seen, true]), judgeRoad: more({ admin: true }, (o) => [o + 1, true]),
   thanked: more({ reads: true }, (o) => [[o + 4], [o + 2]]), answerTip: more({ reads: true }, (o) => [o + 1, true], (o) => [o + 4, false, "nonsense", "Taken over"]), settleDispute: more({ admin: true }, () => [OTHER + 4, "2100-01-01", true]),
   saveTownName: more({ admin: true }, () => [2, null, "Taken over", "Port Elizabeth"], () => [0, { map: "Clarens", lat: -28.51, lon: 28.42 }, "Taken over", "Clarens"]), removeTownName: more({ admin: true }, () => [3]),
@@ -168,7 +168,7 @@ const from = (name, o) => {
   const p = w.find((x) => !x.includes("[")) ?? w[0];
   return p.replace("/trips/[id]", `/trips/${o + 1}`).replace("/pack/off/[item]", `/pack/off/${o + 1}`).replace("[leg]", o + 1).replace("[n]", "1").replace("[id]", o + 1).replace("[token]", "x".repeat(43));
 };
-const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, welcome, country, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
+const row = async (id) => JSON.stringify(await sql`select id, name, email, password, is_admin, blocked, beta_out, welcome, country, (select count(*) from travel.links l where l.rider_id = r.id) as links, (select count(*) from travel.sessions s where s.rider_id = r.id) as phones from travel.riders r where id = ${id}`);
 const state = async () => ({ ...(await snapshot(sql, 2)), rider: [await row(2)], defaults: [JSON.stringify(await sql`select * from travel.default_items order by id`)], names: [JSON.stringify(await sql`select * from travel.town_names order by id`)], signups: [JSON.stringify(await sql`select id, response_id, name, phone, answers, status, invited_id, country from travel.signups order by id`), JSON.stringify(await sql`select key from travel.signup_key`)] });
 const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSON.stringify(b[t]));
 await signups();
@@ -488,9 +488,21 @@ if (!appOnly) {
   const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
   ok(links.length === 1 && (await sql`select 1 from travel.riders where name = 'Nina Botha'`).length === 1, "two taps on Invite make two invitations, or none");
   ok((await get(token(4), `/admin/signups/${nina.id}`)).text.includes("not joined yet"), "an invited rider isn't shown as invited");
+  const [{ rider }] = await sql`select invited_id::int as rider from travel.signups where id = ${nina.id}`, says2 = async (u) => (await get(token(4), u)).text.replaceAll("<!-- -->", "");
+  ok((await act(token(4), "betaOut", [rider, true], `/admin/rider/${rider}`)).text.includes("Only a rider who has joined"), "somebody who hasn't joined is taken out of the test");
   await act(token(4), "judgeSignup", [nina.id, "declined"], "/admin/signups"); ok((await all())[0].status === "waiting", "an invited rider can be declined");
   await act(null, "join", [links[0], "nina@example.com", "a good long password"], "/login");
   ok((await get(token(4), `/admin/signups/${nina.id}`)).text.includes("Joined. Signed up"), "a rider who joined isn't shown as joined");
+  // Out of the test: another group, nothing for testers any more, and everything else as before. Then back in.
+  const n9 = (await act(null, "login", ["nina@example.com", "a good long password"], "/login")).token, OUT = "Removed or left the test", total = async () => Number(/(\d+) riders?</.exec(await says2("/settings"))?.[1]);
+  ok(!!n9 && (await get(n9, "/beta-test")).status === 200, "a tester can't see the beta test"); const was = await total();
+  await act(n9, "betaOut", [3, true], "/settings"); ok(!(await sql`select 1 from travel.riders where beta_out`).length, "a rider takes somebody out of the test");
+  await act(token(4), "betaOut", [rider, true], `/admin/rider/${rider}`);
+  ok((await says2(`/admin/signups/${nina.id}`)).includes(`${OUT}. Signed up`) && (await says2("/admin")).includes(`${OUT} (1)`) && (await total()) === was - 1 && !(await says2("/admin/beta")).includes("Nina Botha"), "a rider who is out isn't in the group, or still counts as a tester");
+  const can = [(await get(n9, "/settings")).status, (await get(n9, "/beta-test")).text.includes("Plan a real trip")].join();
+  ok(can === "200,false" && !!(await act(null, "login", ["nina@example.com", "a good long password"], "/login")).token, `a rider who is out of the test can't use the app, or is still asked for the test (${can})`);
+  await act(token(4), "betaOut", [rider, false], `/admin/rider/${rider}`);
+  ok((await says2(`/admin/signups/${nina.id}`)).includes("Joined. Signed up") && (await total()) === was && (await get(n9, "/beta-test")).status === 200, "a rider who is put back isn't a tester again");
   // Deleted here: nothing personal is left, Google is told to delete it, and it doesn't come back.
   await act(token(4), "removeSignup", [sam.id], "/admin/signups");
   ok(!/Neil|264/.test(JSON.stringify(await sql`select * from travel.signups`)), "a deleted sign-up left something");

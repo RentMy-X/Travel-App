@@ -27,7 +27,7 @@ export default function SignupAdmin({ id, name, state, rider, phone }: { id: num
       <Problem>{error}</Problem>
       {url && <LinkReady name={first} url={url} kind="invite" phone={phone ?? ""} />}
       {url && !phone && <p className="text-[15px] leading-snug text-muted">The number can&apos;t be used as it was typed, so you choose the chat in WhatsApp yourself.</p>}
-      {!url && state !== "joined" && (
+      {!url && state !== "joined" && state !== "left" && (
         <section className="space-y-2.5">
           <button type="button" className="btn w-full" disabled={pending} onClick={() => (state === "invited" ? again() : link(() => inviteFromSignup(id)))}>{pending ? <Busy>One moment</Busy> : state === "invited" ? "Make a new invitation" : `Invite ${first}`}</button>
           {state !== "invited" && (
