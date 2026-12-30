@@ -22,7 +22,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     const c = await fuelContext(+id);
     if ("error" in c || !c.fuel) return NextResponse.json({});
     const f = c.fuel, { fixes } = c.tips, bends = measureAgain(f), surface = lookAgain(f, fixes), time = timeAgain(f), shorter = lookAtShorter(f, fixes);
-    if (!bends && !surface && !time && !shorter) return NextResponse.json({});
+    // Another screen of the same day has just looked it up: this one was made before that, so it has to be shown again.
+    if (!bends && !surface && !time && !shorter) return NextResponse.json({ done: true });
     if (shorter) {
       // The road that the rider can still choose. When the map service now gives another one, its surface counts as unknown.
       const a = f.route_alt!, line = await otherRoad(c.points, f).catch(() => null);
