@@ -5,6 +5,7 @@ import { tripWithWeather } from "@/lib/tripview";
 import { hasSupport, rarelyUsed, syncList, tripItems, tripModes } from "@/lib/trips";
 import { eachDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
+import SavePdf from "@/components/SavePdf";
 import { RowBody, Screen, ScreenHead } from "@/components/Screen";
 import Icon from "@/components/Icon";
 import { me } from "@/lib/riders";
@@ -50,6 +51,7 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
             </ul>
           </details>
         )}
+        <div><SavePdf tripId={+id} kind="packing" /></div>
         <PackList
           tripId={+id}
           group={!!t.trip.is_group}
