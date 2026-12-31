@@ -47,11 +47,10 @@ export default async function Settings() {
             icon={v.kind === "motorcycle" ? <BikeIcon kind={v.icon} color={v.icon_color} className="h-8 w-[52px] shrink-0" /> : <VanIcon className="h-8 w-[52px] shrink-0" />}
             sub={`${v.kind === "motorcycle" ? `${u.d(v.max_day_km ?? dayKm)} a day, fuel every ${u.d(v.refuel_km)}` : `Car, fuel every ${u.d(v.refuel_km)}`}${v.active ? "" : ", hidden"}`} />
         ))}
-        <RowLink href="/settings/more/hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
         <div className="border-t border-line"><Link href="/settings/vehicle/new" className="lnk">{allModes ? "Add a vehicle" : "Add a motorcycle"}</Link></div>
       </section>
       <section>
-        <h2 className="h2 mb-2">What the app remembers</h2>
+        <RowLink href="/settings/more/hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
         <RowLink href="/settings/packing" title="Packing list" sub={`Everything you pack, ${n.items} item${n.items === 1 ? "" : "s"}`} />
         <RowLink href="/settings/choices" title="Activities and places to sleep" />
         <RowLink href="/settings/skipped" title="Skipped Refueling Points" sub={n.skipped ? `${n.skipped} skipped` : "None"} />

@@ -10,19 +10,29 @@ import { createRequire, registerHooks } from "node:module";
 import postgres from "postgres";
 
 registerHooks({ resolve: (s, c, next) => next(/^\.\/\w+$/.test(s) && c.parentURL?.includes("/src/lib/") ? `${s}.ts` : s, c) });
-const { activeStats, ticksFor } = await import("../src/lib/active.ts");
+const { activeStats: stats, ticksFor } = await import("../src/lib/active.ts");
+const named = (list) => ({ days: list[0].slots, months: list[4].slots, today: list[1].slots[29], week: list[2], month: list[3], year: list[4] });
+const activeStats = (c, now) => named(stats(c, now, true)), later = (c, now) => named(stats(c, now));
 
 // ---------- The counting ----------
 let s = activeStats({ active: { "2026-12-26": 1, "2026-12-29": 2, "2026-12-30": 5 }, joined: { "2026-12-26": 2, "2026-12-29": 2, "2026-12-30": 9 } }, "2026-12-30");
 const last = s.days[29];
-assert.deepEqual([last.active, last.riders, last.pct, last.title, s.today], [2, 4, 50, "yesterday", 5]); // today's riders don't count for yesterday
+assert.deepEqual([last.active, last.riders, last.pct, last.title, s.today.active], [2, 4, 50, "yesterday", 5]); // today's riders don't count for yesterday
 assert.deepEqual(s.days.filter((d) => d.active != null).map((d) => [d.key, d.active, d.riders]), [["2026-12-26", 1, 2], ["2026-12-27", 0, 2], ["2026-12-28", 0, 2], ["2026-12-29", 2, 4]]); // nothing before logins existed
-assert.deepEqual([s.months.length, s.months[11].key, s.months[11].active, s.months[11].riders, s.months[11].pct, s.months[10].active], [12, "2026-12", 0.8, 2.5, 30, null]);
+assert.deepEqual([s.months.length, s.months[11].key, s.months[11].active, s.months[11].riders, s.months[11].pct, s.months[10].active], [12, "2026-12", 1, 3, 30, null]);
 s = activeStats({ active: { "2027-01-31": 3 }, joined: { "2026-12-26": 3 } }, "2027-02-01"); // the 1st: the last full day is in the month before
 assert.deepEqual([s.months[11].key, s.months[0].key, s.days[29].pct], ["2027-01", "2026-02", 100]);
 s = activeStats({ active: { "2026-12-29": 1 }, joined: { "2026-12-26": 1 }, saved: { "2026-12-29": { active: 3, riders: 4 } } }, "2026-12-30");
 assert.deepEqual([s.days[29].active, s.days[29].riders, s.days[29].pct], [3, 4, 75]); // saved totals win
 assert.equal(activeStats({ active: {}, joined: {} }, "2027-02-01").days[29].pct, null);
+// Without riders on their first day, as the page opens (Jesse, Dec 31).
+s = later({ active: { "2026-12-26": 2, "2026-12-28": 1, "2026-12-29": 3, "2026-12-30": 5 }, joined: { "2026-12-26": 2, "2026-12-29": 2, "2026-12-30": 4 } }, "2026-12-30");
+assert.deepEqual(s.days.slice(26).map((d) => [d.active, d.riders, d.pct, d.fresh]), [[0, 0, null, 2], [0, 2, 0, 0], [1, 2, 50, 0], [1, 2, 50, 2]]);
+assert.deepEqual([s.week.average.active, s.week.average.riders, s.week.slots.length, s.month.average.active, s.year.average.pct, s.today.title], [1, 2, 7, 1, 33, "today so far"]); // only the days with logins count
+assert.deepEqual([s.today.active, s.months[11].active, s.months[11].riders, s.months[11].pct], [1, 1, 2, 33]);
+// Two joined on the 28th and one of them has left since: the saved totals still know.
+s = later({ active: {}, joined: { "2026-12-26": 5, "2026-12-28": 1 }, saved: { "2026-12-26": { active: 5, riders: 5 }, "2026-12-27": { active: 3, riders: 5 }, "2026-12-28": { active: 4, riders: 7 }, "2026-12-29": { active: 2, riders: 6 } } }, "2026-12-30");
+assert.deepEqual(s.days.slice(26).map((d) => [d.active, d.riders, d.fresh]), [[0, 0, 5], [3, 5, 0], [2, 5, 2], [2, 6, 0]]);
 assert.deepEqual([0, 1, 3, 4, 23, 31, 200].map(ticksFor), [[0, 1], [0, 1], [0, 1, 2, 3], [0, 2, 4], [0, 10, 20, 30], [0, 20, 40], [0, 100, 200]]);
 
 // ---------- The screen ----------
@@ -75,25 +85,30 @@ const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: tru
 const has = async (p, ...texts) => { const t = await p.locator("body").innerText(); for (const x of texts) assert(t.includes(x), `"${x}" isn't on the screen:\n${t}`); };
 
 const a = await open(2, "/admin", 390, 844);
-await has(a, "Active riders", "23 of 52 yesterday, 44%"); await shot(a, "1-admin");
-for (const [width, height] of [[390, 844], [360, 740]]) {
+await has(a, "Active riders", "22 of 51 yesterday, 43%"); await shot(a, "1-admin");
+for (const [width, height] of [[384, 741], [360, 740]]) {
   const p = await open(2, "/admin/active", width, height);
-  await has(p, "Active yesterday", "of 52 riders", "44%", "Today so far: 9 riders", "2 Jan", "30 Jan"); await shot(p, `2-days-${width}`);
-  const over = await p.evaluate(() => { const nav = document.querySelector("nav a[href=\"/trips/new\"]").getBoundingClientRect().top; return Math.max(...[...document.querySelectorAll("main p, main svg")].map((e) => e.getBoundingClientRect().bottom)) - nav; });
-  assert(over <= 0, `On ${width} x ${height} the screen is ${Math.round(over)} px too long`);
-  assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "wider than the phone");
-  const box = await p.locator("svg[role=img]").first().boundingBox();
-  await p.touchscreen.tap(box.x + (box.width * (308 / 30) * 8.5) / 350, box.y + 60); // 9 January
-  await has(p, "Active on Sat, 9 Jan", "of 28 riders", "50%"); await shot(p, `3-picked-${width}`);
-  await p.getByRole("button", { name: "Last 12 months" }).tap();
-  await has(p, "Active per day in January", "on average"); await shot(p, `4-months-${width}`);
+  const fits = async (what) => { const over = await p.evaluate(() => { const nav = document.querySelector("nav a[href=\"/trips/new\"]").getBoundingClientRect().top; return Math.max(...[...document.querySelectorAll("main p, main svg")].map((e) => e.getBoundingClientRect().bottom)) - nav; });
+    assert(over <= 0, `${what}: on ${width} x ${height} the screen is ${Math.round(over)} px too long`); assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${what}: wider than the phone`); };
+  await has(p, "Active yesterday", "of 51 riders, 1 first-time left out", "43%", "2 Jan", "30 Jan"); await fits("Yesterday"); await shot(p, `2-yesterday-${width}`);
+  const add = p.getByRole("button", { name: "Add first-time users" }), pick = (label) => p.getByLabel("Period").selectOption({ label });
+  assert.equal(await add.getAttribute("aria-pressed"), "false", "the button starts on");
+  await add.tap(); await has(p, "of 52 riders", "44%"); await shot(p, `3-added-${width}`);
+  const box = await p.locator("svg[role=img]").first().boundingBox(), ninth = () => p.touchscreen.tap(box.x + (box.width * (308 / 30) * 8.5) / 350, box.y + 60); // 9 January
+  await ninth(); await has(p, "Active on Sat, 9 Jan", "of 28 riders", "50%"); await shot(p, `4-picked-${width}`);
+  await ninth(); await has(p, "Active yesterday");
+  await pick("Today"); await has(p, "Active today so far", "of 42 riders", "21%", "31 Jan"); await fits("Today"); await shot(p, `5-today-${width}`);
+  await pick("Last 7 days"); await has(p, "Active per day, on average", "\n18\n", "of 49 riders", "37%", "24 Jan", "30 Jan"); await fits("7 days"); await shot(p, `6-week-${width}`);
+  await add.tap(); await has(p, "\n17\n", "of 48 riders", "36%");
+  await pick("Last 30 days"); await has(p, "Active per day, on average", "of 33 riders"); await fits("30 days"); await shot(p, `7-month-${width}`);
+  await pick("Last 12 months"); await has(p, "Active per day, on average"); await fits("12 months"); await shot(p, `8-year-${width}`);
   assert.deepEqual(p.errors, []);
 }
 const r = await open(1000, "/admin/active", 390, 844);
 assert(!(await r.locator("body").innerText()).includes("Active yesterday"), "a rider who isn't an admin sees it");
 // The new version before the change of the database: the screen works, but counts only the riders who are still there.
 run("psql", "-d", NAME, "-f", "db/undo/0036_active_days.sql");
-await has(await open(2, "/admin/active", 390, 844), "Active yesterday", "of 42 riders", "31%");
+await has(await open(2, "/admin/active", 390, 844), "Active yesterday", "of 41 riders, 1 first-time left out", "29%");
 await browser.close(); await sql.end();
 console.log("Active riders: all good.");
 process.exit(0);

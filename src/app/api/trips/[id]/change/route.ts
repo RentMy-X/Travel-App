@@ -13,7 +13,7 @@ import { withProgress } from "@/lib/progress";
 import { Pause, TooLong } from "@/lib/suggestStops";
 import { clearTownWork, nightsKept, type Run } from "@/lib/townWork";
 import { dayLimits, loadTrip } from "@/lib/trips";
-import { owns } from "@/lib/own";
+import { edits } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { units } from "@/lib/myUnits";
 
@@ -33,7 +33,7 @@ const no = (error: string, status: number) => Response.json({ error }, { status 
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!(await owns("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
+  if (!(await edits("trips", id))) return Response.json({ error: "That trip no longer exists." }, { status: 404 });
   return withProgress(req, (run) => changeTrip(req, id, run));
 }
 
