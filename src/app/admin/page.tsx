@@ -4,7 +4,7 @@ import Icon from "@/components/Icon";
 import { NewSignups } from "@/components/NewSignups";
 import OpenList from "@/components/OpenList";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
-import { activeStats } from "@/lib/active";
+import { yesterday } from "@/lib/active";
 import { finished, testers } from "@/lib/beta";
 import { fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
@@ -25,7 +25,7 @@ export default async function Admin() {
   const n = waiting.reduce((x, r) => x + r.n, 0);
   const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = await testers(), warned = await listAgreements();
-  const last = activeStats(await activeCounts(), today()).days[29];
+  const last = yesterday(await activeCounts(), today());
   const live = (await whereRidersLive())?.joined, top = live?.groups[0];
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
