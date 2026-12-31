@@ -18,7 +18,7 @@ import BetaBox, { BetaRow } from "@/components/BetaBox";
 import { NotTester } from "@/components/BetaBar";
 import { myTest } from "@/lib/beta";
 import SortTrips from "@/components/SortTrips";
-import { isTripSort, sortTrips } from "@/lib/sortTrips";
+import { DEFAULT_SORT, isTripSort, sortTrips } from "@/lib/sortTrips";
 import ThanksBox from "@/components/ThanksBox";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
@@ -38,12 +38,13 @@ export default async function Home() {
   if ((await rider()).welcome !== "done") redirect("/welcome");
   await fixSavedNames();
   const all = await allModesOn();
-  const rows = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number; planned_at: Date; km: number | null })[]>`
+  const rows = (await sql<(Trip & { bike_id: number | null; support: boolean; versions: number; planned_at: Date; edited_at: Date; km: number | null })[]>`
     select t.*,
            (select l.vehicle_id from travel.legs l where l.trip_id = t.id and l.mode in ('motorcycle', 'moto_support') order by l.seq limit 1) as bike_id,
            exists (select 1 from travel.legs l where l.trip_id = t.id and (l.mode = 'moto_support' or l.support_vehicle_id is not null)) as support,
            (select count(*)::int from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as versions,
            (select min(n.created_at) from travel.trips n where coalesce(n.family_id, n.id) = coalesce(t.family_id, t.id)) as planned_at,
+           greatest(t.created_at, (select s.value::timestamptz from travel.settings s where s.rider_id = t.rider_id and s.key = 'edited:' || t.id)) as edited_at,
            -- The trip's distance, once every riding day has its route.
            (select case when bool_and(l.fuel->>'route_km' is not null) then sum((l.fuel->>'route_km')::numeric)::float8 end from travel.legs l where l.trip_id = t.id and l.mode <> 'air') as km
     from travel.trips t
@@ -56,7 +57,7 @@ export default async function Home() {
   const titles = new Map(rows.map((x) => [String(x.id), tripTitles(x.name, x.direction, legRows.filter((l) => String(l.trip_id) === String(x.id)))]));
   const trips = rows.map((x) => ({ ...x, title: titles.get(String(x.id))!.title }));
   const [saved] = await sql<{ value: string }[]>`select value from travel.settings where rider_id = ${await me()} and key = 'trip_sort'`;
-  const by = isTripSort(saved?.value) ? saved.value : "date";
+  const by = isTripSort(saved?.value) ? saved.value : DEFAULT_SORT;
   const t = today();
   // Shown after the name: the bike when there is more than one to choose from, and a support vehicle if there is one.
   const bikes = (await vehicles()).filter((v) => v.kind === "motorcycle");

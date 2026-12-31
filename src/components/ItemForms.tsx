@@ -6,13 +6,22 @@ import type { ItemChange } from "@/app/actions";
 import ActivityEdit from "./ActivityEdit";
 import { Tick } from "./AddForm";
 import CategoryPick from "./CategoryPick";
+import NameBox from "./NameBox";
 import { Busy } from "./Spinner";
 import { useUnits } from "./UnitsProvider";
 import type { ItemView } from "@/lib/itemView";
 import { amountFor, isWeather, orList, UNCATEGORIZED, weatherText } from "@/lib/packing";
 
 /** The questions behind an item's screen, one screen each. Done saves and goes back to the item. */
+export type Form = "amount" | "when" | "limits" | "trips" | "name" | "side";
+export const TITLES: Record<Form, string> = { amount: "How many", when: "When to pack it", limits: "Least and most", trips: "Only on some trips", name: "Name and heading", side: "Bike or vehicle" };
 type P = { item: ItemView; pending: boolean; save: (c: ItemChange) => void; error: string; clear: () => void };
+type Lists = { washing: number; categories: string[]; activities: string[]; /** What removing an activity does. */ notes: Record<string, string> };
+
+export default function ItemForm({ form, washing, categories, activities, notes, ...p }: P & Lists & { form: Form }) {
+  return form === "amount" ? <AmountForm {...p} washing={washing} /> : form === "limits" ? <LimitsForm {...p} /> : form === "trips" ? <TripsForm {...p} /> : form === "side" ? <SideForm {...p} />
+    : form === "name" ? <NameForm {...p} categories={categories} /> : <WhenForm {...p} activities={activities} notes={notes} />;
+}
 const num = (s: string) => parseFloat(s.replace(",", "."));
 
 function Ask({ pending, error, submit, disabled, children }: { pending: boolean; error: string; submit: () => void; disabled?: boolean; children: React.ReactNode }) {
@@ -37,8 +46,8 @@ const Stepper = ({ value, set, label }: { value: number; set: (n: number) => voi
   </div>
 );
 
-export function AmountForm({ item, pending, save, error, clear, washing }: P & { washing: number }) {
-  const { amount } = item, clothes = item.ref?.on === "clothes";
+function AmountForm({ item, pending, save, error, clear, washing }: P & { washing: number }) {
+  const { amount } = item, clothes = !item.trips;
   const [byDays, setByDays] = useState(amount.days_per_item != null);
   const [days, setDays] = useState(String(amount.days_per_item ?? 1));
   const [qty, setQty] = useState(amount.days_per_item == null ? amountFor(amount, 1) : 1);
@@ -79,7 +88,7 @@ export function AmountForm({ item, pending, save, error, clear, washing }: P & {
   );
 }
 
-export function LimitsForm({ item, pending, save, error, clear }: P) {
+function LimitsForm({ item, pending, save, error, clear }: P) {
   const [min, setMin] = useState(String(item.amount.min_qty)), [max, setMax] = useState(item.amount.max_qty != null ? String(item.amount.max_qty) : ""), [extra, setExtra] = useState(String(item.amount.fixed));
   const field = (label: string, val: string, set: (s: string) => void, hint?: string) => (
     <label className="block"><span className="h2 mb-1.5 block">{label}</span><input className="input !w-32" inputMode="numeric" value={val} placeholder={hint} onChange={(e) => { set(e.target.value); clear(); }} /></label>
@@ -92,7 +101,7 @@ export function LimitsForm({ item, pending, save, error, clear }: P) {
   );
 }
 
-export function TripsForm({ item, pending, save, error }: P) {
+function TripsForm({ item, pending, save, error }: P) {
   const [t, setT] = useState(item.trips!), n = [t.border, t.camping, t.support].filter(Boolean).length;
   return (
     <Ask pending={pending} error={error} submit={() => save({ trips: t })}>
@@ -106,11 +115,24 @@ export function TripsForm({ item, pending, save, error }: P) {
   );
 }
 
-export function NameForm({ item, pending, save, error, clear, categories }: P & { categories: string[] }) {
+function SideForm({ item, pending, save, error }: P) {
+  const [bike, setBike] = useState(item.onBike);
+  return (
+    <Ask pending={pending} error={error} submit={() => save({ onBike: bike })}>
+      <fieldset>
+        <legend className="h2 mb-1.5">On a trip with a support vehicle</legend>
+        <Radio name="side" on={bike} label="On the bike" click={() => setBike(true)} /><Radio name="side" on={!bike} label="In the vehicle" click={() => setBike(false)} />
+      </fieldset>
+      <p className="text-[15px] leading-snug text-muted">Without a support vehicle everything goes on the bike.</p>
+    </Ask>
+  );
+}
+
+function NameForm({ item, pending, save, error, clear, categories }: P & { categories: string[] }) {
   const [name, setName] = useState(item.name), [category, setCategory] = useState(item.category);
   return (
     <Ask pending={pending} error={error} disabled={!name.trim() || !category.trim()} submit={() => save({ name, category })}>
-      <label className="block"><span className="h2 mb-1.5 block">What is it?</span><input className="input !text-[17px]" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); clear(); }} /></label>
+      <NameBox value={name} onChange={(n) => { setName(n); clear(); }} />
       <CategoryPick categories={categories} value={category} onChange={(c) => { setCategory(c); clear(); }} />
     </Ask>
   );
@@ -120,7 +142,7 @@ export function NameForm({ item, pending, save, error, clear, categories }: P & 
 const WEATHER = [["cold", "Cold", "Below", 12], ["hot", "Hot", "Above", 25], ["rain", "Rainy", "Chance of rain from", 40]] as const;
 
 /** The weather, and apart from it the activities (Jesse, Dec 31). */
-export function WhenForm({ item, pending, save, error, clear, activities, notes }: P & { activities: string[]; notes: Record<string, string> }) {
+function WhenForm({ item, pending, save, error, clear, activities, notes }: P & { activities: string[]; notes: Record<string, string> }) {
   const u = useUnits(), was = item.when, isTemp = (c: string) => c === "cold" || c === "hot";
   const [cond, setCond] = useState(was.cond);
   const [value, setValue] = useState(isWeather(was.cond) && was.cond_value ? (isTemp(was.cond) ? String(u.deg(was.cond_value)) : was.cond_value) : "");

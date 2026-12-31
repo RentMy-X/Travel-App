@@ -12,7 +12,7 @@ import type { DefaultItem } from "@/lib/types";
 export default async function DefaultItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params, back = "/settings/packing/default";
   if (!(await isAdmin())) redirect("/settings/packing");
-  if (id === "new") return <AddForm to={{ list: "default" }} categories={(await categories()).filter((c) => c !== "Clothing")} back={back} />;
+  if (id === "new") return <AddForm to={{ list: "default" }} activities={await options("activity")} notes={{}} washing={await laundryDays()} categories={(await categories()).filter((c) => c !== "Clothing")} back={back} />;
   const [i] = /^\d+$/.test(id) ? await sql<DefaultItem[]>`select * from travel.default_items where id = ${id}` : [];
   if (!i) notFound();
   return (

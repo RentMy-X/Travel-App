@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import type { Full } from "@/lib/offer";
@@ -33,6 +35,9 @@ const WORLD = [
   { img: "usa", place: "USA", alt: "The app: a riding day in the USA" },
   { img: "europe", place: "Europe", alt: "The app: a riding day in Europe" },
 ];
+
+/** Looked up while the page is built: without all three pictures the page leaves this part out. */
+const READY = WORLD.every((w) => existsSync(join(process.cwd(), "public/beta", `${w.img}.webp`)));
 
 const SignUp = () => <a className={css.btn} href={FORM}>Sign up to test</a>;
 
@@ -112,7 +117,7 @@ export default async function Beta() {
       <main>
         {PARTS.map((p) => (
           <Fragment key={p.img}>
-            {p.img === "pack" && <World />}
+            {READY && p.img === "pack" && <World />}
             <section className={`${css.part} ${p.look}`}>
               <div className={css.in}>
                 <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>

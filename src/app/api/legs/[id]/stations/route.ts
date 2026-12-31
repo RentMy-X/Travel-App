@@ -3,7 +3,7 @@ import { sql } from "@/lib/db";
 import { fuelContext, nextDayTank } from "@/app/actions";
 import { planFuel, stationsInReach } from "@/lib/fuel";
 import type { FuelPlan } from "@/lib/types";
-import { owns } from "@/lib/own";
+import { edits, owns } from "@/lib/own";
 import { units } from "@/lib/myUnits";
 
 // Plain requests, not server actions: looking up stations can take a while and must not hold up other buttons.
@@ -32,7 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await units();
   const { id } = await params;
-  if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
+  if (!(await edits("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });
   const body = (await req.json()) as { action: "skip" | "choose"; stop: number; station: { lat: number; lon: number; label?: string } };
   const c = await fuelContext(+id);
   if ("error" in c) return Response.json({ error: c.error }, { status: 400 });

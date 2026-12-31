@@ -59,7 +59,7 @@ const shot = async (p, n) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }
 const row = (p, name) => p.getByRole("link", { name: new RegExp(name) });
 const tick = (p) => p.getByRole("checkbox", { name: /Default bike/ });
 const open = async (p, name) => { await p.goto(`${URL0}/settings`); await row(p, name).click(); await p.waitForURL(/vehicle/); await p.locator("[name=refuel_km]").waitFor(); };
-const save = async (p) => { await p.getByRole("button", { name: "Save and close" }).click(); await p.waitForURL(/settings$/); await p.getByText("What the app remembers").waitFor(); };
+const save = async (p) => { await p.getByRole("button", { name: "Save and close" }).click(); await p.waitForURL(/settings$/); await p.getByText("Riding hours a day").waitFor(); };
 const marked = (p) => p.locator("a.row", { has: p.getByText("Default", { exact: true }) }).locator("img, svg").count().then(async (n) => (n ? (await p.locator("a.row", { has: p.getByText("Default", { exact: true }) }).innerText()).split("\n")[0].replace(/\s*Default.*/, "") : null));
 
 try {
@@ -93,7 +93,7 @@ try {
   await open(p, "CFMoto 250"); await p.getByLabel("In use or hidden").selectOption("on"); await save(p); assert.equal(await marked(p), null);
 
   // A new bike can be the default straight away; the tick taken off: the first in the list again.
-  await p.goto(`${URL0}/settings/vehicle/new`); await p.locator("[name=name]").fill("Honda CB500X"); await tick(p).check(); await p.getByRole("button", { name: "Next" }).click(); await p.getByRole("button", { name: "Add motorcycle" }).click(); await p.waitForURL(/settings$/); await p.getByText("What the app remembers").waitFor();
+  await p.goto(`${URL0}/settings/vehicle/new`); await p.locator("[name=name]").fill("Honda CB500X"); await tick(p).check(); await p.getByRole("button", { name: "Next" }).click(); await p.getByRole("button", { name: "Add motorcycle" }).click(); await p.waitForURL(/settings$/); await p.getByText("Riding hours a day").waitFor();
   assert.equal(await marked(p), "Honda CB500X"); assert.equal(await starts(p), "Honda CB500X");
   await open(p, "Honda"); await tick(p).uncheck(); await p.getByText("currently the BMW 1250 GS").waitFor(); await save(p); assert.equal(await chosen(), undefined); assert.equal(await starts(p), "BMW 1250 GS");
 
