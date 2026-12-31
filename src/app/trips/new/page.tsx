@@ -3,7 +3,7 @@ import PlanTrip from "@/components/PlanTrip";
 import Wizard from "@/components/Wizard";
 import { sql } from "@/lib/db";
 import { fixSavedNames } from "@/lib/savedNames";
-import { allModesOn, dayLimits, options, vehicles } from "@/lib/trips";
+import { allModesOn, dayLimits, defaultBikeId, options, vehicles } from "@/lib/trips";
 import type { Place } from "@/lib/types";
 import { rider as loggedIn } from "@/lib/riders";
 import { redirect } from "next/navigation";
@@ -19,7 +19,9 @@ export default async function NewTrip() {
   const kinds = await options("kind");
   const activities = await options("activity");
   const accommodation = await options("accommodation");
-  const vs = await vehicles();
+  // The default bike comes first: a new trip starts with the first one.
+  const def = await defaultBikeId(), all = await vehicles();
+  const vs = [...all.filter((v) => String(v.id) === def), ...all.filter((v) => String(v.id) !== def)];
   const allModes = await allModesOn();
   const recentRows = await sql<{ p: Place }[]>`
       select p from (

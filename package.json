@@ -12,6 +12,7 @@
     "test:country": "node --no-warnings --experimental-strip-types test/country.mjs && node test/where.mjs",
     "test:active": "node --no-warnings --experimental-strip-types test/active.mjs",
     "test:onescreen": "node test/onescreen.mjs",
+    "test:default": "node test/defaultbike.mjs",
     "test:names": "node --experimental-strip-types test/names.mjs",
     "test:sort": "node test/sort.mjs",
     "test:units": "node --experimental-strip-types test/units.mjs",

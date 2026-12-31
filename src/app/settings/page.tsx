@@ -8,7 +8,7 @@ import { listSignups } from "@/lib/signups";
 import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
 import { levelName } from "@/lib/levels";
-import { allModesOn, maxDayKm, maxRideHours, riderLevel, vehicles } from "@/lib/trips";
+import { allModesOn, defaultBikeId, maxDayKm, maxRideHours, riderLevel, vehicles } from "@/lib/trips";
 import { units } from "@/lib/myUnits";
 
 export default async function Settings() {
@@ -17,6 +17,8 @@ export default async function Settings() {
   // Only motorcycles: a support vehicle is a yes or no on the trip (Jesse, Dec 27). Cars come back with the air and car trips.
   const allModes = await allModesOn();
   const vs = (await vehicles()).filter((v) => allModes || v.kind === "motorcycle");
+  // Only with a choice of bikes does it matter which one new trips start with.
+  const def = vs.filter((v) => v.active && v.kind === "motorcycle").length > 1 ? await defaultBikeId() : null;
   const dayKm = await maxDayKm();
   const hours = await maxRideHours();
   const { level, chosen } = await riderLevel();
@@ -41,7 +43,7 @@ export default async function Settings() {
       )}
       <section>
         {vs.map((v) => (
-          <RowLink key={v.id} href={`/settings/vehicle/${v.id}`} title={v.name}
+          <RowLink key={v.id} href={`/settings/vehicle/${v.id}`} title={String(v.id) === def ? <>{v.name} <span className="ml-1 inline-block rounded-full bg-sand px-2.5 py-0.5 align-[2px] text-[13px] leading-snug font-semibold text-sea-dark">Default</span></> : v.name}
             icon={v.kind === "motorcycle" ? <BikeIcon kind={v.icon} color={v.icon_color} className="h-8 w-[52px] shrink-0" /> : <VanIcon className="h-8 w-[52px] shrink-0" />}
             sub={`${v.kind === "motorcycle" ? `${u.d(v.max_day_km ?? dayKm)} a day, fuel every ${u.d(v.refuel_km)}` : `Car, fuel every ${u.d(v.refuel_km)}`}${v.active ? "" : ", hidden"}`} />
         ))}
