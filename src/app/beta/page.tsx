@@ -4,7 +4,7 @@ import css from "./beta.module.css";
 /** The Google Form where riders sign up. Their answers arrive on the Admin page (lib/signups.ts). */
 const FORM = "https://forms.gle/3tL89VyHz1sHb2GG6";
 
-const title = "Riders wanted", description = "Help test a trip planner made for motorcycle travel. Free beta test: the full app, at no cost.";
+const title = "Riders wanted", description = "Help test an international trip planner made for motorcycle travel. Free beta test: the full app, at no cost.";
 export const metadata: Metadata = {
   metadataBase: new URL("https://travel-app-935k.vercel.app"),
   title, description,
@@ -12,12 +12,12 @@ export const metadata: Metadata = {
   openGraph: { title, description, url: "/beta", type: "website", images: [{ url: "/beta/shared.jpg", width: 1200, height: 630, alt: "A motorcycle on a gravel road, with the trip planner on the phone" }] },
 };
 
-// The screens are the real app with a sample trip.
+// The screens are the real app with sample trips.
 const PARTS = [
-  { look: css.orange, turn: -5, img: "trip", alt: "The app: a trip from Bloemfontein to L'Agulhas in four riding days", head: "Your trip, split into riding days",
+  { look: css.orange, turn: -5, img: "usa", alt: "The app: a riding day from Santa Barbara to Monterey, with a map and the twisty roads", head: "Every riding day at a glance",
     text: "Fill in where you want to go and what you ride. The app splits the route into days that suit your bike, and suggests towns to sleep in." },
-  { look: `${css.yellow} ${css.flip}`, turn: 4, img: "day", alt: "The app: a day from Beaufort West to Montagu, with a map and a fuel stop in Laingsburg", head: "Fuel stops planned around your tank",
-    text: "Each day shows where to refuel, and points out twisty roads. In Southern Africa it shows gravel sections too. Then send the day's route to Beeline, a separate app that does the navigating." },
+  { look: `${css.yellow} ${css.flip}`, turn: 4, img: "europe", alt: "The app: a riding day from Bolzano to Cortina d'Ampezzo, with a map and 29 km of twisty road", head: "Know where the road gets twisty",
+    text: "The app points out twisty roads, and plans fuel stops around your tank. In Southern Africa it shows gravel sections too. Then send the day's route to Beeline, a separate app that does the navigating." },
   { look: css.stone, turn: -4, img: "pack", alt: "The app: a packing list with documents ticked off", head: "A packing list that knows the weather",
     text: "You get a list for this trip, with clothes based on the weather. Tick things off as you pack." },
 ];
@@ -31,7 +31,7 @@ export default function Beta() {
       <header className={css.hero}>
         <div className={`${css.in} ${css.top}`}>
           <h1>Riders wanted</h1>
-          <p>Help test a trip planner made for motorcycle travel</p>
+          <p>Help test an international trip planner made for motorcycle travel</p>
         </div>
         <div className={css.bottom}>
           <div className={css.in}>
@@ -86,7 +86,7 @@ export default function Beta() {
           <div className={css.in}><h2>Got a trip coming up?</h2><SignUp /></div>
         </section>
       </main>
-      <footer className={css.foot}><div className={css.in}><span>The screens show a sample trip.</span><span>Photos made with AI.</span><span>Map data © OpenStreetMap contributors.</span><a href="/privacy" className="underline">Privacy</a></div></footer>
+      <footer className={css.foot}><div className={css.in}><span>The screens show sample trips.</span><span>Photos made with AI.</span><span>Map data © OpenStreetMap contributors.</span><a href="/privacy" className="underline">Privacy</a></div></footer>
     </div>
   );
 }
