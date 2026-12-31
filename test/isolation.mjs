@@ -519,6 +519,17 @@ if (!appOnly) {
   ok((await get(token(4), "/admin/signups/37")).text.includes("On hold. Signed up"), "somebody put on hold isn't under On hold");
   await sql`delete from travel.signups where response_id = 'z'`;
   const [nina, sam] = await all();
+  // An invitation must not reach a stranger: a number is used only when its country is clear, and a guess is shown.
+  const reads = async (typed) => { await sql`update travel.signups set phone = ${typed} where id = ${sam.id}`; const t = (await get(token(4), `/admin/signups/${sam.id}`)).text.replace(/<script[\s\S]*?<\/script>/g, ""); return t.includes("Check the number.") ? "check" : t.includes("No country code was typed.") ? "guess" : "sure"; };
+  for (const [typed, want] of [["3055551234", "check"], ["13055551234", "check"], ["12", "check"], ["0612345678", "guess"], ["82 123 4567", "guess"], ["27821234567", "sure"], ["+1 305 555 1234", "sure"], ["0049 171 1234567", "sure"], ["+264 81 123 4567", "sure"]]) ok(await reads(typed) === want, `the number ${typed} should be "${want}"`);
+  // No WhatsApp: the rider chose email on the form, or left the number out.
+  const kept = (await sql`select answers from travel.signups where id = ${sam.id}`)[0].answers, how = async (extra, phone) => {
+    await sql`update travel.signups set answers = ${sql.json([...kept.map(([q, a]) => [q, /WhatsApp/.test(q) ? phone : a]), ...extra])}, phone = ${phone || null} where id = ${sam.id}`;
+    const t = (await get(token(4), `/admin/signups/${sam.id}`)).text.replace(/<script[\s\S]*?<\/script>/g, ""); return t.includes("By email, not WhatsApp.") && !t.includes("Check the number.");
+  };
+  ok(await how([["How should I contact you?", "Email"]], "+1 305 555 1234") && (await how([], "")), "a rider who chose email, or has no number, is still for WhatsApp");
+  ok(!(await how([["How should I contact you?", "WhatsApp"]], "+264 81 123 4567")) && !(await how([], "+264 81 123 4567")), "a rider with WhatsApp gets email");
+  await sql`update travel.signups set answers = ${sql.json(kept)}, phone = '+264 81 123 4567' where id = ${sam.id}`;
   const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
   const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
   ok(links.length === 1 && (await sql`select 1 from travel.riders where name = 'Nina Botha'`).length === 1, "two taps on Invite make two invitations, or none");
