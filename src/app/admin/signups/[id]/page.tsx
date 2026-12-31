@@ -6,7 +6,7 @@ import { isAdmin } from "@/lib/admin";
 import { fmtDay } from "@/lib/dates";
 import { country } from "@/lib/country";
 import { LEFT } from "@/lib/left";
-import { listPeople, listSignups, twins, waNumber } from "@/lib/signups";
+import { countryGuessed, emailOf, listPeople, listSignups, twins, waNumber, wantsEmail } from "@/lib/signups";
 
 const SAYS = { new: "New", listed: "On the Waiting List", waiting: "On hold", invited: "Invited, not joined yet", joined: "Joined", left: LEFT, declined: "Declined" };
 
@@ -32,7 +32,7 @@ export default async function SignupPage({ params }: { params: Promise<{ id: str
         <dl>{s.answers.map(([q, a], i) => <div key={i} className="border-t border-line py-3"><dt className="text-[15px] leading-snug text-muted">{q}</dt><dd className="text-[17px] leading-snug font-semibold break-words">{a || "No answer"}</dd></div>)}</dl>
         {lives && <RowLink href={`/admin/where/${lives.who}`} icon="globe" title="Country" sub={country(lives.country)?.name ?? "Not known"} />}
         {(s.state === "joined" || s.state === "left") && <RowLink href={`/admin/rider/${s.rider}`} icon="user" title="Rider's page" sub={s.state === "left" ? "Put them back in the beta test" : "Remove them from the beta test, or block the login"} />}
-        <SignupAdmin id={s.id} name={s.name} state={s.state} rider={s.rider} phone={waNumber(s.phone)} />
+        <SignupAdmin id={s.id} name={s.name} state={s.state} rider={s.rider} phone={waNumber(s.phone)} guessed={countryGuessed(s.phone)} email={emailOf(s.answers)} byEmail={wantsEmail(s.answers)} />
       </Screen>
     </>
   );

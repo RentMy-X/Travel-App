@@ -15,16 +15,23 @@ const FULL = "2026-12-29T06:59:16Z";
 const HELD = [37, 42, 44, 46, 47, 48, 51, 52, 53, 55, 59, 60, 61, 62, 68, 69, 70];
 
 const find = (a: [string, string][], q: RegExp) => a.find(([question, answer]) => q.test(question) && answer)?.[1] ?? null;
-/** The number for a wa.me link: digits with the country code. A number without one is South African. Null when it can't be a phone number. */
+/** The number for a wa.me link: digits with the country code. A number without one is read as South African when it looks like that. Null when it can't be a phone number, or when its country isn't clear: 3055551234 from Miami would reach somebody in Greece. */
 export function waNumber(typed: string | null): string | null {
-  const plus = /^\s*(\+|00)/.test(typed ?? "");
+  const plus = /^[\s(]*(\+|00)/.test(typed ?? "");
   let n = (typed ?? "").replace(/\(0\)/g, "").replace(/\D/g, "");
   if (plus) n = n.replace(/^00/, "");
   else if (/^0\d{9}$/.test(n)) n = `27${n.slice(1)}`;
   else if (/^[6-8]\d{8}$/.test(n)) n = `27${n}`;
   n = n.replace(/^270(\d{9})$/, "27$1"); // +27 082 ...
-  return /^[1-9]\d{9,14}$/.test(n) ? n : null;
+  return (plus ? /^[1-9]\d{9,14}$/ : /^27\d{9}$/).test(n) ? n : null;
 }
+/** Is this number South African only because no country code was typed? French and Australian numbers can look the same. */
+export const countryGuessed = (typed: string | null) => waNumber(typed) !== null && !/^[\s(]*(\+|00|27)/.test(typed ?? "");
+
+/** The email address a rider typed, when it can be one. */
+export const emailOf = (a: [string, string][]): string | null => { const m = find(a, /e-?mail/i)?.trim() ?? ""; return /^[^\s@,;?&<>]+@[^\s@,;?&<>]+\.[^\s@,;?&<>]+$/.test(m) ? m : null; };
+/** Riders choose WhatsApp or email on the form ("How should I contact you?"; Jesse, Dec 31: a large part of the world has no WhatsApp). No number at all means email too. */
+export const wantsEmail = (a: [string, string][]) => !!emailOf(a) && (/^e-?mail/i.test(find(a, /contact you/i) ?? "") || !find(a, /whatsapp/i));
 
 /** Null: the database has no sign-ups yet (db/0032_signups.sql). */
 async function there<T>(work: () => Promise<T>): Promise<T | null> {
@@ -49,9 +56,11 @@ export function twins(s: Signup, all: Signup[]): Twin[] {
     return { other, differs: asked.map((q) => ({ q, here: say(s.answers, q), there: say(other.answers, q) })).filter((d) => d.here !== d.there) };
   });
 }
-/** The WhatsApp number a tester signed up with, or null. */
-export const phoneOf = (riderId: number) => there(() => adminDoor(async (tx) =>
-  waNumber((await tx<{ phone: string | null }[]>`select phone from travel.signups where invited_id = ${riderId} and status <> 'deleted'`)[0]?.phone ?? null)));
+/** How to reach a tester, from the sign-up: by email when they chose that, else the WhatsApp number (null when it can't be used). */
+export const reach = (riderId: number) => there(() => adminDoor(async (tx) => {
+  const [s] = await tx<{ phone: string | null; answers: [string, string][] }[]>`select phone, answers from travel.signups where invited_id = ${riderId} and status <> 'deleted'`;
+  return { phone: waNumber(s?.phone ?? null), email: s && wantsEmail(s.answers) ? emailOf(s.answers) : null };
+}));
 /** Is the form connected, and when did it last report? */
 export const formLink = () => there(() => adminDoor(async (tx) => {
   const [k] = await tx<{ seen: string | null; late: boolean }[]>`select to_char(seen_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD HH24:MI') as seen, coalesce(seen_at < now() - interval '1 day', false) as late from travel.signup_key`;
