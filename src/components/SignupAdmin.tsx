@@ -10,12 +10,12 @@ import { LinkReady } from "./InviteForm";
 import { Busy } from "./Spinner";
 
 export default function SignupAdmin({ id, name, state, rider, phone, guessed, email, byEmail }: { id: number; name: string; state: State; rider: number | null; phone: string | null; guessed: boolean; email: string | null; byEmail: boolean }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(null), [offer, setOffer] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
   const out = state !== "joined" && state !== "left", mail = byEmail ? email : null;
   const first = name.split(/\s+/)[0];
-  const link = (make: () => Promise<{ url: string } | { error: string }>) => work(async () => { setError(null); const r = await make(); if ("error" in r) setError(r.error); else setUrl(r.url); });
+  const link = (make: () => Promise<{ url: string; offer: boolean } | { error: string }>) => work(async () => { setError(null); const r = await make(); if ("error" in r) setError(r.error); else { setOffer(r.offer); setUrl(r.url); } });
   const judge = (to: "waiting" | "declined") => work(async () => { setError((await judgeSignup(id, to)).error ?? null); });
   const again = async () => {
     if (rider && await askConfirm({ title: name, question: `Make a new invitation for ${first}?`, note: "The link you sent before stops working.", yes: "Make the link" })) link(() => freshLink(rider));
@@ -29,7 +29,7 @@ export default function SignupAdmin({ id, name, state, rider, phone, guessed, em
       {out && mail && <p className="text-[15px] leading-snug"><b>By email, not WhatsApp.</b> The invitation goes to {mail}.</p>}
       {out && !mail && !phone && <p className="text-[15px] leading-snug"><b>Check the number.</b> The country code is missing or something is wrong with it, so you choose the chat in WhatsApp yourself.</p>}
       {out && !mail && phone && guessed && <p className="text-[15px] leading-snug"><b>No country code was typed.</b> The app reads the number as South African: +{phone.replace(/^(\d\d)(\d\d)(\d{3})/, "$1 $2 $3 ")}. If {first} lives in another country, copy the link and send it yourself.</p>}
-      {url && <LinkReady name={first} url={url} kind="invite" phone={phone ?? ""} email={mail} />}
+      {url && <LinkReady name={first} url={url} kind="invite" offer={offer} phone={phone ?? ""} email={mail} />}
       {!url && out && (
         <section className="space-y-2.5">
           <button type="button" className="btn w-full" disabled={pending} onClick={() => (state === "invited" ? again() : link(() => inviteFromSignup(id)))}>{pending ? <Busy>One moment</Busy> : state === "invited" ? "Make a new invitation" : `Invite ${first}`}</button>

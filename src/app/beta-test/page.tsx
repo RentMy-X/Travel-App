@@ -9,7 +9,7 @@ import { today } from "@/lib/dates";
 /** For a tester: what earns the 6 free months, what is done and what is left. */
 export default async function BetaTest() {
   const t = await myTest();
-  if (!t) notFound();
+  if (!t?.offer) notFound();
   const [planned, ridden, feedback] = ticks(t), form = openForm(t), days = await answeredDays(t);
   const later = feedback ? "Done" : today() > BETA.end ? "The last questionnaire is closed." : "The last questionnaire opens on 15 February.";
   return (

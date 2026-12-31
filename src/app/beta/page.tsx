@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
+import type { Full } from "@/lib/offer";
+import { offerFull } from "@/lib/signups";
 import css from "./beta.module.css";
+
+export const dynamic = "force-dynamic";
 
 /** The Google Form where riders sign up. Their answers arrive on the Admin page (lib/signups.ts). */
 const FORM = "https://forms.gle/3tL89VyHz1sHb2GG6";
@@ -49,8 +53,47 @@ const World = () => (
   </section>
 );
 
+/** Are there free months left? Looked up once a minute at most. When the database can't be reached: what it said before, else the offer with its numbers, which is true either way. */
+let known: { full: Full; at: number } | null = null;
+async function placesLeft(): Promise<Full> {
+  if (known && Date.now() - known.at < 60_000) return known.full;
+  try { known = { full: await offerFull(), at: Date.now() }; } catch (e) { console.error("Sign-up page: places not counted", e); }
+  return known?.full ?? { za: false, other: false };
+}
+
+/** The 6 free months, and what is left of the offer once 75 riders have joined (Jesse, Dec 31). Never a word about groups. */
+function Offer({ full }: { full: Full }) {
+  if (full.za && full.other) {
+    return (
+      <section className={css.offer}>
+        <div className={css.in}>
+          <h2>You&apos;re still welcome to join</h2>
+          <p className={css.lead}>Our program for riders who receive a free benefit is full. Unfortunately we can&apos;t give the 6 free months any more: that offer has ended.</p>
+          <p className={css.last}>You can still join the beta test and use the full app, at no cost during the test.</p>
+        </div>
+      </section>
+    );
+  }
+  const [gone, open] = full.za ? ["South Africa", "other countries"] : ["other countries", "South Africa"], one = full.za || full.other;
+  return (
+    <section className={css.offer}>
+      <div className={css.in}>
+        <h2>Finish the test and get 6 months free</h2>
+        {one && <p className={css.lead}><b>For riders from {gone} this offer is full, but you&apos;re still welcome to join and use the app.</b></p>}
+        <p className={css.lead}>{one ? `It's still open for the first 75 riders who join from ${open}.` : "This is for the first 75 riders who join from South Africa and the first 75 from other countries."} Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
+        <ol>
+          <li>Plan at least one real trip in the app</li>
+          <li>Ride at least two days, using the app</li>
+          <li>Give feedback in one or more short questionnaires</li>
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 /** Where riders land from the Facebook posts. Open to everybody, so nothing of a rider may ever be shown here. */
-export default function Beta() {
+export default async function Beta() {
+  const full = await placesLeft();
   return (
     <div className={css.page}>
       <header className={css.hero}>
@@ -83,17 +126,7 @@ export default function Beta() {
             </section>
           </Fragment>
         ))}
-        <section className={css.offer}>
-          <div className={css.in}>
-            <h2>Finish the test and get 6 months free</h2>
-            <p className={css.lead}>This is for the first 75 riders who join from South Africa and the first 75 from other countries. Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
-            <ol>
-              <li>Plan at least one real trip in the app</li>
-              <li>Ride at least two days, using the app</li>
-              <li>Give feedback in one or more short questionnaires</li>
-            </ol>
-          </div>
-        </section>
+        <Offer full={full} />
         <section className={css.how}>
           <div className={css.in}>
             <div>

@@ -104,7 +104,7 @@ r = await get(TESTER, "/"); ok(r.text.includes("1 of 3 done") && !r.text.include
 r = await get(ADMIN, "/admin/beta"); ok(r.text.includes("1 of 2 days ridden") && r.text.includes("No trip planned yet") && !r.text.includes(">Ada<"), "the list of testers is wrong");
 // Thabo: a trip and one of two days, 1.5 of 3 steps. Piet: nothing. Together 25%.
 const stage = (name, n) => r.text.includes(`<dt>${name}</dt><dd class="font-bold">${n}</dd>`);
-ok(r.text.includes(">25%</b>") && r.text.includes("<b>50%</b>") && r.text.includes("<b>0%</b>") && stage("No trip planned yet", 1) && stage("Trip planned", 1) && stage("Two days ridden", 0) && stage("All testers", 2), "the progress of the test is wrong");
+ok(r.text.includes(">25%</b>") && r.text.includes("<b>50%</b>") && r.text.includes("<b>0%</b>") && stage("No trip planned yet", 1) && stage("Trip planned", 1) && stage("Two days ridden", 0) && stage("Riders in Group 1", 2), "the progress of the test is wrong");
 ok((await get(ADMIN, `/admin/rider/${TESTER}`)).text.includes("Last opened today") && (await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes("Last opened 4 days ago"), "a rider's page doesn't say when they last opened the app");
 await sql`update travel.riders set email = name || '@example.com' where id in (${TESTER}, ${OTHER})`; await sql`update travel.riders set email = replace(lower(email), ' example', '') where id in (${TESTER}, ${OTHER})`;
 ok((await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes('href="mailto:piet@example.com"') && !(await get(TESTER, `/admin/rider/${OTHER}`)).text.includes("piet@"), "an admin can't email a rider, or a rider sees the address");

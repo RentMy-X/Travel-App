@@ -104,17 +104,18 @@ async function linkUrl(token: string) {
 }
 const NOT_ADMIN = { error: "Only an admin can do this." };
 
-export async function invite(name: string): Promise<{ id: number; url: string } | { error: string }> {
+export async function invite(name: string, lives: string | null = null): Promise<{ id: number; url: string; offer: boolean } | { error: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;
-  const r = await inviteRider(String(name ?? ""));
+  const r = await inviteRider(String(name ?? ""), country(lives)?.code ?? null);
   revalidatePath("/admin", "layout");
-  return "error" in r ? r : { id: r.id, url: await linkUrl(r.token) };
+  return "error" in r ? r : { id: r.id, url: await linkUrl(r.token), offer: r.offer };
 }
-export async function freshLink(id: number): Promise<{ url: string; kind: "invite" | "reset" } | { error: string }> {
+export async function freshLink(id: number): Promise<{ url: string; kind: "invite" | "reset"; offer: boolean } | { error: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;
   const l = await newLink(Number(id));
   revalidatePath("/admin", "layout");
-  return l ? { url: await linkUrl(l.token), kind: l.kind } : { error: "This rider is blocked or no longer there." };
+  if (!l) return { error: "This rider is blocked or no longer there." };
+  return "error" in l ? l : { url: await linkUrl(l.token), kind: l.kind, offer: l.offer };
 }
 export async function betaOut(id: number, out: boolean): Promise<{ error?: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;
@@ -212,11 +213,11 @@ export async function judgeSignup(id: number, status: "waiting" | "declined"): P
   revalidatePath("/", "layout");
   return ok ? {} : { error: "This rider was invited or deleted in the meantime. Reload the page." };
 }
-export async function inviteFromSignup(id: number): Promise<{ url: string } | { error: string }> {
+export async function inviteFromSignup(id: number): Promise<{ url: string; offer: boolean } | { error: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;
   const r = await inviteSignup(Number(id));
   revalidatePath("/", "layout");
-  return "token" in r && r.token ? { url: await linkUrl(r.token) } : { error: r.error ?? "This didn't work." };
+  return "token" in r && r.token ? { url: await linkUrl(r.token), offer: r.offer } : { error: r.error ?? "This didn't work." };
 }
 export async function removeSignup(id: number): Promise<{ error?: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;
