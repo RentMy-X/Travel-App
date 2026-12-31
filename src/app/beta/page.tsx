@@ -86,7 +86,7 @@ export default function Beta() {
         <section className={css.offer}>
           <div className={css.in}>
             <h2>Finish the test and get 6 months free</h2>
-            <p className={css.lead}>Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
+            <p className={css.lead}>This is for the first 75 riders who join from South Africa and the first 75 from other countries. Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
             <ol>
               <li>Plan at least one real trip in the app</li>
               <li>Ride at least two days, using the app</li>
@@ -98,7 +98,7 @@ export default function Beta() {
           <div className={css.in}>
             <div>
               <h2>How to join</h2>
-              <p className={css.me}>Fill in the short form. I ride myself, and I invite everyone personally on WhatsApp, in small groups, so it may take a few days before it&apos;s your turn.</p>
+              <p className={css.me}>Fill in the short form. I ride myself, and I invite everyone personally, on WhatsApp or by email, in small groups, so it may take a few days before it&apos;s your turn.</p>
               <p className={css.me}>Jesse</p>
             </div>
             <div>

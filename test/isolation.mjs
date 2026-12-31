@@ -503,6 +503,18 @@ if (!appOnly) {
   ok(await says(t3, "On the Waiting List") && (await says(t4, "New")), "somebody without a planned trip is under New, or can't sign up again once there is one");
   await sql`update travel.signups set status = 'waiting' where id = ${t3}`; ok(await says(t4, "On the Waiting List"), "somebody put on hold comes back under New by signing up again");
   await sql`delete from travel.signups where response_id like 't_'`;
+  // Filled in twice: an exact copy goes, here and in Google, and the first one stays. One letter or digit different, or already invited: both stay.
+  const twice = (id, minute, name = "Dora Double", phone = "085 111 2222") => ({ ...trip(id, name, phone, yes), at: `2026-12-30T08:0${minute}:00.000Z` });
+  const pair = [twice("t1", 1), twice("t2", 2), twice("t3", 3, "Dora Doubel"), twice("t4", 4, "Dora Double", "085 111 2223")];
+  ok((await send(key, [...rows, ...pair])).remove?.join() === "t2" && (await sql`select string_agg(response_id, ',' order by response_id) as x from travel.signups where response_id like 't_' and status <> 'deleted'`)[0].x === "t1,t3,t4", "an exact copy stays, or another sign-up went");
+  ok(await says(await idOf("t1"), "New"), "the first of two copies isn't as it was");
+  const other = (await get(token(4), `/admin/signups/${await idOf("t4")}`)).text; ok(other.includes("Possibly signed up twice") && other.includes("085 111 2223") && other.includes("085 111 2222"), "the admin doesn't see what differs");
+  await sql`update travel.signups set status = 'new', name = 'Dora Double', phone = '085 111 2222', answers = (select answers from travel.signups where response_id = 't1'), invited_id = 3, deleted_at = null where response_id = 't2'`;
+  ok((await send(key, [...rows, ...pair])).remove?.length === 0, "a copy that was invited is deleted");
+  await sql`update travel.signups set invited_id = null, status = 'declined' where response_id = 't2'`; await sql`update travel.signups set phone = '1' where response_id in ('t1', 't2')`;
+  ok((await send(key, [...rows, ...pair])).remove?.length === 0, "copies without a number are deleted");
+  await sql`update travel.signups set phone = '085 111 2222' where response_id in ('t1', 't2')`; ok((await send(key, [...rows, ...pair])).remove?.join() === "t2", "a declined copy from before stays");
+  await sql`delete from travel.signups where response_id like 't_'`;
   await sql`update travel.signups set id = 37 where response_id = 'z'`;
   ok((await get(token(4), "/admin/signups/37")).text.includes("On hold. Signed up"), "somebody put on hold isn't under On hold");
   await sql`delete from travel.signups where response_id = 'z'`;
@@ -510,6 +522,14 @@ if (!appOnly) {
   // An invitation must not reach a stranger: a number is used only when its country is clear, and a guess is shown.
   const reads = async (typed) => { await sql`update travel.signups set phone = ${typed} where id = ${sam.id}`; const t = (await get(token(4), `/admin/signups/${sam.id}`)).text.replace(/<script[\s\S]*?<\/script>/g, ""); return t.includes("Check the number.") ? "check" : t.includes("No country code was typed.") ? "guess" : "sure"; };
   for (const [typed, want] of [["3055551234", "check"], ["13055551234", "check"], ["12", "check"], ["0612345678", "guess"], ["82 123 4567", "guess"], ["27821234567", "sure"], ["+1 305 555 1234", "sure"], ["0049 171 1234567", "sure"], ["+264 81 123 4567", "sure"]]) ok(await reads(typed) === want, `the number ${typed} should be "${want}"`);
+  // No WhatsApp: the rider chose email on the form, or left the number out.
+  const kept = (await sql`select answers from travel.signups where id = ${sam.id}`)[0].answers, how = async (extra, phone) => {
+    await sql`update travel.signups set answers = ${sql.json([...kept.map(([q, a]) => [q, /WhatsApp/.test(q) ? phone : a]), ...extra])}, phone = ${phone || null} where id = ${sam.id}`;
+    const t = (await get(token(4), `/admin/signups/${sam.id}`)).text.replace(/<script[\s\S]*?<\/script>/g, ""); return t.includes("By email, not WhatsApp.") && !t.includes("Check the number.");
+  };
+  ok(await how([["How should I contact you?", "Email"]], "+1 305 555 1234") && (await how([], "")), "a rider who chose email, or has no number, is still for WhatsApp");
+  ok(!(await how([["How should I contact you?", "WhatsApp"]], "+264 81 123 4567")) && !(await how([], "+264 81 123 4567")), "a rider with WhatsApp gets email");
+  await sql`update travel.signups set answers = ${sql.json(kept)}, phone = '+264 81 123 4567' where id = ${sam.id}`;
   const inv = await Promise.all([1, 2].map(() => act(token(4), "inviteFromSignup", [nina.id], "/admin/signups")));
   const links = inv.map((r) => /\/join\/([\w-]{43})/.exec(r.text)?.[1]).filter(Boolean);
   ok(links.length === 1 && (await sql`select 1 from travel.riders where name = 'Nina Botha'`).length === 1, "two taps on Invite make two invitations, or none");

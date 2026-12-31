@@ -6,7 +6,8 @@ import Tick from "@/components/Tick";
 import { BETA, finished, testers, ticks, type Tester } from "@/lib/beta";
 import { answerText, FORMS, type FormId } from "@/lib/betaForms";
 import { today } from "@/lib/dates";
-import { phoneOf } from "@/lib/signups";
+import { mailto } from "@/lib/mailto";
+import { reach } from "@/lib/signups";
 
 /** What to say in the reminder, or null when there is nothing to remind this rider of. */
 function reminder(t: Tester, url: string): string | null {
@@ -25,7 +26,7 @@ export default async function TesterPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const t = (await testers())?.find((x) => String(x.id) === id);
   if (!t) notFound();
-  const h = await headers(), text = reminder(t, `https://${h.get("x-forwarded-host") ?? h.get("host")}`), phone = text && (await phoneOf(t.id));
+  const h = await headers(), text = reminder(t, `https://${h.get("x-forwarded-host") ?? h.get("host")}`), to = text ? await reach(t.id) : null, phone = to?.phone, email = to?.email;
   const [planned, ridden, feedback] = ticks(t);
   const opened = !t.ridden ? undefined : t.opened >= t.ridden ? `Opened the route in the app on ${t.ridden === 1 ? "that day" : t.ridden === 2 ? "both days" : "all days"}` : t.opened ? `Opened the route in the app on ${t.opened} of ${t.ridden} days` : "Didn't open the route in the app on the day itself";
   const row = (n: number, on: boolean, title: string, sub?: string) => <div className="row active:!bg-transparent"><RowBody icon={<Tick on={on} n={n} />} title={title} sub={sub} right={<span />} /></div>;
@@ -40,8 +41,10 @@ export default async function TesterPage({ params }: { params: Promise<{ id: str
         </section>
         {text && (
           <section className="space-y-2.5">
-            <a href={`https://wa.me/${phone ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Remind with WhatsApp</a>
-            <p className="text-[15px] leading-snug text-muted">Opens WhatsApp with a message ready. You {phone ? "" : "choose the person and "}send it yourself.</p>
+            {email
+              ? <a href={mailto(email, "Your 6 free months of the motorcycle trip planner", text)} className="btn w-full"><Icon name="send" size={20} />Remind by email</a>
+              : <a href={`https://wa.me/${phone ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Remind with WhatsApp</a>}
+            <p className="text-[15px] leading-snug text-muted">Opens {email ? "your email app" : "WhatsApp"} with a message ready. You {phone || email ? "" : "choose the person and "}send it yourself.</p>
           </section>
         )}
         {(Object.keys(FORMS) as FormId[]).map((f) => t.feedback[f] && (

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { invite, remove } from "@/app/accountActions";
+import { mailto } from "@/lib/mailto";
 import { useWork } from "@/lib/useWork";
 import { askConfirm } from "./Confirm";
 import { Field, Problem } from "./Fields";
 import Icon from "./Icon";
 import { Busy } from "./Spinner";
 
-/** A link that lets somebody in, to send on. It is shown only now: the app itself keeps no readable copy. */
-export function LinkReady({ name, url, kind, phone = "" }: { name: string; url: string; kind: "invite" | "reset"; phone?: string }) {
+/** A link that lets somebody in, to send on: by email when `email` is given, else with WhatsApp. It is shown only now: the app itself keeps no readable copy. */
+export function LinkReady({ name, url, kind, phone = "", email = null }: { name: string; url: string; kind: "invite" | "reset"; phone?: string; email?: string | null }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const text = kind === "invite"
     ? `Hi ${name}, you're invited to join the beta testing group for my motorcycle trip planning app.\n\nOpen this link within 7 days to create your own account: ${url}\n\nAfter that, you can log in whenever you like and plan as many trips as you want.`
@@ -21,7 +22,9 @@ export function LinkReady({ name, url, kind, phone = "" }: { name: string; url: 
         <h2 className="text-[17px] font-bold">{name}&apos;s link is ready</h2>
         <p className="mt-1 text-[15px] leading-snug">It works once, for {kind === "invite" ? "7 days" : "24 hours"}. Send it only to {name}: whoever opens it first gets the login. You see the link only now. If it gets lost, make a new one.</p>
       </section>
-      <a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Send with WhatsApp</a>
+      {email
+        ? <a href={mailto(email, "Your invitation to test my motorcycle trip planner", text)} className="btn w-full"><Icon name="send" size={20} />Send by email</a>
+        : <a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn w-full"><Icon name="nav" size={20} />Send with WhatsApp</a>}
       <button type="button" className="btn-ghost w-full !border-[#b9bcbe] !text-[17px]" onClick={copy}><Icon name={copied === "yes" ? "check" : "copy"} size={20} />{copied === "yes" ? "Copied" : "Copy the link"}</button>
       {copied === "no" && <p className="rounded-xl border border-line p-3 text-[15px] break-all select-all">{url}</p>}
     </>

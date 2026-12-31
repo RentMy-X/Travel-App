@@ -28,6 +28,11 @@ export function waNumber(typed: string | null): string | null {
 /** Is this number South African only because no country code was typed? French and Australian numbers can look the same. */
 export const countryGuessed = (typed: string | null) => waNumber(typed) !== null && !/^[\s(]*(\+|00|27)/.test(typed ?? "");
 
+/** The email address a rider typed, when it can be one. */
+export const emailOf = (a: [string, string][]): string | null => { const m = find(a, /e-?mail/i)?.trim() ?? ""; return /^[^\s@,;?&<>]+@[^\s@,;?&<>]+\.[^\s@,;?&<>]+$/.test(m) ? m : null; };
+/** Riders choose WhatsApp or email on the form ("How should I contact you?"; Jesse, Dec 31: a large part of the world has no WhatsApp). No number at all means email too. */
+export const wantsEmail = (a: [string, string][]) => !!emailOf(a) && (/^e-?mail/i.test(find(a, /contact you/i) ?? "") || !find(a, /whatsapp/i));
+
 /** Null: the database has no sign-ups yet (db/0032_signups.sql). */
 async function there<T>(work: () => Promise<T>): Promise<T | null> {
   try { return await work(); } catch (e) { if ((e as { code?: string }).code === "42P01") return null; throw e; }
@@ -40,9 +45,22 @@ export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<S
       -- The same number signed up twice: only one of the two is there to invite, and nobody comes back whom an admin put on hold or declined.
       select 1 from s o where o.id <> s.id and o.number = s.number and length(s.number) = 9 and (o.invited_id is not null or o.status in ('waiting', 'declined') or (o.trip and o.id < s.id)))) then 'listed' else s.status end as state
   from s left join travel.riders r on r.id = s.invited_id order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
-/** The WhatsApp number a tester signed up with, or null. */
-export const phoneOf = (riderId: number) => there(() => adminDoor(async (tx) =>
-  waNumber((await tx<{ phone: string | null }[]>`select phone from travel.signups where invited_id = ${riderId} and status <> 'deleted'`)[0]?.phone ?? null)));
+const digits = (s: Signup) => { const n = (s.phone ?? "").replace(/\D/g, "").slice(-9); return n.length === 9 ? n : null; };
+const mail = (s: Signup) => find(s.answers, /e-?mail/i)?.toLowerCase() ?? null;
+export type Twin = { other: Signup; differs: { q: string; here: string; there: string }[] };
+/** Other sign-ups with the same number, email address or name, and which answers differ (Jesse, Dec 31: somebody may have put a mistake right, so these stay). */
+export function twins(s: Signup, all: Signup[]): Twin[] {
+  const name = s.name.trim().toLowerCase();
+  return all.filter((o) => o.id !== s.id && ((digits(s) && digits(s) === digits(o)) || (mail(s) && mail(s) === mail(o)) || name === o.name.trim().toLowerCase())).map((other) => {
+    const say = (list: [string, string][], q: string) => list.find((a) => a[0] === q)?.[1] ?? "", asked = [...new Set([...s.answers, ...other.answers].map((a) => a[0]))];
+    return { other, differs: asked.map((q) => ({ q, here: say(s.answers, q), there: say(other.answers, q) })).filter((d) => d.here !== d.there) };
+  });
+}
+/** How to reach a tester, from the sign-up: by email when they chose that, else the WhatsApp number (null when it can't be used). */
+export const reach = (riderId: number) => there(() => adminDoor(async (tx) => {
+  const [s] = await tx<{ phone: string | null; answers: [string, string][] }[]>`select phone, answers from travel.signups where invited_id = ${riderId} and status <> 'deleted'`;
+  return { phone: waNumber(s?.phone ?? null), email: s && wantsEmail(s.answers) ? emailOf(s.answers) : null };
+}));
 /** Is the form connected, and when did it last report? */
 export const formLink = () => there(() => adminDoor(async (tx) => {
   const [k] = await tx<{ seen: string | null; late: boolean }[]>`select to_char(seen_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD HH24:MI') as seen, coalesce(seen_at < now() - interval '1 day', false) as late from travel.signup_key`;
@@ -62,13 +80,21 @@ export const inviteSignup = (id: number) => adminDoor(async (tx, by) => {
   return { token: await makeLink(tx, by.id, r.id, "invite") };
 });
 /** Delete a rider's answers. The number stays until the script has deleted Google's copy, else the answers would come in again. */
-export const deleteSignup = (id: number) => adminDoor(async (tx) => {
+export const deleteSignup = (id: number) => adminDoor((tx) => wipe(tx, id));
+async function wipe(tx: TransactionSql, id: number) {
   if (await countriesReady(tx)) {
     await keepCountry(tx, id);
     await tx`update travel.signups set country = null where id = ${id}`;
   }
   await tx`update travel.signups set status = 'deleted', name = null, phone = null, answers = null, deleted_at = now() where id = ${id}`;
-});
+}
+/** Filled in twice with every answer the same: the first one stays, the later one goes, also in Google (Jesse, Dec 31). One letter different, no number to go by, or already invited: both stay. */
+async function dropCopies(tx: TransactionSql) {
+  await tx`select pg_advisory_xact_lock(hashtext('signup_copies'))`;
+  const copies = await tx<{ id: number }[]>`select c.id::int as id from travel.signups c where c.status in ('new', 'declined') and c.invited_id is null and length(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g')) >= 9
+    and exists (select 1 from travel.signups f where f.status <> 'deleted' and f.answers = c.answers and f.name = c.name and f.phone = c.phone and (f.sent_at, f.id) < (c.sent_at, c.id)) order by c.id`;
+  for (const c of copies) await wipe(tx, c.id);
+}
 
 // ---------- Where riders live (Jesse, Dec 30) ----------
 /** False until db/0035_countries.sql has run: the rest of the app works without it. */
@@ -141,14 +167,16 @@ export const newKey = () => adminDoor(async (tx) => {
 /** What the form's script sends: all answers there are, each time, so that one that got lost comes in later. Gives back which ones Google must delete; null: a wrong key. */
 export const takeIn = (key: string, rows: Answers[]) => door(async (tx) => {
   if (!(await tx`update travel.signup_key set seen_at = now() where key = ${scramble(key)} returning only_one`).length) return null;
-  const ids = rows.map((r) => r.id), known = new Map((await tx<{ response_id: string; status: string }[]>`select response_id, status from travel.signups`).map((r) => [r.response_id, r.status]));
+  const ids = rows.map((r) => r.id), states = async () => new Map((await tx<{ response_id: string; status: string }[]>`select response_id, status from travel.signups`).map((r) => [r.response_id, r.status])), known = await states();
   for (const r of rows) if (!known.has(r.id)) {
     const name = (find(r.answers, /\bname\b/i) ?? "No name").slice(0, 120), phone = find(r.answers, /whatsapp/i)?.slice(0, 60) ?? null;
     await tx`insert into travel.signups (response_id, name, phone, answers, sent_at) values (${r.id}, ${name}, ${phone}, ${tx.json(r.answers)}, ${r.at}) on conflict (response_id) do nothing`;
   }
+  await dropCopies(tx);
   // Google's copy is gone: nothing left to remember. A week of patience, in case Google's list runs behind.
   await tx`delete from travel.signups where status = 'deleted' and deleted_at < now() - interval '7 days' and not (response_id = any(${ids}))`;
-  return ids.filter((id) => known.get(id) === "deleted");
+  const now = await states();
+  return ids.filter((id) => now.get(id) === "deleted");
 });
 
 /** The script that Jesse pastes into the form (Google Apps Script). It can only reach this one form. */
