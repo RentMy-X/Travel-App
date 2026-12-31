@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Review from "@/components/Review";
-import { activityNotes, categories, laundryDays, loadTrip, options, tripItems } from "@/lib/trips";
+import { activityNotes, categories, laundryDays, loadTrip, options, syncNames, tripItems } from "@/lib/trips";
 import { isAdmin } from "@/lib/admin";
 import { today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
@@ -9,6 +9,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const t = await loadTrip(+id);
   if (!t) notFound();
+  await syncNames(+id);
   const items = await tripItems(+id);
   const taken = items.filter((i) => i.source !== "forgot" && !i.other_carries);
   // Only items that were ticked as packed, unless nothing was ticked at all.

@@ -34,7 +34,7 @@ export default function ItemScreen({ item, trip, categories, activities, notes, 
   const [now, patch] = useOptimistic({ important: row ? row.important : item.important, onBike: row ? row.location === "bike" : item.onBike, qty: Number(row?.qty ?? 0), shared: !!row?.shared, other: !!row?.other_carries, onDefault: !!onDefault },
     (s, p: Partial<{ important: boolean; onBike: boolean; qty: number; shared: boolean; other: boolean; onDefault: boolean }>) => ({ ...s, ...p }));
   const show = (f: Form | null) => { setError(""); setForm(f); window.scrollTo(0, 0); };
-  useStepHead(form ? { title: TITLES[form], sub: item.name, onBack: () => { if (!pending) show(null); } } : { title: item.name, sub: `${ref?.on === "default" ? "Default list" : "Packing list"}, ${row?.category ?? item.category}` });
+  useStepHead(form ? { title: TITLES[form], sub: item.name, onBack: () => { if (!pending) show(null); } } : { title: item.name, sub: `${ref?.on === "default" ? "Default list" : "Packing list"}, ${item.category}` });
   const save = (c: ItemChange) => work(async () => {
     const r = ref ? await changeItem(ref, c, trip?.id) : await renameItem(row!.id, c.name ?? item.name, c.category ?? item.category);
     if (r.error) return setError(r.error);
