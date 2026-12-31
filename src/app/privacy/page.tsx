@@ -56,7 +56,7 @@ export default function Privacy() {
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
         ["How the app is used", "On which days you opened it, and how many trip PDFs you made. Admins see a total for all riders together, and how long ago each rider last opened the app. That shows who may need help, or has stopped using it."],
-        ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve."],
+        ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve. Those have a limited number of places per country, so the app also keeps whether you have one."],
         ["Problems you report", "What you write, the screen you were on and your type of phone. You send it yourself, with your own WhatsApp or email, and it is only used to solve the problem."],
       ]} />
 
@@ -96,7 +96,7 @@ export default function Privacy() {
       <H>How long it is kept</H>
       <List>
         <li><b>Sign-up answers, if you don&apos;t join the test:</b> deleted by 31 March 2027.</li>
-        <li><b>Sign-up answers, if you do join:</b> kept until the test is over and your 6 free months have been arranged, then deleted.</li>
+        <li><b>Sign-up answers, if you do join:</b> kept until the test is over and any 6 free months have been arranged, then deleted.</li>
         <li><b>The country you live in:</b> if you join, it is kept with your account and deleted with it. When your sign-up answers are deleted, only a total per country remains, with nothing in it that says who you are.</li>
         <li><b>Your name and number in my contacts:</b> deleted together with your sign-up answers, unless we already knew each other or you want to stay in touch.</li>
         <li><b>Our WhatsApp messages and emails:</b> kept until you ask me to delete them.</li>

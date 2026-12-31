@@ -10,7 +10,7 @@ import { RowBody } from "./Screen";
 import { Busy } from "./Spinner";
 
 export default function RiderAdmin({ id, name, joined, blocked, betaOut, isAdmin }: { id: number; name: string; joined: boolean; blocked: boolean; betaOut: boolean; isAdmin: boolean }) {
-  const [link, setLink] = useState<{ url: string; kind: "invite" | "reset" } | null>(null);
+  const [link, setLink] = useState<{ offer: boolean; url: string; kind: "invite" | "reset" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, work] = useWork();
   const ask = async (o: ConfirmOptions, run: () => Promise<{ error?: string } | void>) => {

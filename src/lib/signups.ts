@@ -1,5 +1,6 @@
 import type { TransactionSql } from "postgres";
 import { countryOf, whereStats, type Where } from "./country";
+import { PLACES, type Full } from "./offer";
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
@@ -75,9 +76,12 @@ export const inviteSignup = (id: number) => adminDoor(async (tx, by) => {
   const [s] = await tx<{ name: string; invited_id: number | null }[]>`select name, invited_id from travel.signups where id = ${id} and status <> 'deleted' for update`;
   if (!s) return { error: "This sign-up is no longer there." };
   if (s.invited_id) return { error: "This rider already has an invitation. Reload the page." };
+  const offer = await offerFor(tx, { signup: id });
+  if (offer === null) return { error: NO_COUNTRY };
   const [r] = await tx<{ id: number }[]>`insert into travel.riders (name) values (${s.name.slice(0, 60)}) returning id`;
   await tx`update travel.signups set invited_id = ${r.id}, status = 'waiting' where id = ${id}`;
-  return { token: await makeLink(tx, by.id, r.id, "invite") };
+  await keepOffer(tx, r.id, offer);
+  return { token: await makeLink(tx, by.id, r.id, "invite"), offer };
 });
 /** Delete a rider's answers. The number stays until the script has deleted Google's copy, else the answers would come in again. */
 export const deleteSignup = (id: number) => adminDoor((tx) => wipe(tx, id));
@@ -155,6 +159,47 @@ async function keepCountry(tx: TransactionSql, id: number) {
   // The same person's other sign-up still counts, and keeps what an admin chose.
   if (others.length) { if (s.country) await tx`update travel.signups set country = ${s.country} where id = ${others[0].id} and country is null`; return; }
   await tx`insert into travel.signup_counts (country, n) values (${code ?? ""}, 1) on conflict (country) do update set n = signup_counts.n + 1`;
+}
+
+// ---------- The 6 free months: Group 1 has the offer, Group 2 joined after it was full (Jesse, Dec 31) ----------
+/** The sign-up page said nothing about a number of places until this evening: who signed up before keeps the offer (Jesse, Dec 31). */
+const LIMIT_SINCE = "2026-12-31T22:00:00Z";
+export const NO_COUNTRY = "The free months are full for one of the two groups, so the app must know where this rider lives. Choose the country first.";
+/** False until db/0040_free_offer.sql has run: then everybody has the offer. */
+const offerReady = async (tx: TransactionSql) => (await tx<{ yes: boolean }[]>`select to_regclass('travel.offer_full') is not null as yes`)[0].yes;
+/** Counts the riders of Group 1 who joined, and closes a part that has reached its number. Once closed it stays closed, also when somebody leaves. */
+async function fullNow(tx: TransactionSql): Promise<Full> {
+  if (!(await offerReady(tx))) return { za: false, other: false };
+  const shut = new Set((await tx<{ part: string }[]>`select part from travel.offer_full`).map((r) => r.part));
+  if (shut.size < 2) {
+    const ids = new Set((await tx<{ id: number }[]>`select id::int as id from travel.riders where joined_at is not null and not is_admin and not blocked and not beta_out and free_offer is distinct from false`).map((r) => `r${r.id}`));
+    const lived = (await people(tx)).filter((p) => ids.has(p.who) && p.country);
+    for (const part of ["za", "other"]) if (!shut.has(part) && lived.filter((p) => (p.country === "ZA") === (part === "za")).length >= PLACES) {
+      await tx`insert into travel.offer_full (part) values (${part}) on conflict do nothing`;
+      shut.add(part);
+    }
+  }
+  return { za: shut.has("za"), other: shut.has("other") };
+}
+/** Open to everybody, for the sign-up page: only whether there are places left. */
+export const offerFull = () => door(fullNow);
+/** Does an invitation made now come with the offer? Null: that depends on the country, and it isn't known. `rider`: a new link for somebody who was invited before. */
+export async function offerFor(tx: TransactionSql, who: { signup?: number; rider?: number; country?: string | null }): Promise<boolean | null> {
+  const full = await fullNow(tx);
+  if (!full.za && !full.other) return true;
+  // An invitation with the offer that still works: the new link replaces it, and the promise stays.
+  if (who.rider && (await tx`select 1 from travel.riders r join travel.links l on l.rider_id = r.id and l.expires_at > now() where r.id = ${who.rider} and r.free_offer is distinct from false`).length) return true;
+  const rows = who.signup || who.rider ? await tx<(Row & { early: boolean })[]>`select id::int as id, name, phone, answers, invited_id::int as rider, country, sent_at < ${LIMIT_SINCE} as early from travel.signups where status <> 'deleted' order by sent_at desc, id desc` : [];
+  const own = rows.find((s) => (who.signup ? s.id === who.signup : s.rider === who.rider)), all = own ? rows.filter((s) => same(s) === same(own)) : [];
+  if (all.some((s) => s.early)) return true;
+  if (full.za && full.other) return false;
+  const [r] = who.rider ? await tx<{ country: string | null }[]>`select country from travel.riders where id = ${who.rider}` : [];
+  const code = who.country ?? r?.country ?? all.find((s) => s.country)?.country ?? all.map(guess).find(Boolean) ?? null;
+  return code ? !(code === "ZA" ? full.za : full.other) : null;
+}
+/** Kept with the invitation, so that what it said is what the rider gets. */
+export async function keepOffer(tx: TransactionSql, rider: number, offer: boolean) {
+  if (await offerReady(tx)) await tx`update travel.riders set free_offer = ${offer} where id = ${rider}`;
 }
 
 // ---------- The connection with the form ----------

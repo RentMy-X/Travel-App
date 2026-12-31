@@ -11,7 +11,7 @@ import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 
 /** A questionnaire of the beta test, one question per screen, so that nothing sits below the edge (Jesse, Dec 29). */
-export default function FeedbackForm({ form, title, questions, later }: { form: FormId; title: string; questions: Question[]; later: boolean }) {
+export default function FeedbackForm({ form, title, questions, later, back }: { form: FormId; title: string; questions: Question[]; later: boolean; back: string }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [given, setGiven] = useState<Record<string, string | string[]>>({});
@@ -34,7 +34,7 @@ export default function FeedbackForm({ form, title, questions, later }: { form: 
   };
   return (
     <>
-      <ScreenHead title={title} sub={`Question ${step + 1} of ${questions.length}`} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back: "/beta-test" })} />
+      <ScreenHead title={title} sub={`Question ${step + 1} of ${questions.length}`} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back })} />
       <Screen>
         <section key={k} aria-labelledby={`q-${k}`}>
           <h2 id={`q-${k}`} className="h2 mb-2.5">{q}</h2>

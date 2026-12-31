@@ -38,6 +38,7 @@
 .offer { padding-block: clamp(56px, 7vw, 96px); background: #111; color: #fff; }
 .offer h2 { max-width: 14em; color: #facc15; }
 .lead { max-width: 34em; margin: 16px 0 34px; font-size: 20px; }
+.last { max-width: 34em; font-size: 20px; }
 .offer ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .offer li { padding-top: 16px; border-top: 3px solid #facc15; font-size: 22px; font-weight: 700; line-height: 1.25; }
 

@@ -15,10 +15,11 @@ export const BETA = { from: "2026-12-28", end: "2027-02-28", lastOpens: "2027-02
 /** Somebody who rode on the last day can still say so in the week after it. */
 const GRACE_END = "2027-03-07";
 
-export type Tester = { id: number; name: string; planned: boolean; ridden: number; opened: number; feedback: Partial<Record<FormId, Answer[]>> };
+/** `offer`: can earn the 6 free months (Group 1 on the Admin page). The others only get the last questionnaire (Jesse, Dec 31). */
+export type Tester = { id: number; name: string; offer: boolean; planned: boolean; ridden: number; opened: number; feedback: Partial<Record<FormId, Answer[]>> };
 /** The three ticks: trip planned, two days ridden, feedback given. Only the last questionnaire counts for the third. */
 export const ticks = (t: Tester): [boolean, boolean, boolean] => [t.planned, t.ridden >= BETA.days, !!t.feedback.last];
-export const finished = (t: Tester) => ticks(t).every(Boolean);
+export const finished = (t: Tester) => t.offer && ticks(t).every(Boolean);
 /** How far testers are together, in percent (Jesse, Dec 30): three steps each, and one of the two riding days is half a step. 100 only when everybody has finished. */
 export function progress(list: Tester[]): number {
   const steps = list.reduce((n, t) => n + Number(t.planned) + Math.min(t.ridden, BETA.days) / BETA.days + Number(!!t.feedback.last), 0);
@@ -32,7 +33,7 @@ export const stages = (list: Tester[]): [string, number][] =>
 async function there<T>(work: () => Promise<T>): Promise<T | null> {
   try { return await work(); } catch (e) { if (["42P01", "42883"].includes((e as { code?: string }).code ?? "")) return null; throw e; }
 }
-const rows = () => there(async () => (await sql<{ x: Tester[] }[]>`select travel.beta_test(${BETA.end}::date) as x`)[0].x.map((t) => ({ ...t, id: Number(t.id) })));
+const rows = () => there(async () => (await sql<{ x: Tester[] }[]>`select travel.beta_test(${BETA.end}::date) as x`)[0].x.map((t) => ({ ...t, id: Number(t.id), offer: t.offer !== false })));
 /** Everybody in the test, for an admin. */
 export const testers = async (): Promise<Tester[] | null> => ((await rider()).is_admin ? rows() : null);
 /** How far the rider who is logged in is, or null: an admin, or the test is over. */
@@ -47,14 +48,14 @@ export function openForm(t: Tester): FormId | null {
   const now = today();
   if (now > BETA.end || t.feedback.last) return null;
   if (now >= BETA.lastOpens) return "last";
-  return t.ridden >= BETA.days && !t.feedback.first ? "first" : null;
+  return t.offer && t.ridden >= BETA.days && !t.feedback.first ? "first" : null;
 }
 
 /** `at`: from when the question shows, in milliseconds. */
 export type OpenDay = { day: string; label: string | null; route: string; at: number };
 /** Riding days of the rider's plans that they haven't answered for, the latest first. None once two days are done. */
 export async function openDays(t: Tester): Promise<OpenDay[]> {
-  if (t.ridden >= BETA.days) return [];
+  if (!t.offer || t.ridden >= BETA.days) return [];
   const now = today(), list = await sql<{ day: string; trip_id: number; from_place: Place; to_place: Place }[]>`
     select l.day, l.trip_id, l.from_place, l.to_place from travel.legs l join travel.trips t on t.id = l.trip_id
     where l.rider_id = ${t.id} and l.mode in ('motorcycle', 'moto_support') and l.day between ${BETA.from} and ${now < BETA.end ? now : BETA.end}
@@ -93,7 +94,7 @@ export async function routeOpened(day: string) {
   if (day !== now || now < BETA.from || now > BETA.end) return;
   try {
     const r = await rider();
-    if (r.is_admin) return;
+    if (r.is_admin || !(await myTest())?.offer) return;
     await sql`insert into travel.beta_days (rider_id, day, opened) select ${r.id}, ${day}, true
       where (select count(*) from travel.beta_days where rider_id = ${r.id} and rode) < ${BETA.days}
       on conflict (rider_id, day) do update set opened = true where not beta_days.opened`;
