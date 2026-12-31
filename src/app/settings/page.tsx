@@ -5,7 +5,6 @@ import Icon from "@/components/Icon";
 import { RowLink } from "@/components/Screen";
 import { listRiders, rider as loggedIn } from "@/lib/riders";
 import { listSignups } from "@/lib/signups";
-import { lastsText } from "@/lib/packing";
 import { sql } from "@/lib/db";
 import { hoursText } from "@/lib/limits";
 import { levelName } from "@/lib/levels";
@@ -24,14 +23,13 @@ export default async function Settings() {
   const hours = await maxRideHours();
   const { level, chosen } = await riderLevel();
   const [n] = await sql<{ items: number; skipped: number; tips: number; shared: number }[]>`
-    select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
+    select (select count(*)::int from travel.packing_items where rider_id = ${rider.id} and active) + (select count(*)::int from travel.clothing_rules where rider_id = ${rider.id} and active) as items, (select count(*)::int from travel.skipped_stations where rider_id = ${rider.id}) as skipped, (select count(*)::int from travel.tips where rider_id = ${rider.id} and type is not null) as tips,
       (select count(*)::int from travel.tips where rider_id = ${rider.id} and status = 'approved') as shared`;
   // Only for admins: what waits for them, and how many riders have joined (not an open invitation, nor somebody who is out of the test).
   const riders = rider.is_admin ? (await listRiders()).filter((r) => r.joined && !r.betaOut).length : 0;
   const [check] = rider.is_admin ? await sql<{ n: number }[]>`select (select count(*)::int from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${rider.id})
     + (select count(distinct a.tip_id)::int from travel.tip_answers a join travel.tips t on t.id = a.tip_id where not a.agrees and a.settled_at is null and t.status = 'approved') as n` : [];
   const signups = rider.is_admin ? (await listSignups())?.map((s) => s.id) ?? [] : [];
-  const [rule] = await sql<{ name: string; days_per_item: number }[]>`select name, days_per_item from travel.clothing_rules where rider_id = ${rider.id} and active and days_per_item is not null order by sort limit 1`;
   return (
     <>
       {rider.is_admin && (
@@ -53,8 +51,7 @@ export default async function Settings() {
       </section>
       <section>
         <RowLink href="/settings/more/hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
-        <RowLink href="/settings/packing" title="Packing list" sub={`${n.items} item${n.items === 1 ? "" : "s"}`} />
-        <RowLink href="/settings/clothing" title="Clothing amounts" sub={rule ? `For example, ${rule.name.toLowerCase()}: ${lastsText(Number(rule.days_per_item))}` : undefined} />
+        <RowLink href="/settings/packing" title="Packing list" sub={`Everything you pack, ${n.items} item${n.items === 1 ? "" : "s"}`} />
         <RowLink href="/settings/choices" title="Activities and places to sleep" />
         <RowLink href="/settings/skipped" title="Skipped Refueling Points" sub={n.skipped ? `${n.skipped} skipped` : "None"} />
         <RowLink href="/tips" title="Your tips" sub={n.tips ? `${n.tips} tip${n.tips === 1 ? "" : "s"}, ${n.shared === n.tips ? "" : `${n.shared} `}shared with other riders` : "None yet"} />

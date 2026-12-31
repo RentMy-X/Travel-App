@@ -1,7 +1,7 @@
 import { METRIC, type Units, unitsFor } from "./units";
 import { borderCountries, countryAt } from "./borders";
 import { landNear, roadCrosses } from "./worldBorders";
-import { amountFor, onlyOvernight, CATEGORIES } from "./packing";
+import { amountFor, amountText, CATEGORIES, isWeather, onlyOvernight, orList, planned, ruleActivities, UNCATEGORIZED, weatherDays, weatherText } from "./packing";
 import { borderDayKm, HOURS_SLACK, ownMost, paceKm, RIDE_HOURS, STRETCH_KM, twistyCut, twistyKept } from "./limits";
 import { rideClock } from "./hours";
 import { isLevel, type Level, levelFor } from "./levels";
@@ -151,10 +151,23 @@ export async function options(type: "kind" | "activity" | "accommodation"): Prom
   return rows.map((r) => r.value);
 }
 
+/** For each activity: what removing it does to the rider's own items and clothing, to say so before it happens. */
+export async function activityNotes(): Promise<Record<string, string>> {
+  const items = await sql<{ name: string; activities: string[] }[]>`select name, activities from travel.packing_items where rider_id = ${await me()} and active and cardinality(activities) = 1 order by name`;
+  const rules = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} and active order by name`;
+  const names: Record<string, string[]> = {};
+  for (const r of [...items, ...rules.map((r) => ({ name: r.name, activities: ruleActivities(r) }))]) if (r.activities.length === 1) (names[r.activities[0]] ??= []).push(r.name);
+  return Object.fromEntries(Object.entries(names).map(([a, n]) => {
+    const said = n.length > 3 ? `${n.slice(0, 2).join(", ")} and ${n.length - 2} more items` : n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0];
+    return [a, `${said} ${n.length > 1 ? "go" : "goes"} to ${UNCATEGORIZED}. You pack ${n.length > 1 ? "them" : "it"} whatever you plan, until you choose again.`];
+  }));
+}
+
 /** The packing list's groups: the app's own first, then any the rider added. */
 export async function categories(): Promise<string[]> {
   const rows = await sql<{ c: string }[]>`
     select distinct category as c from travel.packing_items where rider_id = ${await me()} and active
+    union select distinct category from travel.clothing_rules where rider_id = ${await me()} and active
     union select distinct category from travel.default_items order by 1`;
   return [...CATEGORIES, ...rows.map((r) => r.c).filter((c) => !CATEGORIES.includes(c))];
 }
@@ -373,8 +386,12 @@ export function isDayTrip(trip: Trip, legs: Leg[]): boolean {
   return Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
 }
 
-/** Items on the rider's list that fit this trip. */
-export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[]): PackingItem[] {
+/** The weather of a trip as it was last loaded (lib/weather.ts). */
+export const savedWeather = async (trip: Pick<Trip, "id" | "start_date" | "end_date">) =>
+  sql<WeatherDay[]>`select * from travel.weather_days where trip_id = ${trip.id} and day between ${trip.start_date} and ${trip.end_date} order by day`;
+
+/** Items on the rider's list that fit this trip. What is for certain weather waits until the weather is known (savedWeather). */
+export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays: Stay[], weather: WeatherDay[]): PackingItem[] {
   const modes = tripModes(trip, legs);
   const bikeOnlyTrip = bikeOnly(trip, legs);
   const acc = stays.map((s) => s.accommodation).filter((x): x is string => !!x);
@@ -388,7 +405,8 @@ export function matchItems(items: PackingItem[], trip: Trip, legs: Leg[], stays:
       !(dayTrip && onlyOvernight(i.name)) &&
       overlaps(i.modes, modes) &&
       overlaps(i.kinds, [trip.kind]) &&
-      overlaps(i.activities, trip.activities) &&
+      planned(i.activities, trip.activities) &&
+      (!isWeather(i.cond) || weatherDays(i, weather) > 0) &&
       overlaps(i.accommodations, acc),
   );
 }
@@ -407,36 +425,22 @@ export function clothingFor(
   // Clothing follows the weather, so it waits until the trip has dates (Jesse, Dec 25).
   if (isUndated(trip.start_date)) return { lines: [], unknownWeather: true };
   const days = daysAway(trip);
-  const washNote = (n: number) => (n > laundry ? `, washing every ${laundry} days` : "");
   const modes = tripModes(trip, legs);
   const unknownWeather = weather.length === 0, dayTrip = isDayTrip(trip, legs);
   const lines: ClothingLine[] = [];
   for (const r of rules.filter((x) => x.active).sort((a, b) => a.sort - b.sort)) {
     if (dayTrip && onlyOvernight(r.name)) continue;
-    let count = Math.min(days, laundry);
-    let why = `${days} day${days === 1 ? "" : "s"} away${washNote(days)}`;
-    const v = Number(r.cond_value);
-    if (r.cond === "cold" || r.cond === "hot" || r.cond === "rain") {
-      const hits = weather.filter((w) =>
-        r.cond === "cold" ? (w.tmin ?? 99) < v : r.cond === "hot" ? (w.tmax ?? -99) > v : (w.rain_chance ?? 0) >= v || (w.precip_mm ?? 0) >= 2,
-      );
-      if (!hits.length) continue;
-      count = Math.min(hits.length, laundry);
-      why =
-        r.cond === "cold" ? `${hits.length} day${hits.length > 1 ? "s" : ""} below ${u.deg(v)}${u.degree}` :
-        r.cond === "hot" ? `${hits.length} day${hits.length > 1 ? "s" : ""} above ${u.deg(v)}${u.degree}` :
-        `rain likely on ${hits.length} day${hits.length > 1 ? "s" : ""}`;
-      why += washNote(hits.length);
-    } else if (r.cond === "activity") {
-      if (!trip.activities.includes(r.cond_value ?? "")) continue;
-      why = r.cond_value! + washNote(days);
-    } else if (r.cond === "kind") {
-      if (trip.kind !== r.cond_value) continue;
-      why = `${r.cond_value} trip${washNote(days)}`;
-    } else if (r.cond === "mode") {
-      if (!modes.includes(r.cond_value as Mode)) continue;
-      why = r.cond_value! + washNote(days);
-    }
+    // The weather and the activities both have to fit (Jesse, Dec 31); of several activities one is enough.
+    const acts = ruleActivities(r);
+    if (!planned(acts, trip.activities)) continue;
+    if (r.cond === "kind" && trip.kind !== r.cond_value) continue;
+    if (r.cond === "mode" && !modes.includes(r.cond_value as Mode)) continue;
+    const hits = isWeather(r.cond) ? weatherDays(r, weather) : days;
+    if (!hits) continue;
+    const count = Math.min(hits, laundry), on = acts.filter((a) => trip.activities.includes(a));
+    let why = isWeather(r.cond) ? `${weatherText(r, u)} on ${hits} day${hits === 1 ? "" : "s"}` : r.cond === "kind" ? `${r.cond_value} trip` : r.days_per_item != null ? amountText(r) : on.length ? "" : "Every trip";
+    if (on.length) why = why ? `${why}, for ${orList(on)}` : `For ${orList(on)}`;
+    if (hits > laundry && r.days_per_item != null) why += `, you wash every ${laundry} days`;
     const qty = amountFor(r, count);
     if (qty <= 0) continue;
     lines.push({ rule: r, qty, why });
@@ -462,9 +466,9 @@ export async function syncClothing(tripId: number, all: ClothingLine[], support:
   const away = !!trip && trip.start_date < today();
   for (const l of lines) {
     await sql`
-      insert into travel.trip_items (trip_id, rule_id, name, category, qty, location, source, sort)
-      values (${tripId}, ${l.rule.id}, ${l.rule.name}, 'Clothing', ${l.qty}, ${support ? "vehicle" : "bag"}, 'clothing', ${l.rule.sort})
-      on conflict (trip_id, rule_id) do update set name = excluded.name,
+      insert into travel.trip_items (trip_id, rule_id, name, category, qty, location, source, sort, important)
+      values (${tripId}, ${l.rule.id}, ${l.rule.name}, ${l.rule.category}, ${l.qty}, ${locationFor(l.rule.default_location, support)}, 'clothing', ${l.rule.sort}, ${l.rule.important})
+      on conflict (trip_id, rule_id) do update set name = excluded.name, category = excluded.category,
         qty = case when travel.trip_items.qty_manual or (travel.trip_items.packed and ${away}::boolean) then travel.trip_items.qty else excluded.qty end,
         packed = travel.trip_items.packed and (travel.trip_items.qty_manual or ${away}::boolean or excluded.qty <= travel.trip_items.qty),
         checked = travel.trip_items.checked and (travel.trip_items.qty_manual or ${away}::boolean or excluded.qty <= travel.trip_items.qty)`;
@@ -490,7 +494,7 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
 export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
   if (trip.status === "reviewed" || trip.end_date < today()) return;
   const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active order by sort, id`;
-  const fit = matchItems(master, trip, legs, stays);
+  const fit = matchItems(master, trip, legs, stays, await savedWeather(trip));
   const support = hasSupport(trip, legs);
   await sql.begin(async (tx) => {
     // One at a time: two screens opening together must not add an item twice.
@@ -500,8 +504,8 @@ export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
     const move = !t.new_list;
     if (move && (trip.start_date <= today() || rows.some((r) => r.packed))) return;
     const fits = new Map(fit.map((i) => [String(i.id), i]));
-    // These follow the route and the dates, which can still change: papers for a border, and what is only for a night away.
-    const follow = new Set(master.filter((i) => i.border || onlyOvernight(i.name) || i.accommodations.includes("Camping")).map((i) => String(i.id)));
+    // These follow the route, the dates and the weather, which can still change: papers for a border, what is only for a night away, sunscreen for hot days.
+    const follow = new Set(master.filter((i) => i.border || isWeather(i.cond) || onlyOvernight(i.name) || i.accommodations.includes("Camping")).map((i) => String(i.id)));
     for (const r of rows) {
       const i = fits.get(String(r.item_id));
       // Hidden by the app when it didn't fit any more, and it fits again.

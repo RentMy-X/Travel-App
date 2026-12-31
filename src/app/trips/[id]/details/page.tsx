@@ -131,7 +131,7 @@ export default async function Details({ params, searchParams }: { params: Promis
               <ul className="space-y-1.5 text-[15px] leading-snug">
                 {clothing.lines.map((l) => <li key={l.id} className="flex justify-between gap-3"><span><b>{l.qty}</b> {l.name}</span><span className="text-right text-muted">{l.why}</span></li>)}
               </ul>
-              <Link href="/settings/clothing" className="lnk">Change the clothing rules</Link>
+              <Link href={`/trips/${trip.id}/pack`} className="lnk">Change it on the packing list</Link>
             </div>
           </details>
           <SavePdf tripId={trip.id} />
