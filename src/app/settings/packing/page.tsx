@@ -2,9 +2,11 @@ import Link from "next/link";
 import { setOwnActive, setRuleActive } from "@/app/actions";
 import ActionButton from "@/components/ActionButton";
 import Icon from "@/components/Icon";
+import ListFile from "@/components/ListFile";
 import { ItemRows } from "@/components/ListRows";
 import Saved from "@/components/Saved";
 import { RowBody, RowLink } from "@/components/Screen";
+import { isAdmin } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { units } from "@/lib/myUnits";
 import { ruleActivities, ruleText, uncategorized, UNCATEGORIZED } from "@/lib/packing";
@@ -28,7 +30,7 @@ export default async function MyList({ searchParams }: { searchParams: Promise<{
   const off = [...items.filter((i) => !i.active).map((i) => ({ key: `i${i.id}`, name: i.name, back: setOwnActive.bind(null, i.id, true) })), ...clothes.filter((r) => !r.active).map((r) => ({ key: `c${r.id}`, name: r.name, back: setRuleActive.bind(null, r.id, true) }))];
   const chevron = <Icon name="next" size={18} className="text-[#8a8d90] transition group-open:rotate-90" />;
   return (
-    <>
+    <ListFile admin={await isAdmin()}>
       <Link href="/settings/packing/item/new" className="btn w-full">Add an item</Link>
       <p className="text-[15px] leading-snug text-muted">Everything you pack. The app chooses from it for each trip. You can also change it on a trip&apos;s own packing list.</p>
       {loose.length + looseWear.length > 0 && (
@@ -61,6 +63,6 @@ export default async function MyList({ searchParams }: { searchParams: Promise<{
           </details>
         )}
       </section>
-    </>
+    </ListFile>
   );
 }

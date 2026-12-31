@@ -27,6 +27,7 @@
     "test:tripmap": "node test/tripmap.mjs",
     "test:daymap": "node test/daymap.mjs",
     "test:stops": "node test/stops.mjs",
+    "test:listfile": "node --no-warnings --experimental-strip-types test/listfile.mjs && node --no-warnings --experimental-strip-types test/listscreen.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {
