@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CONTACT_EMAIL as EMAIL } from "@/lib/contact";
+import { CONTACT_EMAIL as EMAIL, TEST_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = { title: "Privacy", description: "What the trip planner keeps about riders, why, and how to have it deleted." };
 
@@ -84,7 +84,7 @@ export default function Privacy() {
         ["Supabase and Vercel", "Store the app's data and run the app, both in Ireland. Like any website host, Vercel also sees technical details such as your internet (IP) address."],
         ["Google Forms and Google Contacts", "Your sign-up answers. Once you have joined, also your name and number."],
         ["WhatsApp", "The messages between us, and the group for testers."],
-        ["Gmail", "Our emails, if you use email instead of WhatsApp."],
+        ["Gmail", `Our emails about the test, if you use email instead of WhatsApp. They come from ${TEST_EMAIL}.`],
         ["Anthropic", "The company behind Claude, my AI assistant. It processes what the assistant reads and writes, and it is based in the United States."],
         ["Geoapify", "Maps, routes, fuel stops and place searches."],
         ["OpenStreetMap services", "Used when Geoapify doesn't answer. If map pictures come from there, OpenStreetMap also sees your IP address."],

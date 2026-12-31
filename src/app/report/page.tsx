@@ -1,6 +1,6 @@
 import ReportForm from "@/components/ReportForm";
 import { Screen, ScreenHead } from "@/components/Screen";
-import { CONTACT_EMAIL, reportNumber } from "@/lib/contact";
+import { TEST_EMAIL, reportNumber } from "@/lib/contact";
 import { rider } from "@/lib/riders";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function Report({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <ScreenHead back={screen ?? "/settings"} title="Report a problem" />
-      <Screen><ReportForm screen={screen} to={to} email={CONTACT_EMAIL} /></Screen>
+      <Screen><ReportForm screen={screen} to={to} email={TEST_EMAIL} /></Screen>
     </>
   );
 }
