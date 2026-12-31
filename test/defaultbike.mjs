@@ -70,11 +70,11 @@ try {
 
   // Nobody chose: as before, the first in the list, and no label.
   assert.equal(await starts(p), "BMW 1250 GS"); await p.goto(`${URL0}/settings`); assert.equal(await marked(p), null);
-  await open(p, "BMW"); await p.getByText("Currently new trips start with this bike, the first in your list").waitFor(); await save(p); assert.equal(await chosen(), undefined);
+  await open(p, "BMW"); await p.getByText(/currently this one, the first in your list\. You can change it in each trip/).waitFor(); await save(p); assert.equal(await chosen(), undefined);
 
   // Chosen, marked, and used for a new trip; the rider can still take another bike there.
-  await open(p, "CFMoto 550"); assert.equal(await tick(p).isChecked(), false); await p.getByText("Currently new trips start with the BMW 1250 GS").waitFor();
-  await tick(p).check(); await p.getByText("New trips start with this bike").waitFor(); await shot(p, "bike"); await save(p);
+  await open(p, "CFMoto 550"); assert.equal(await tick(p).isChecked(), false); await p.getByText("currently the BMW 1250 GS").waitFor();
+  await tick(p).check(); await p.getByText("New trips start with this bike by default, but you can change it in each trip, if necessary.").waitFor(); await shot(p, "bike"); await save(p);
   assert.equal(await chosen(), "2004"); assert.equal(await marked(p), "CFMoto 550 MT"); assert.equal(await p.getByText("Default", { exact: true }).count(), 1); await shot(p, "settings");
   assert.equal(await starts(p), "CFMoto 550 MT");
   await p.goto(`${URL0}/settings`); await p.evaluate((d) => localStorage.setItem("plan-trip-draft", JSON.stringify(d)), draft({ p: {} })); await p.goto(`${URL0}/trips/new`);
@@ -84,7 +84,7 @@ try {
   assert.equal(await starts(p, { p: { bikeId: 2001 }, d: { first: 2001 } }), "CFMoto 550 MT"); assert.equal(await starts(p, { p: { bikeId: 2001 }, d: { first: 2004 } }), "BMW 1250 GS"); assert.equal(await starts(p, { p: { bikeId: 2001 } }), "BMW 1250 GS");
 
   // Another default takes over; saving a bike without touching the tick changes nothing.
-  await open(p, "BMW"); await p.getByText("Currently new trips start with the CFMoto 550 MT").waitFor(); await save(p); assert.equal(await chosen(), "2004");
+  await open(p, "BMW"); await p.getByText("currently the CFMoto 550 MT").waitFor(); await save(p); assert.equal(await chosen(), "2004");
   await open(p, "CFMoto 250"); await tick(p).check(); await save(p); assert.equal(await chosen(), "2003"); assert.equal(await marked(p), "CFMoto 250 Dual");
 
   // Hidden: the app says what happens, and it is no longer the default, also when it comes back.
@@ -95,7 +95,7 @@ try {
   // A new bike can be the default straight away; the tick taken off: the first in the list again.
   await p.goto(`${URL0}/settings/vehicle/new`); await p.locator("[name=name]").fill("Honda CB500X"); await tick(p).check(); await p.getByRole("button", { name: "Next" }).click(); await p.getByRole("button", { name: "Add motorcycle" }).click(); await p.waitForURL(/settings$/); await p.getByText("What the app remembers").waitFor();
   assert.equal(await marked(p), "Honda CB500X"); assert.equal(await starts(p), "Honda CB500X");
-  await open(p, "Honda"); await tick(p).uncheck(); await p.getByText("Currently new trips start with the BMW 1250 GS").waitFor(); await save(p); assert.equal(await chosen(), undefined); assert.equal(await starts(p), "BMW 1250 GS");
+  await open(p, "Honda"); await tick(p).uncheck(); await p.getByText("currently the BMW 1250 GS").waitFor(); await save(p); assert.equal(await chosen(), undefined); assert.equal(await starts(p), "BMW 1250 GS");
 
   // Only one left in use: no label. And someone else's bike can't be used.
   await sql`insert into travel.settings (key, value, rider_id) values ('default_bike', '2004', 2), ('default_bike', '2004', 3)`; await sql`update travel.vehicles set active = false where rider_id = 2 and id <> 2004 and kind = 'motorcycle'`;

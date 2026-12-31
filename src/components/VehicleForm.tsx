@@ -52,7 +52,8 @@ export default function VehicleForm({ v, cars, dayKm, start }: { v: Vehicle | nu
         {bike && start && (active ? (
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-line pt-3 text-[17px] leading-snug font-semibold">
             <input type="hidden" name="default_asked" value="1" />
-            <span>Default bike<span className="block text-[15px] font-normal text-muted">{def ? "New trips start with this bike" : start.first ? `Currently new trips start with the ${start.first}` : "Currently new trips start with this bike, the first in your list"}</span></span>
+            <span>Default bike<span className="block text-[15px] font-normal text-muted">{def ? "New trips start with this bike by default, but you can change it in each trip, if necessary."
+              : `New trips start with the default bike, currently ${start.first ? `the ${start.first}` : "this one, the first in your list"}. You can change it in each trip, if necessary.`}</span></span>
             <input type="checkbox" name="default_bike" className="size-[26px] shrink-0 accent-sea" checked={def} onChange={(e) => setDef(e.target.checked)} />
           </label>
         ) : start.isDefault && <p className="muted">This is your default bike. Once it is hidden, new trips start with the {start.other}.</p>)}
