@@ -1,7 +1,4 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import type { Metadata } from "next";
-import { Fragment } from "react";
 import type { Full } from "@/lib/offer";
 import { offerFull } from "@/lib/signups";
 import css from "./beta.module.css";
@@ -29,34 +26,7 @@ const PARTS = [
     text: "You get a list for this trip, with clothes based on the weather. Tick things off as you pack." },
 ];
 
-// A riding day in each part of the world, from real trips.
-const WORLD = [
-  { img: "day", place: "South Africa", alt: "The app: a riding day from Beaufort West to Montagu" },
-  { img: "usa", place: "USA", alt: "The app: a riding day in the USA" },
-  { img: "europe", place: "Europe", alt: "The app: a riding day in Europe" },
-];
-
-/** Looked up while the page is built: without all three pictures the page leaves this part out. */
-const READY = WORLD.every((w) => existsSync(join(process.cwd(), "public/beta", `${w.img}.webp`)));
-
 const SignUp = () => <a className={css.btn} href={FORM}>Sign up to test</a>;
-
-const World = () => (
-  <section className={css.world}>
-    <div className={css.in}>
-      <h2>Plan a trip in your part of the world</h2>
-      <div className={css.three}>
-        {WORLD.map((w) => (
-          <figure key={w.img}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <div className={css.small}><img src={`/beta/${w.img}.webp`} width={780} height={1600} alt={w.alt} /></div>
-            <figcaption>{w.place}</figcaption>
-          </figure>
-        ))}
-      </div>
-    </div>
-  </section>
-);
 
 /** Are there free months left? Looked up once a minute at most. When the database can't be reached: what it said before, else the offer with its numbers, which is true either way. */
 let known: { full: Full; at: number } | null = null;
@@ -116,20 +86,17 @@ export default async function Beta() {
       </header>
       <main>
         {PARTS.map((p) => (
-          <Fragment key={p.img}>
-            {READY && p.img === "pack" && <World />}
-            <section className={`${css.part} ${p.look}`}>
-              <div className={css.in}>
-                <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>
-                <div className={css.shot}>
-                  <div className={css.phone} style={{ transform: `translateX(-50%) rotate(${p.turn}deg)` }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/beta/${p.img}.webp`} width={780} height={1600} alt={p.alt} />
-                  </div>
+          <section key={p.img} className={`${css.part} ${p.look}`}>
+            <div className={css.in}>
+              <div className={css.text}><h2>{p.head}</h2><p>{p.text}</p></div>
+              <div className={css.shot}>
+                <div className={css.phone} style={{ transform: `translateX(-50%) rotate(${p.turn}deg)` }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/beta/${p.img}.webp`} width={780} height={1600} alt={p.alt} />
                 </div>
               </div>
-            </section>
-          </Fragment>
+            </div>
+          </section>
         ))}
         <Offer full={full} />
         <section className={css.how}>
