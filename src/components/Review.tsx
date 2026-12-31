@@ -2,18 +2,17 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useWork } from "@/lib/useWork";
-import { finishReview, type ItemInput, neverPack, setItem } from "@/app/actions";
-import ItemForm from "./ItemForm";
+import { finishReview, neverPack, setItem } from "@/app/actions";
+import AddForm from "./AddForm";
 import { Screen, ScreenHead } from "./Screen";
-import { Stepped, StepScreenHead } from "./Steps";
 import { Busy } from "./Spinner";
 import type { TripItem } from "@/lib/types";
 
 const TITLES = ["What didn't you use?", "What did you forget?", "What would you change?"];
 
 /** After the trip: three questions, one at a time. */
-export default function Review({ tripId, trip, admin, early, reviewed, notes, items, forgot, categories, known }: {
-  tripId: number; trip: string; admin: boolean; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[]; categories: string[]; known: ItemInput[];
+export default function Review({ tripId, trip, admin, early, reviewed, notes, items, forgot, categories }: {
+  tripId: number; trip: string; admin: boolean; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[]; categories: string[];
 }) {
   const [list, patch] = useOptimistic(items, (s, p: { id: number; unused: boolean }) => s.map((i) => (i.id === p.id ? { ...i, unused: p.unused } : i)));
   const [step, setStep] = useState(0);
@@ -21,14 +20,14 @@ export default function Review({ tripId, trip, admin, early, reviewed, notes, it
   const [text, setText] = useState(notes);
   const [, tick] = useTransition();
   const [pending, start] = useWork();
-  const [adding, setAdding] = useState(false); // the short steps of something that was forgotten
+  const [adding, setAdding] = useState(false); // the screen for something that was forgotten
   const go = (n: number) => { setStep(n); window.scrollTo(0, 0); };
 
   if (adding) return (
-    <Stepped>
-      <StepScreenHead title={TITLES[1]} onBack={() => setAdding(false)} />
-      <Screen><ItemForm target={{ on: "forgot", tripId }} categories={categories} known={known} admin={admin} onAdded={() => { setAdding(false); window.scrollTo(0, 0); }} /></Screen>
-    </Stepped>
+    <>
+      <ScreenHead title={TITLES[1]} sub="The app packs it on your next trips" onBack={() => setAdding(false)} />
+      <Screen><AddForm to={{ trip: tripId, forgot: true }} categories={categories} admin={admin} onAdded={() => { setAdding(false); window.scrollTo(0, 0); }} /></Screen>
+    </>
   );
   return (
     <>

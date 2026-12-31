@@ -161,11 +161,16 @@ export type TripItem = {
 
 export type ClothingRule = {
   id: number; name: string; days_per_item: number | null; fixed: number; min_qty: number; max_qty: number | null;
+  /** The weather. "activity" is from before the activities stood apart (lib/packing.ts ruleActivities). */
   cond: "always" | "cold" | "hot" | "rain" | "activity" | "kind" | "mode"; cond_value: string | null; sort: number; active: boolean;
+  /** Packed when at least one of these is planned; empty: whatever is planned. */ activities: string[];
+  /** The heading it stands under. */ category: string; important: boolean; default_location: Location;
 };
 
 /** On which trips an item comes along; all of them have to fit. bike_ok false: only with a support vehicle. */
-export type ItemConditions = { activities: string[]; accommodations: string[]; bike_ok: boolean; border: boolean };
+export type ItemConditions = { activities: string[]; accommodations: string[]; bike_ok: boolean; border: boolean;
+  /** The weather it is for; cond_value: °C, or the chance of rain. */ cond: Weather; cond_value: string | null };
+export type Weather = "always" | "cold" | "hot" | "rain";
 /** An item on the Default list, which every new rider starts with. */
 export type DefaultItem = ItemConditions & {
   id: number; name: string; category: string; modes: string[]; qty: number; default_location: Location; important: boolean; sort: number;

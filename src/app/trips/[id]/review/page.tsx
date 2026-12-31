@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import Review from "@/components/Review";
-import { ownItems } from "@/lib/ownItems";
 import { categories, loadTrip, tripItems } from "@/lib/trips";
 import { isAdmin } from "@/lib/admin";
 import { today } from "@/lib/dates";
@@ -25,7 +24,6 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       items={shown}
       forgot={items.filter((i) => i.source === "forgot")}
       categories={await categories()}
-      known={await ownItems()}
     />
   );
 }
