@@ -29,7 +29,7 @@ export default async function TripItemPage({ params }: { params: Promise<{ id: s
   const onDefault = own && admin ? (await sql`select 1 from travel.default_items where id = ${own.default_id}::bigint or lower(name) = ${own.name.toLowerCase()} limit 1`).length > 0 : undefined;
   return (
     <Stepped>
-      <StepScreenHead back={`${back}?at=${item}`} title={view.name} sub={`Packing list, ${row?.category ?? view.category}`} />
+      <StepScreenHead back={`${back}?at=${item}`} title={view.name} sub={`Packing list, ${view.category}`} />
       <Screen className="!pb-28">
         <ItemScreen item={view} back={`${back}?at=${item}`} categories={await categories()} activities={await options("activity")} notes={await activityNotes()} washing={await laundryDays()} onDefault={onDefault}
           trip={{ id: +id, support: hasSupport(t.trip, t.legs), group: !!t.trip.is_group, undated: isUndated(t.trip.start_date), row: row ? { ...row, qty: Number(row.qty) } : null, appQty: rule ? t.clothing.amounts.get(String(rule.id)) ?? null : null, why: rule ? t.clothing.whys.get(String(rule.id)) ?? null : null }} />

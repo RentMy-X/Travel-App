@@ -486,12 +486,23 @@ export async function tripItems(tripId: number): Promise<TripItem[]> {
 }
 
 /**
+ * An item has one name and one heading, the ones on the rider's own list, on every trip: also where packing has started and on trips that are
+ * over (Jesse, Dec 31: the item's screen showed two headings). Ticks, amounts and what else was set on the trip stay.
+ */
+export async function syncNames(tripId: number) {
+  for (const [table, key] of [["travel.packing_items", "item_id"], ["travel.clothing_rules", "rule_id"]] as const)
+    await sql`update travel.trip_items t set name = o.name, category = o.category, sort = o.sort from ${sql(table)} o
+      where t.trip_id = ${tripId} and o.id = t.${sql(key)} and (t.name, t.category) is distinct from (o.name, o.category)`;
+}
+
+/**
  * Keep a trip's packing list in step with the rider's own list, whenever the list or the morning reminder is opened.
  * - A trip that isn't being packed for yet moves to the new list of Dec 26 once. A trip with ticks keeps its list as it is.
  * - Border items come and go with the route, which is only known after the days are planned, and camping gear with the nights.
  * Items the rider added, ticked or took off are left alone.
  */
 export async function syncList(trip: Trip, legs: Leg[], stays: Stay[]) {
+  await syncNames(trip.id);
   if (trip.status === "reviewed" || trip.end_date < today()) return;
   const master = await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${await me()} and active order by sort, id`;
   const fit = matchItems(master, trip, legs, stays, await savedWeather(trip));
