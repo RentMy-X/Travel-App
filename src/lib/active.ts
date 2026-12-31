@@ -2,7 +2,7 @@ import { addDays, daysBetween, eachDay, fmtDay, MONTHS } from "./dates";
 
 /** The first day with logins, so the first day of which the app knows who opened it. */
 export const FIRST_DAY = "2026-12-26";
-/** One bar and one point of the graphs on /admin/active. `active` and `riders` are null before FIRST_DAY; for a month they are averages per day. `fresh`: riders who joined that day and are left out. */
+/** One bar and one point of the graphs on /admin/active. `active` and `riders` are null before FIRST_DAY; for a month they are averages per day, in whole riders (Jesse, Dec 31). `fresh`: riders who joined that day and are left out. */
 export type Slot = { key: string; tick: string; title: string; active: number | null; riders: number | null; pct: number | null; fresh: number };
 /** What the database gives: per day how many riders opened the app, and how many joined. `saved`: days whose totals are kept for good (db/0036), which don't change when a rider leaves. */
 export type Counts = { active: Record<string, number>; joined: Record<string, number>; saved?: Record<string, { active: number; riders: number }> };
@@ -10,7 +10,6 @@ export type Counts = { active: Record<string, number>; joined: Record<string, nu
 export type Period = { name: string; slots: Slot[]; average: Slot | null };
 
 const percent = (a: number, r: number) => (r ? Math.round((a / r) * 100) : null);
-const one = (x: number) => Math.round(x * 10) / 10;
 
 /**
  * Active riders (Jesse, Dec 30 and 31): yesterday (the last full day) or today so far, each with the 30 days up to it, and per day over 7 days, 30 days and 12 months.
@@ -31,7 +30,7 @@ export function activeStats(c: Counts, now: string, firstDay = false): Period[] 
   });
   const average = (from: string, to: string, name: { key: string; tick: string; title: string }): Slot => {
     const start = from < FIRST_DAY ? FIRST_DAY : from, all = start > to ? [] : eachDay(start, to).map(on), a = all.reduce((n, x) => n + x.active, 0), r = all.reduce((n, x) => n + x.riders, 0);
-    return { ...name, active: all.length ? one(a / all.length) : null, riders: all.length ? one(r / all.length) : null, pct: all.length ? percent(a, r) : null, fresh: 0 };
+    return { ...name, active: all.length ? Math.round(a / all.length) : null, riders: all.length ? Math.round(r / all.length) : null, pct: all.length ? percent(a, r) : null, fresh: 0 };
   };
   const [y, m] = last.split("-").map(Number), first = (at: number) => `${Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, "0")}-01`, at = y * 12 + m - 1;
   const months = Array.from({ length: 12 }, (_, i) => {
