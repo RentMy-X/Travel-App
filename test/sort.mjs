@@ -5,11 +5,16 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
 
 const NAME = "sort", PORT = 3216, PG = "127.0.0.1:5544", SHOTS = process.env.SHOTS, bad = [];
 let checks = 0;
 const ok = (yes, what) => { checks++; if (!yes) { bad.push(what); console.log("  FAIL", what); } };
+// Everything a rider changes on a trip counts for "Recently edited": an action that checks with owns() instead of edits() has to be named here.
+const QUIET = "copyTrip resetTrip removeTripFamily deleteTripVersion deleteTrip removeTrip refreshWeather nextDayTank planLegFuel fuelContext repairStopNames balanceTowns townFit".split(" ");
+for (const [, name, body] of readFileSync("src/app/actions.ts", "utf8").matchAll(/^export async function (\w+)([\s\S]*?)^}/gm))
+  ok(/owns\("(trips|legs|stays|trip_items|trip_checks)"/.test(body) === QUIET.includes(name), `${name}: is it an edit by the rider? Use edits() for that, or add it to QUIET`);
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
 const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
@@ -64,7 +69,21 @@ const choose = async (label) => { await p.getByRole("button", { name: /^Sort:/ }
 const heading = () => p.getByRole("heading", { name: "No dates yet" }).count();
 
 const BY_DATE = "Garden Route, West Coast, NWTA 100, Lesotho passes, a big loop of Namibia, -Sani Pass, -Clarens, -Augrabies";
-await is(BY_DATE, "by leaving date");
+const EDITED = "Garden Route, Lesotho passes, a big loop of Namibia, West Coast, NWTA 100, -Clarens, -Augrabies, -Sani Pass";
+await is(EDITED, "at first, by the last edit");
+await shot(p, "0-edited");
+await p.getByRole("button", { name: /^Sort:/ }).click(); await p.waitForTimeout(200); await shot(p, "0-sheet");
+ok(await p.getByRole("radio", { checked: true }).textContent() === "Recently editedLast worked on first", "the last edit isn't where it starts"); await p.keyboard.press("Escape");
+// Opening a trip changes nothing; giving it another name does, also when the rider comes back with the button at the bottom.
+const back = async () => { await p.getByRole("link", { name: "My Trips" }).first().click(); await p.getByRole("heading", { name: "My Trips" }).waitFor(); await p.waitForTimeout(500); };
+await p.locator("main li a", { hasText: "West Coast" }).first().click(); await p.waitForURL("**/trips/5"); await p.waitForTimeout(800); await back(); await is(EDITED, "after only opening a trip");
+await sql`update travel.legs set fuel = null where trip_id = 5 and seq = 1`; // the app may have planned that day by itself: no edit either
+await p.goto(`http://localhost:${PORT}/trips/2/details?edit=name`); await p.waitForTimeout(500);
+await p.getByLabel("Trip name").fill("NWTA 101"); await p.getByRole("button", { name: "Save", exact: true }).click(); await p.getByLabel("Trip name").waitFor({ state: "detached" }); await back();
+await is("NWTA 101, Garden Route, Lesotho passes, a big loop of Namibia, West Coast, -Clarens, -Augrabies, -Sani Pass", "after an edit");
+await sql`update travel.trips set name = 'NWTA 100' where id = 2`;
+ok((await sql`select key from travel.settings where key like 'edited:%' and rider_id = 2`).map((x) => x.key).join() === "edited:2", "another trip counts as edited");
+await choose(/^Leaving date/); await is(BY_DATE, "by leaving date");
 ok(await heading() === 1, "no heading above the trips without dates");
 await shot(p, "1-date");
 await p.getByRole("button", { name: /^Sort:/ }).click(); await p.waitForTimeout(200); await shot(p, "2-sheet");
@@ -81,7 +100,7 @@ await shot(p, "3-distance");
 await p.context().close(); p = await open(2); ok(await p.getByText("Sort: Distance").count() === 1, "the choice isn't remembered");
 await sql`insert into travel.settings (key, value, rider_id) values ('units', 'mi C', 2)`; await p.reload(); ok(await p.getByText("2,678 miles").count() === 1, "no miles");
 await sql`delete from travel.settings where key = 'units'`;
-await sql`update travel.settings set value = 'constructor' where key = 'trip_sort'`; await p.reload(); ok(await p.getByText("Sort: Leaving date").count() === 1, "an unknown order breaks the page");
+await sql`update travel.settings set value = 'constructor' where key = 'trip_sort'`; await p.reload(); ok(await p.getByText("Sort: Recently edited").count() === 1, "an unknown order breaks the page");
 // While it is being saved there is a spinner, and without signal it says so.
 await p.route("**/*", async (r) => { if (r.request().method() === "POST") await new Promise((d) => setTimeout(d, 1200)); await r.continue(); });
 await p.getByRole("button", { name: /^Sort:/ }).click(); await p.getByRole("radio", { name: /^Name/ }).click(); await p.waitForTimeout(300);
