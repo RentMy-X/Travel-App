@@ -82,6 +82,21 @@ try {
   await p.getByRole("link", { name: "Back" }).click(); await p.waitForURL("**/day/2001"); await button(p).waitFor();
   assert.deepEqual(errors, []); await p.context().close();
 
+  // The heading and its link name what the day has, notes, tips or both, and stay away on a day with neither (Jesse, Dec 31).
+  const words = async (want, name) => {
+    ({ p, errors, shot } = await open("/trips/2001/day/2001")); await button(p).waitFor();
+    assert.deepEqual([await p.getByRole("button", { name: /about this day$/ }).allInnerTexts(), await p.getByRole("heading", { name: /about this day:$|Tips on this day/ }).allInnerTexts()], want ? [[want], [`${want}:`]] : [[], []]);
+    if (want?.includes("ips")) assert.equal(await p.getByText("Best pie in town").count(), 1, "the tip isn't there once");
+    if (name) { await shot(`${name}-top`); await p.getByRole("button", { name: want }).click(); await p.waitForTimeout(1200); await shot(`${name}-down`); }
+    assert.deepEqual(errors, []); await p.context().close();
+  };
+  const km = (n) => sql`update travel.legs set fuel = jsonb_set(fuel, '{route_km}', ${sql.json(n)}) where id = 2001`;
+  await sql`insert into travel.tips (id, client_id, lat, lon, place, type, note, status, rider_id) values (2099, gen_random_uuid(), ${P[0]}, ${P[1]}, 'Paulpietersburg', 'food', 'Best pie in town', 'new', 2)`;
+  await words("Notes and tips about this day", "4-both");
+  await km(300); await words("Tips about this day");
+  await sql`delete from travel.tips where id = 2099`; await words(null);
+  await km(105); await words("Notes about this day");
+
   // A long day opens too far out for small roads and says so; a small phone doesn't scroll either.
   ({ p, errors } = await open("/trips/2001/day/2002/map", 640, 360)); await hint(p).waitFor(); assert(!(await scrolls(p))); assert.deepEqual(errors, []); await p.context().close();
   // Outside our road data: no small roads, no words about them.

@@ -7,6 +7,7 @@ import { loadFixes, roadAgain } from "@/lib/roadsDb";
 import AutoPlan from "@/components/AutoPlan";
 import DayMap from "@/components/DayMap";
 import DayNotes from "@/components/DayNotes";
+import { dayNotes, type NotesOf } from "@/components/dayNotesList";
 import DayProblem from "@/components/DayProblem";
 import DayStops from "@/components/DayStops";
 import HeadWind from "@/components/HeadWind";
@@ -48,6 +49,9 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
     : isShort(leg, lim) && !problem && leg.day >= today() ? "open" : undefined;
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
+  const notesOf: NotesOf = { leg, limit: lim, base, night: whyNight(t, leg, limitOf, u), shortDay };
+  const kinds = [dayNotes(notesOf, u).length && "notes", here.length && "tips"].filter(Boolean).join(" and ");
+  const about = kinds && `${kinds[0].toUpperCase()}${kinds.slice(1)} about this day`;
   const points = dayPoints(leg);
   const choice = roadChoice(problem, f);
   // The day's main button (Jesse, Dec 28), unless there is something to decide first: then that has it.
@@ -60,18 +64,18 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
       {/* What there is to decide comes before the map, so that all its answers are in view (Jesse, Dec 29). */}
       {problem && <div className="mx-auto max-w-xl px-5 pt-0.5 pb-3"><DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} /></div>}
       {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
-      <Screen className="space-y-4 !pt-2 !pb-32">
-        {f && <NotesLink />}
+      <Screen className={`space-y-4 ${about ? "!pt-2" : "!pt-4"} !pb-32`}>
+        {about && <NotesLink text={about} />}
         {main && beeline}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {roadAgain(f, fixes) && <FindBends legIds={[leg.id]} />}
         {f && <DayStops u={u} show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
         {!main && beeline}
-        <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
-        {f && <NotesHeading />}
-        <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf, u)} shortDay={shortDay} />
+        {about && <NotesHeading text={about} />}
+        <DayNotes {...notesOf} />
+        <DayTips tips={here} bare />
         {f && (
           <p className="muted">
             Refuel about every {f.closer_km ? `${u.d(f.closer_km)} here, as Refueling Points can be closed or dry,` : u.d(f.refuel_km)} and never ride more than {u.d(f.max_km)} on a tank ({f.vehicle}). Refueling Points can be missing in remote areas, so check before you rely on one. {lim.hours && "The riding time is the time on the bike only: rests, fuel stops and borders come on top. "}Route and map: OSRM, © OpenStreetMap contributors.{f.surface && ` Road surfaces: © OpenStreetMap contributors, ${SURFACE_CREDIT}.`}
