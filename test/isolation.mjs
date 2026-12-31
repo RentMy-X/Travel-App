@@ -503,6 +503,18 @@ if (!appOnly) {
   ok(await says(t3, "On the Waiting List") && (await says(t4, "New")), "somebody without a planned trip is under New, or can't sign up again once there is one");
   await sql`update travel.signups set status = 'waiting' where id = ${t3}`; ok(await says(t4, "On the Waiting List"), "somebody put on hold comes back under New by signing up again");
   await sql`delete from travel.signups where response_id like 't_'`;
+  // Filled in twice: an exact copy goes, here and in Google, and the first one stays. One letter or digit different, or already invited: both stay.
+  const twice = (id, minute, name = "Dora Double", phone = "085 111 2222") => ({ ...trip(id, name, phone, yes), at: `2026-12-30T08:0${minute}:00.000Z` });
+  const pair = [twice("t1", 1), twice("t2", 2), twice("t3", 3, "Dora Doubel"), twice("t4", 4, "Dora Double", "085 111 2223")];
+  ok((await send(key, [...rows, ...pair])).remove?.join() === "t2" && (await sql`select string_agg(response_id, ',' order by response_id) as x from travel.signups where response_id like 't_' and status <> 'deleted'`)[0].x === "t1,t3,t4", "an exact copy stays, or another sign-up went");
+  ok(await says(await idOf("t1"), "New"), "the first of two copies isn't as it was");
+  const other = (await get(token(4), `/admin/signups/${await idOf("t4")}`)).text; ok(other.includes("Possibly signed up twice") && other.includes("085 111 2223") && other.includes("085 111 2222"), "the admin doesn't see what differs");
+  await sql`update travel.signups set status = 'new', name = 'Dora Double', phone = '085 111 2222', answers = (select answers from travel.signups where response_id = 't1'), invited_id = 3, deleted_at = null where response_id = 't2'`;
+  ok((await send(key, [...rows, ...pair])).remove?.length === 0, "a copy that was invited is deleted");
+  await sql`update travel.signups set invited_id = null, status = 'declined' where response_id = 't2'`; await sql`update travel.signups set phone = '1' where response_id in ('t1', 't2')`;
+  ok((await send(key, [...rows, ...pair])).remove?.length === 0, "copies without a number are deleted");
+  await sql`update travel.signups set phone = '085 111 2222' where response_id in ('t1', 't2')`; ok((await send(key, [...rows, ...pair])).remove?.join() === "t2", "a declined copy from before stays");
+  await sql`delete from travel.signups where response_id like 't_'`;
   await sql`update travel.signups set id = 37 where response_id = 'z'`;
   ok((await get(token(4), "/admin/signups/37")).text.includes("On hold. Signed up"), "somebody put on hold isn't under On hold");
   await sql`delete from travel.signups where response_id = 'z'`;
