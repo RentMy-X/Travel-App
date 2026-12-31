@@ -40,7 +40,7 @@ const TripTabs = ({ on, lit }: { on: "Route" | "Packing"; lit?: boolean }) => (
   <div className="mt-auto flex border-t border-line bg-white px-1.5">
     <div className="flex min-w-0 flex-1"><Tab icon="map" label="My Trips" /><Tab icon="route" label="Route" on={on === "Route"} /></div>
     <span className={`-mt-3.5 flex flex-none flex-col items-center gap-0.5 pt-1 pb-2 text-[13px] font-semibold text-muted ${lit ? LIT : ""}`}><span className="flex size-[50px] items-center justify-center rounded-full bg-ink text-[#facc15]"><Icon name="tip" size={26} /></span>Tip</span>
-    <div className="flex min-w-0 flex-1"><Tab icon="bag" label="Packing" on={on === "Packing"} /><Tab icon="info" label="Trip Settings" /></div>
+    <div className="flex min-w-0 flex-1"><Tab icon="bag" label="Packing" on={on === "Packing"} /><Tab icon="edit" label="Trip Settings" /></div>
   </div>
 );
 const Days = ({ u }: { u: Units }) => <div className="px-5">{DAYS.map(([d, t, s]) => <div key={d} className="row"><b className="w-[52px] shrink-0">{d}</b><RowBody title={t} sub={u.say(s)} /></div>)}</div>;

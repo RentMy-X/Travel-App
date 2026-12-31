@@ -2,7 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useWork } from "@/lib/useWork";
-import { finishReview, neverPack, setItem } from "@/app/actions";
+import { finishReview, type ItemInput, neverPack, setItem } from "@/app/actions";
 import ItemForm from "./ItemForm";
 import { Screen, ScreenHead } from "./Screen";
 import { Stepped, StepScreenHead } from "./Steps";
@@ -12,8 +12,8 @@ import type { TripItem } from "@/lib/types";
 const TITLES = ["What didn't you use?", "What did you forget?", "What would you change?"];
 
 /** After the trip: three questions, one at a time. */
-export default function Review({ tripId, trip, admin, early, reviewed, notes, items, forgot, categories }: {
-  tripId: number; trip: string; admin: boolean; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[]; categories: string[];
+export default function Review({ tripId, trip, admin, early, reviewed, notes, items, forgot, categories, known }: {
+  tripId: number; trip: string; admin: boolean; early: boolean; reviewed: boolean; notes: string; items: TripItem[]; forgot: TripItem[]; categories: string[]; known: ItemInput[];
 }) {
   const [list, patch] = useOptimistic(items, (s, p: { id: number; unused: boolean }) => s.map((i) => (i.id === p.id ? { ...i, unused: p.unused } : i)));
   const [step, setStep] = useState(0);
@@ -27,7 +27,7 @@ export default function Review({ tripId, trip, admin, early, reviewed, notes, it
   if (adding) return (
     <Stepped>
       <StepScreenHead title={TITLES[1]} onBack={() => setAdding(false)} />
-      <Screen><ItemForm target={{ on: "forgot", tripId }} categories={categories} admin={admin} onAdded={() => { setAdding(false); window.scrollTo(0, 0); }} /></Screen>
+      <Screen><ItemForm target={{ on: "forgot", tripId }} categories={categories} known={known} admin={admin} onAdded={() => { setAdding(false); window.scrollTo(0, 0); }} /></Screen>
     </Stepped>
   );
   return (
