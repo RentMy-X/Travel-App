@@ -26,13 +26,13 @@ export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string 
   return own ? <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>{body}</button> : <Link href={`/tips/${tip.id}?back=${encodeURIComponent(path)}`} className="row">{body}</Link>;
 }
 
-/** The tips a riding day passes, in riding order. */
-export function DayTips({ tips }: { tips: (Tip & { km: number })[] }) {
+/** The tips a riding day passes, in riding order. `bare`: under a heading that names them already. */
+export function DayTips({ tips, bare }: { tips: (Tip & { km: number })[]; bare?: boolean }) {
   const u = useUnits();
   if (!tips.length) return null;
   return (
     <section>
-      <h2 className="h2 mb-2">Tips on this day</h2>
+      {!bare && <h2 className="h2 mb-2">Tips on this day</h2>}
       {tips.map((t) => <TipRow key={t.id} tip={t} sub={[t.place && cap(u.say(t.place.split(",")[0])), `${u.d(t.km)} from the start`].filter(Boolean).join(", ")} />)}
     </section>
   );

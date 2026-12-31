@@ -8,6 +8,7 @@ import PickArea from "./PickArea";
 import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
+import { withTyped } from "@/lib/activities";
 import { NAME_MAX, NO_NAME } from "@/lib/title";
 import { addDays, fmtRange, today, tripDay } from "@/lib/dates";
 import { DIRECTION_LABEL, MODE_LABEL, type Direction, type Mode, type Place, type TripMode, type Vehicle } from "@/lib/types";
@@ -59,8 +60,13 @@ export default function Wizard(props: {
     setHint(NO_NAME);
     document.getElementById("trip-name")?.focus();
   };
-  const next = () => go(steps[Math.min(idx + 1, steps.length - 1)]);
-  const back = () => go(steps[Math.max(idx - 1, 0)]);
+  /** What is typed counts as chosen, also without a tap on Add (Jesse, Dec 31). */
+  const addTyped = () => {
+    const a = withTyped(d.activities, otherActivity, activityList);
+    setActivityList([...new Set([...activityList, ...a])]); set({ activities: a }); setOtherActivity("");
+  };
+  const next = () => { addTyped(); go(steps[Math.min(idx + 1, steps.length - 1)]); };
+  const back = () => { addTyped(); go(steps[Math.max(idx - 1, 0)]); };
 
   const placesOk = d.start && (d.direction === "circular" ? d.stops.some((s) => s.place) && d.stops.every((s) => s.place) : !!d.destination);
   const datesOk = !!it;
@@ -310,11 +316,7 @@ export default function Wizard(props: {
           </div>
           <div className="flex gap-2">
             <input className="input" placeholder="Add another activity" value={otherActivity} onChange={(e) => setOtherActivity(e.target.value)} />
-            <button type="button" className="btn-ghost" disabled={!otherActivity.trim()} onClick={() => {
-              const a = otherActivity.trim();
-              if (!activityList.includes(a)) setActivityList([...activityList, a]);
-              set({ activities: [...d.activities, a] }); setOtherActivity("");
-            }}>Add</button>
+            <button type="button" className="btn-ghost" disabled={!otherActivity.trim()} onClick={addTyped}>Add</button>
           </div>
         </section>
       )}

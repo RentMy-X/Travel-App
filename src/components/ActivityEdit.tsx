@@ -14,7 +14,7 @@ export default function ActivityEdit({ activities, notes, added, removed, done }
   const [error, setError] = useState("");
   const [gone, setGone] = useState(""); // being removed
   const [pending, work] = useWork();
-  const add = () => { setGone(""); return work(async () => { const r = await addActivity(name); if (r.error || !r.value) return setError(r.error ?? "That didn't work. Try again."); setName(""); added(r.value); }); };
+  const add = (then?: () => void) => { setGone(""); return work(async () => { const r = await addActivity(name); if (r.error || !r.value) return setError(r.error ?? "That didn't work. Try again."); setName(""); added(r.value); then?.(); }); };
   const remove = async (a: string) => {
     if (!(await askConfirm({ title: `Remove ${a}?`, question: notes[a] ?? "None of your items are only for this activity, so nothing else changes.", danger: true }))) return;
     setGone(a); setError("");
@@ -33,10 +33,10 @@ export default function ActivityEdit({ activities, notes, added, removed, done }
       <div className="flex gap-2">
         <input className="input min-w-0 flex-1" aria-label="New activity" placeholder="New activity" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setError(""); }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (name.trim() && !pending) add(); } }} />
-        <button type="button" className="btn-ghost" disabled={pending || !name.trim()} onClick={add}>{pending && !gone ? <Busy>Adding…</Busy> : "Add"}</button>
+        <button type="button" className="btn-ghost" disabled={pending || !name.trim()} onClick={() => add()}>{pending && !gone ? <Busy>Adding…</Busy> : "Add"}</button>
       </div>
       {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
-      <button type="button" className="btn w-full" disabled={pending} onClick={done}>Done</button>
+      <button type="button" className="btn w-full" disabled={pending} onClick={() => (name.trim() ? add(done) : done())}>Done</button>
     </fieldset>
   );
 }
