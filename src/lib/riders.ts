@@ -15,9 +15,9 @@ import { freshNames } from "./townNames";
  * Riders and their logins: the only code that reads or writes the tables riders, sessions, links, tries, usage and agreements. The
  * database refuses those tables to all other code (the "door" below, db/0026_riders_lock.sql).
  */
-export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean; emailOk: boolean };
+export type Rider = { id: number; name: string; email: string | null; is_admin: boolean; welcome: "beta" | "bike" | "tour" | "done"; agreed: boolean; emailOk: boolean; betaOut: boolean };
 /** What an admin may see of a rider: never their trips or bikes. `email` only once the rider knows that it is also for keeping in touch (lib/emailNote.ts). */
-export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; joined: string | null; opened: string | null; email: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
+export type RiderRow = { id: number; name: string; is_admin: boolean; blocked: boolean; betaOut: boolean; joined: string | null; opened: string | null; email: string | null; link: { kind: "invite" | "reset"; expires: string } | null };
 
 const DAY = 24 * 3600;
 export const INVITE_DAYS = 7, RESET_HOURS = 24;
@@ -91,7 +91,7 @@ async function lookUp(token: string): Promise<Rider | null> {
   if (!/^[\w-]{43}$/.test(token)) return null;
   const key = scramble(token), now = today();
   return door(async (tx) => {
-    const [r] = await tx<(Rider & { seen: string })[]>`select r.id, r.name, r.email, r.is_admin, r.welcome, s.seen_on::text as seen,
+    const [r] = await tx<(Rider & { seen: string })[]>`select r.id, r.name, r.email, r.is_admin, r.welcome, coalesce((to_jsonb(r)->>'beta_out')::boolean, false) as "betaOut", s.seen_on::text as seen,
         exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version >= ${NOTICE.version}) as agreed,
         r.email is null or exists (select 1 from travel.agreements a where a.rider_id = r.id and a.version = ${EMAIL_NOTE.version}) as "emailOk"
       from travel.sessions s join travel.riders r on r.id = s.rider_id
@@ -319,6 +319,8 @@ export async function followLink(token: string, emailIn: string | null, password
         await tx`insert into travel.agreements (rider_id, version, wording) values (${id}, ${EMAIL_NOTE.version}, ${EMAIL_JOIN}) on conflict do nothing`; // read on the invitation screen
         await tx`select set_config('travel.rider', ${String(id)}, true)`;
         await tx`select travel.start_lists()`;
+        // One shirt a day to start with (Jesse, Dec 30); the starting set in the database still has Jesse's own 1.5 a day.
+        await tx`update travel.clothing_rules set days_per_item = 1, per_day = 1 where rider_id = ${id} and name = 'Shirts / tops'`;
       } else await tx`update travel.riders set password = ${hash} where id = ${id}`;
       await tx`delete from travel.links where rider_id = ${id}`;
       await tx`delete from travel.sessions where rider_id = ${id}`;
@@ -383,7 +385,7 @@ export async function adminDoor<T>(work: (tx: TransactionSql, me: Rider) => Prom
 
 export async function listRiders(): Promise<RiderRow[]> {
   return adminDoor(async (tx) => (await tx<(Omit<RiderRow, "link"> & { kind: "invite" | "reset" | null; expires: string | null })[]>`
-    select r.id, r.name, r.is_admin, r.blocked, r.joined_at::date::text as joined,
+    select r.id, r.name, r.is_admin, r.blocked, coalesce((to_jsonb(r)->>'beta_out')::boolean, false) as "betaOut", r.joined_at::date::text as joined,
       (select max(day)::text from travel.usage where rider_id = r.id) as opened,
       (select r.email from travel.agreements a where a.rider_id = r.id and a.version = ${EMAIL_NOTE.version}) as email, l.kind, l.expires_at::text as expires
     from travel.riders r left join travel.links l on l.rider_id = r.id and l.expires_at > now() order by r.joined_at nulls last, r.id`)
@@ -457,6 +459,13 @@ export async function setBlocked(who: number, blocked: boolean): Promise<string 
     if (blocked) await tx`delete from travel.sessions where rider_id = ${who}`;
     if (blocked) await tx`delete from travel.links where rider_id = ${who}`;
     return null;
+  });
+}
+/** Out of the beta test, or back in (Jesse, Dec 30). The login, trips and bikes stay as they are; only what belongs to the test stops. */
+export async function setBetaOut(who: number, out: boolean): Promise<string | null> {
+  return adminDoor(async (tx) => {
+    const [r] = await tx`update travel.riders set beta_out = ${out} where id = ${who} and joined_at is not null and not is_admin returning id`;
+    return r ? null : "Only a rider who has joined can be in or out of the test.";
   });
 }
 export async function setAdmin(who: number, on: boolean): Promise<string | null> {

@@ -3,7 +3,7 @@ import { eachDay, fmtDay, fmtRange, fmtRangeDays, isUndated, today } from "@/lib
 import { owns } from "@/lib/own";
 import { columns, printable, type PrintGroup } from "@/lib/packingPrint";
 import { tripTitles } from "@/lib/title";
-import { hasSupport, syncList, tripItems } from "@/lib/trips";
+import { daysAway, hasSupport, laundryDays, syncList, tripItems } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
 import type { TripItem } from "@/lib/types";
 
@@ -47,13 +47,15 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
   const title = printable(tripTitles(trip.name, trip.direction, legs).title);
   const noWeather = trip.status !== "reviewed" && !undated && eachDay(start, end).some((d) => d >= today() && !weather.some((w) => w.day === d && w.tmin != null));
 
+  const laundry = await laundryDays(), washing = !undated && daysAway(trip) > laundry && items.some((i) => i.source === "clothing");
+
   const groupsOf = (l: TripItem[]): PrintGroup[] => [...new Set(l.map((i) => i.category))].map((c) => ({ title: c, items: l.filter((i) => i.category === c) }));
   const sides = hasSupport(trip, legs)
     ? [{ title: "On the bike", items: items.filter((i) => i.location === "bike") }, { title: "In the vehicle", items: items.filter((i) => i.location !== "bike") }].filter((s) => s.items.length)
     : [{ title: "", items }];
 
   // How high a column can be: an A4 page less its edges, the title, and the lines above the columns.
-  const page = 745, side = sides[0].title ? 25 : 0, top = 75 + (noWeather || undated ? 28 : 0);
+  const page = 745, side = sides[0].title ? 25 : 0, top = 75 + (noWeather || undated ? 28 : 0) + (washing ? 28 : 0);
 
   const buf = await renderToBuffer(
     <Document title={`Packing list, ${title}`}>
@@ -62,6 +64,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
         <Text style={{ fontSize: 12, marginTop: 3 }}>{title}</Text>
         <Text style={{ color: MUTED, marginTop: 2, marginBottom: 14 }}>{undated ? fmtRangeDays(start, end) : fmtRange(start, end)}</Text>
         {(noWeather || undated) && <Text style={{ marginBottom: 12 }}>{undated ? "Clothing is not on this list yet: it follows the weather, so it appears once the trip has dates." : "The weather could not be loaded for every day, so warm and rain clothes may be missing."}</Text>}
+        {washing && <Text style={{ marginBottom: 12 }}>Clothing is enough for {laundry} days, because you wash your clothes every {laundry} days.</Text>}
         {items.length === 0 && <Text>There is nothing on this list yet.</Text>}
         {/* Two columns stay together on a page, with their heading: what doesn't fit goes to the next page as a whole. */}
         {sides.flatMap((s, x) => columns(groupsOf(s.items), page - side - (x ? 0 : top), page - side).map((pair, n) => (

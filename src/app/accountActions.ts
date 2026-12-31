@@ -15,7 +15,7 @@ import { namesChanged } from "@/lib/townNames";
 import { country } from "@/lib/country";
 import { deleteSignup, formScript, inviteSignup, newKey, setCountry, setSignup } from "@/lib/signups";
 import {
-  accept, changeLogin, confirmEmail, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBlocked, setWelcome,
+  accept, changeLogin, confirmEmail, currentRider, deleteAccount, followLink, inviteRider, logIn, logOut, me, newLink, openWithSpareKey, removeRider, setAdmin, setBetaOut, setBlocked, setWelcome,
 } from "@/lib/riders";
 
 type TownRow = { id: number; map_name: string; name: string; old_name: string | null; also: string[]; lat: number; lon: number; active: boolean };
@@ -115,6 +115,12 @@ export async function freshLink(id: number): Promise<{ url: string; kind: "invit
   const l = await newLink(Number(id));
   revalidatePath("/admin", "layout");
   return l ? { url: await linkUrl(l.token), kind: l.kind } : { error: "This rider is blocked or no longer there." };
+}
+export async function betaOut(id: number, out: boolean): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const error = await setBetaOut(Number(id), !!out);
+  revalidatePath("/admin", "layout");
+  return error ? { error } : {};
 }
 export async function block(id: number, on: boolean): Promise<{ error?: string }> {
   if (!(await isAdmin())) return NOT_ADMIN;

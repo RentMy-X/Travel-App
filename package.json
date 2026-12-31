@@ -26,6 +26,7 @@
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
     "test:tripmap": "node test/tripmap.mjs",
     "test:daymap": "node test/daymap.mjs",
+    "test:stops": "node test/stops.mjs",
     "test:switch": "test/switch.sh"
   },
   "dependencies": {

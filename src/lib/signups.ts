@@ -3,8 +3,8 @@ import { countryOf, whereStats, type Where } from "./country";
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
-/** new: the first group, and everybody after it with a trip planned. listed: the others who signed up after the first group was full. waiting: put on hold by an admin. */
-export type State = "new" | "listed" | "waiting" | "invited" | "joined" | "declined";
+/** new: the first group, and everybody after it with a trip planned. listed: the others who signed up after the first group was full. waiting: put on hold by an admin. left: joined, and out of the beta test since. */
+export type State = "new" | "listed" | "waiting" | "invited" | "joined" | "left" | "declined";
 export type Signup = { id: number; name: string; phone: string | null; answers: [string, string][]; state: State; rider: number | null; sent: string };
 /** One rider's answers, as the form's script sends them. */
 export type Answers = { id: string; at: string; answers: [string, string][] };
@@ -34,7 +34,7 @@ export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<S
   with s as (select *, right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) as number,
     exists (select 1 from jsonb_array_elements(answers) a where a->>0 ~* 'touring' and a->>1 ~* '^yes') as trip from travel.signups where status <> 'deleted')
   select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, (s.sent_at at time zone 'Africa/Johannesburg')::date::text as sent,
-    case when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and (not s.trip or exists (
+    case when r.joined_at is not null and coalesce((to_jsonb(r)->>'beta_out')::boolean, false) then 'left' when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and (not s.trip or exists (
       -- The same number signed up twice: only one of the two is there to invite, and nobody comes back whom an admin put on hold or declined.
       select 1 from s o where o.id <> s.id and o.number = s.number and length(s.number) = 9 and (o.invited_id is not null or o.status in ('waiting', 'declined') or (o.trip and o.id < s.id)))) then 'listed' else s.status end as state
   from s left join travel.riders r on r.id = s.invited_id order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));

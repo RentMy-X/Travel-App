@@ -155,7 +155,8 @@ export type TripItem = {
   important: boolean; checked: boolean;
   /** Hidden on this trip; taken_off: by the rider, so it doesn't come back by itself. */
   removed: boolean; taken_off: boolean;
-  times_packed?: number | null; times_unused?: number | null;
+  times_packed?: number | null; times_unused?: number | null; default_id?: number | null;
+  /** Clothing: the amount was set by hand. */ qty_manual?: boolean;
 };
 
 export type ClothingRule = {

@@ -15,6 +15,7 @@ import { MODE_LABEL, type Leg, type Place, type Stay, type Trip } from "@/lib/ty
 import { tripTitles } from "@/lib/title";
 import { nextStep } from "@/lib/tripSteps";
 import BetaBox, { BetaRow } from "@/components/BetaBox";
+import { NotTester } from "@/components/BetaBar";
 import { myTest } from "@/lib/beta";
 import SortTrips from "@/components/SortTrips";
 import { isTripSort, sortTrips } from "@/lib/sortTrips";
@@ -128,6 +129,7 @@ export default async function Home() {
         <TipsWaiting />
         <ThanksBox />
         <BetaBox test={test} />
+        <NotTester out={(await rider()).betaOut} />
         {now.length > 0 && (
           <section className="space-y-2.5">
             <OpenToday href={`/trips/${now[0].id}/today`} />

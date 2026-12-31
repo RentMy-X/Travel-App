@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import PackList from "@/components/PackList";
 import { sql } from "@/lib/db";
 import { tripWithWeather } from "@/lib/tripview";
-import { hasSupport, rarelyUsed, syncList, tripItems, tripModes } from "@/lib/trips";
+import { isAdmin } from "@/lib/admin";
+import { daysAway, hasSupport, laundryDays, rarelyUsed, syncList, tripItems, tripModes } from "@/lib/trips";
 import { eachDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
 import SavePdf from "@/components/SavePdf";
@@ -19,6 +20,8 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
   if (!t) notFound();
   await syncList(t.trip, t.legs, t.stays);
   const items = await tripItems(+id);
+  const laundry = await laundryDays(), admin = await isAdmin();
+  const defaults = admin ? await sql<{ id: number; name: string }[]>`select id, lower(name) as name from travel.default_items` : [];
   const modes = tripModes(t.trip, t.legs);
   const notes = await sql<{ id: number; name: string; direction: string; start_date: string; end_date: string; review_notes: string }[]>`
     select t.id, t.name, t.direction, t.start_date, t.end_date, t.review_notes from travel.trips t
@@ -57,7 +60,12 @@ export default async function Pack({ params }: { params: Promise<{ id: string }>
           group={!!t.trip.is_group}
           undated={isUndated(t.trip.start_date)}
           support={hasSupport(t.trip, t.legs)}
-          items={items.map((i) => ({ ...i, hint: rarelyUsed(i) }))}
+          items={items.map((i) => ({
+            ...i, hint: rarelyUsed(i),
+            appQty: i.source === "clothing" && i.qty_manual && t.trip.status !== "reviewed" ? t.clothing.amounts.get(String(i.rule_id)) ?? null : null,
+            ...(admin && i.source !== "clothing" ? { onDefault: defaults.some((d) => String(d.id) === String(i.default_id) || d.name === i.name.toLowerCase()) } : {}),
+          }))}
+          washing={!isUndated(t.trip.start_date) && daysAway(t.trip) > laundry ? laundry : undefined}
           clothing={lows.length && highs.length ? u.temps(Math.min(...lows), Math.max(...highs)) : undefined}
         />
       </Screen>

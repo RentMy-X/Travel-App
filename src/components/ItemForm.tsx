@@ -3,27 +3,30 @@
 import { useState } from "react";
 import { addTripItem, saveListItem, type ItemInput } from "@/app/actions";
 import AdminBox from "./AdminBox";
+import CategoryPick from "./CategoryPick";
 import { StepButtons, useSteps } from "./Steps";
 import { useWork } from "@/lib/useWork";
 import { openFresh } from "@/lib/working";
 
 /**
- * Add or change an item, in three short steps (Jesse, Dec 29: nothing below the edge): what it is, when to pack it, and the rest. target:
+ * Add or change an item, in short steps (Jesse, Dec 29: nothing below the edge): what it is, its category, when to pack it, and the rest.
+ * The category has its own step, because it was easy to miss under the keyboard (Jesse, Dec 30). target:
  * - trip / forgot: added on a trip, and to the rider's own list unless it is only for that trip
  * - own / default: a list in Settings (id 0: a new item)
  */
 export type Target = { on: "trip" | "forgot"; tripId: number } | { on: "own" | "default"; id: number };
 
-export default function ItemForm({ target, categories, activities = [], admin = false, support = true, start, done, onAdded, remove }: {
+export default function ItemForm({ target, categories, activities = [], known = [], admin = false, support = true, start, done, onAdded, remove }: {
   target: Target; categories: string[]; activities?: string[]; admin?: boolean;
   /** Ask where it goes with a support vehicle. */
   support?: boolean; start?: ItemInput; done?: string;
+  /** Items the rider has on the own list: adding one again starts from how it was set. */ known?: ItemInput[];
   /** Added on a screen that stays open. */ onAdded?: (name: string) => void; /** The way to take it off the list, in the heading. */ remove?: React.ReactNode;
 }) {
   const onTrip = target.on === "trip" || target.on === "forgot";
   const blank: ItemInput = { name: "", category: "", important: false, when: "all", border: false, camping: false, support: false, activities: [], onBike: false, qty: 1, toDefault: false };
   const [d, setD] = useState<ItemInput>(start ?? blank);
-  const [own, setOwn] = useState(false); // typing a new category
+  const [found, setFound] = useState(""); // the known item that filled in the steps
   const [error, setError] = useState("");
   const [pending, work] = useWork();
   const set = (p: Partial<ItemInput>) => { setD((x) => ({ ...x, ...p })); setError(""); };
@@ -32,7 +35,6 @@ export default function ItemForm({ target, categories, activities = [], admin = 
     if (r.error) return setError(r.error);
     if (done) openFresh(done); else onAdded?.(d.name.trim());
   });
-  const cats = own || !d.category || categories.includes(d.category) ? categories : [...categories, d.category];
   const chip = (on: boolean, label: string, click: () => void) => (
     <button key={label} type="button" aria-pressed={on} className={`chip ${on ? "chip-on" : ""}`} onClick={click}>{label}</button>
   );
@@ -46,27 +48,37 @@ export default function ItemForm({ target, categories, activities = [], admin = 
   const planned = "Also added to trips you have planned, except those you have started packing for";
   const isNew = onTrip || (target.on === "own" && !target.id);
   const saved = "id" in target && !!target.id;
-  const { step, go, last } = useSteps(3, { pending, right: remove });
+  const { step, go, last } = useSteps(4, { pending, right: remove });
+  /** From the name to the category: a name the rider already has fills in the rest as it was set. */
+  const named = () => {
+    const name = d.name.trim(), k = known.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (k && found !== k.name) { setD((x) => ({ ...k, toDefault: x.toDefault })); setFound(k.name); }
+    else if (!k && found) { setD((x) => ({ ...blank, name, toDefault: x.toDefault })); setFound(""); }
+  };
   const list = target.on === "default" ? "the Default list" : "your own list";
 
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (last) save(); else go(step + 1); }}>
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (last) return save(); if (!step) named(); go(step + 1); }}>
       {step === 0 && (
         <>
           <label className="block"><span className="h2 mb-1.5 block">What is it?</span>
             <input className="input min-h-[54px] !text-[17px]" value={d.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></label>
-          <fieldset>
-            <legend className="h2 mb-2">Category</legend>
-            <div className="flex flex-wrap gap-2">
-              {cats.map((c) => chip(!own && d.category === c, c, () => { setOwn(false); set({ category: d.category === c ? "" : c }); }))}
-              {chip(own, "New category", () => { setOwn(!own); set({ category: "" }); })}
-            </div>
-            {own && <input className="input mt-2" aria-label="New category" placeholder="Name of the new category" maxLength={40} value={d.category} onChange={(e) => set({ category: e.target.value })} />}
-          </fieldset>
+          {/* At the start, where an admin sees it (Jesse, Dec 30: "on the fly"). */}
+          {admin && target.on !== "default" && (
+            <AdminBox checked={!!d.toDefault} onChange={(v) => set({ toDefault: v, ...(v && d.when === "once" ? { when: "all" as const } : {}) })} title={saved ? "On the Default list" : "Add it to the Default list too"}
+              sub={saved && start?.toDefault ? "Every new rider starts with it. What you change here is only for your own list." : "Every new rider starts with it. Riders who already have a list keep theirs as it is."} />
+          )}
         </>
       )}
 
       {step === 1 && (
+        <>
+          <p className="text-[17px] text-muted">{d.name}{found && <span className="block text-[15px]">It is on your own list, so it is filled in as you set it.</span>}</p>
+          <CategoryPick categories={categories} value={d.category} onChange={(category) => set({ category })} />
+        </>
+      )}
+
+      {step === 2 && (
         <fieldset>
           <legend className="h2 mb-1">Pack it for</legend>
           {radio("when", d.when === "all", "Every trip", () => set({ when: "all" }), isNew && d.when === "all" ? planned : undefined)}
@@ -82,7 +94,7 @@ export default function ItemForm({ target, categories, activities = [], admin = 
               {picked > 1 && <p className="muted mt-1.5">Only on trips that have all of these.</p>}
             </div>
           )}
-          {onTrip && radio("when", d.when === "once", "Only this trip", () => set({ when: "once", toDefault: false }))}
+          {onTrip && !d.toDefault && radio("when", d.when === "once", "Only this trip", () => set({ when: "once", toDefault: false }))}
         </fieldset>
       )}
 
@@ -101,23 +113,17 @@ export default function ItemForm({ target, categories, activities = [], admin = 
             </fieldset>
           )}
 
-          {!onTrip && (
-            <div className="flex items-center gap-2.5">
-              <span className="h2 flex-1">How many</span>
-              <button type="button" aria-label="One less" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: Math.max(1, (d.qty ?? 1) - 1) })}>−</button>
-              <b className="w-8 text-center text-lg">{d.qty ?? 1}</b>
-              <button type="button" aria-label="One more" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: (d.qty ?? 1) + 1 })}>＋</button>
-            </div>
-          )}
-
-          {admin && target.on !== "default" && d.when !== "once" && (
-            <AdminBox checked={!!d.toDefault} onChange={(v) => set({ toDefault: v })} title="Add it to the Default list" sub="Every new rider starts with it. Riders who already have a list keep theirs as it is." />
-          )}
+          <div className="flex items-center gap-2.5">
+            <span className="h2 flex-1">How many</span>
+            <button type="button" aria-label="One less" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: Math.max(1, (d.qty ?? 1) - 1) })}>−</button>
+            <b className="w-8 text-center text-lg">{d.qty ?? 1}</b>
+            <button type="button" aria-label="One more" className="size-11 rounded-xl border border-line text-xl" onClick={() => set({ qty: (d.qty ?? 1) + 1 })}>＋</button>
+          </div>
         </>
       )}
 
       {error && <p role="alert" className="font-semibold text-alert">{error}</p>}
-      <StepButtons last={last} pending={pending} disabled={!d.name.trim() || (step > 0 && d.when === "some" && !picked)} keep={saved ? save : undefined}
+      <StepButtons last={last} pending={pending} disabled={!d.name.trim() || (step > 0 && !d.category.trim()) || (step > 1 && d.when === "some" && !picked)} keep={saved ? save : undefined}
         label={saved ? "Save" : onTrip ? "Add it" : `Add it to ${list}`} />
     </form>
   );

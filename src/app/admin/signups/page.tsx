@@ -5,9 +5,10 @@ import OpenList from "@/components/OpenList";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import { isAdmin } from "@/lib/admin";
 import { fmtDay } from "@/lib/dates";
+import { LEFT } from "@/lib/left";
 import { formLink, listSignups, type Signup, type State } from "@/lib/signups";
 
-const GROUPS: [State, string][] = [["new", "New"], ["listed", "Waiting List"], ["waiting", "On hold"], ["invited", "Invited"], ["joined", "Joined"], ["declined", "Declined"]];
+const GROUPS: [State, string][] = [["new", "New"], ["listed", "Waiting List"], ["waiting", "On hold"], ["invited", "Invited"], ["joined", "Joined"], ["left", LEFT], ["declined", "Declined"]];
 /** Bike and town, from the answers. */
 const about = (s: Signup) => [/motorcycle do you ride/i, /where do you live/i].map((q) => s.answers.find(([x]) => q.test(x))?.[1]).filter(Boolean).join(", ") || `Signed up ${fmtDay(s.sent)}`;
 
