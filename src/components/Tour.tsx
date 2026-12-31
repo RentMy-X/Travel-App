@@ -68,7 +68,7 @@ function Picture({ stop, bike, items, u }: { u: Units; stop: number; bike: Bike;
         <div className="row !border-0"><RowBody icon={<BikeIcon kind={bike.icon} color={bike.color} className="h-8 w-[52px] shrink-0" />} title={bike.name} sub={`${u.d(bike.day)} a day, fuel every ${u.d(bike.refuel)}`} /></div>
         <p className="lnk">Add a motorcycle</p>
       </div>
-      <div className="px-5 pt-2.5"><div className="row"><RowBody title="Packing list" sub={`${items} items`} /></div><div className="row"><RowBody title="Clothing amounts" /></div><div className="row"><RowBody title="Welcome Tour" sub="See it again" /></div></div>
+      <div className="px-5 pt-2.5"><div className="row"><RowBody title="Packing list" sub={`${items} items`} /></div><div className="row"><RowBody title="Welcome Tour" sub="See it again" /></div></div>
       <MainBar on="settings" />
     </>
   );

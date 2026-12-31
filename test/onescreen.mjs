@@ -77,10 +77,10 @@ async function screen([rider, size, width, height], path, body, near = STATIONS)
         const top = (els) => Math.min(innerHeight, ...els.map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width).map((b) => b.top));
         const root = [...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("main")) ?? document.body, page = root === document.body;
         const main = root.querySelector(only ?? "main") ?? root.querySelector("form"), head = root.querySelector("header")?.getBoundingClientRect();
-        const y = [...main.querySelectorAll("*")].filter((e) => !e.closest("header, .fixed") && !e.parentElement.closest(".leaflet-container")).map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
+        const y = [...main.querySelectorAll("*")].filter((e) => !e.closest("header, .fixed, details:not([open]) > :not(summary)") && !e.parentElement.closest(".leaflet-container")).map((e) => e.getBoundingClientRect()).filter((b) => b.height && b.width);
         // The round button in the middle of the bar sticks out above it: no button may lie under that.
         const nav = page ? top([...document.querySelectorAll("nav *")]) : innerHeight;
-        return { under: Math.max(0, ...[...main.querySelectorAll("button")].map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - (page ? top([...document.querySelectorAll("nav, main ~ .fixed.inset-x-0")]) : innerHeight), high: (head?.bottom ?? 0) - Math.min(...y.map((b) => b.top)), top: head && Math.round(head.top), bare: !page || !document.querySelector("nav") };
+        return { under: Math.max(0, ...[...main.querySelectorAll("button")].filter((e) => !e.closest("details:not([open]) > :not(summary)")).map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - (page ? top([...document.querySelectorAll("nav, main ~ .fixed.inset-x-0")]) : innerHeight), high: (head?.bottom ?? 0) - Math.min(...y.map((b) => b.top)), top: head && Math.round(head.top), bare: !page || !document.querySelector("nav") };
       }, only);
       for (const [n, t] of [[r.low, "below the edge"], [r.under, "of a button under the round one"], [r.high - 1, "behind the heading"]]) if (n > 0) wrong.push(`${what}, ${size}: ${Math.ceil(n)} ${t}`);
       if (r.top != null) assert.equal(r.top, r.bare ? 0 : 44, `${what}: the heading is in the wrong place`);
@@ -144,30 +144,37 @@ const plainTip = async (s) => {
 // ---------- The other forms ----------
 const next = (s) => s.tap("Next"), one = async (q) => (await q)[0];
 const item = async (s, o) => {
-  await s.says("Step 1 of 4"); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.fits("item 1"); await s.p.keyboard.press("Enter");
-  await s.says("Which category is it?"); await s.tap("Back"); assert.equal(await s.p.getByLabel("What is it?").inputValue(), "Head torch"); await next(s);
-  assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.fits("item category"); await s.tap("Electronics"); await next(s);
-  await s.p.getByLabel("Only some trips").check(); assert(await s.p.getByRole("button", { name: "Next" }).isDisabled()); await s.tap("Camping"); await s.fits("item 2"); await next(s);
-  await s.p.getByLabel(/Important Item/).check(); await s.fits("item 3"); await s.tap("Add it"); await s.p.waitForURL(/pack$/);
-  const i = await one(sql`select important, category c, accommodations a from travel.packing_items where rider_id = ${o / 1000} and name = 'Head torch'`); assert.deepEqual([i?.important, i?.c, i?.a], [true, "Electronics", ["Camping"]]);
+  const me = o / 1000, own = (n) => one(sql`select * from travel.packing_items where rider_id = ${me} and name = ${n}`), row = (n) => one(sql`select * from travel.trip_items where trip_id = ${o + 1} and name = ${n} and not removed`);
+  assert(await s.p.getByRole("button", { name: "Add it" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.tap("Electronics"); await s.fits("item add"); await s.tap("Add it"); await s.p.waitForURL(/pack\?item=i\d+$/);
+  await s.p.getByText(/^Added here, under Electronics/).waitFor(); assert.deepEqual([(await own("Head torch")).category, (await row("Head torch")).category], ["Electronics", "Electronics"]);
+  // Its own screen: this trip, and the rule for every trip.
+  await s.p.getByRole("link", { name: /^Head torch/ }).click(); await s.says("Your rule, for every trip"); await s.fits("item"); await s.tap("One more"); await s.p.waitForTimeout(600); assert.equal(Number((await row("Head torch")).qty), 2); assert.equal((await own("Head torch")).qty, 1);
+  await s.p.getByRole("button", { name: /^How many/ }).click(); await s.p.getByRole("button", { name: "One more" }).click(); await s.fits("item how many"); await s.tap("Done"); await s.says("On this trip"); assert.equal((await own("Head torch")).qty, 2);
+  await s.p.getByRole("button", { name: /^Weather/ }).click(); await s.p.getByLabel(/It is cold|When it is cold/).check(); await s.fits("item weather"); await s.tap("Hiking"); await s.tap("Swimming"); await s.fits("item weather and activities"); await s.p.getByText(/^Packed when it goes below 12°, when you plan hiking or swimming$/).waitFor();
+  // Activities: add one, choose it, and remove it again.
+  await s.tap("Add or remove"); await s.p.getByLabel("New activity").fill("Fishing"); await s.p.getByRole("button", { name: "Add", exact: true }).click(); await s.p.getByRole("button", { name: "Remove Fishing" }).waitFor(); await s.fits("item activities");
+  await s.p.getByRole("button", { name: "Remove Fishing" }).click(); await s.says("None of your items are only for this activity, so nothing else changes."); await s.p.getByRole("dialog").getByRole("button", { name: "Yes" }).click(); await s.p.getByRole("button", { name: "Remove Fishing" }).waitFor({ state: "detached" }); await s.tap("Done");
+  await s.tap("Done"); await s.p.getByRole("button", { name: /^Activities Hiking, Swimming/ }).waitFor(); const i = await own("Head torch"); assert.deepEqual([i.cond, i.cond_value, i.activities], ["cold", "12", ["Hiking", "Swimming"]]);
+  await s.p.getByRole("button", { name: /^Trips/ }).click(); await s.p.getByLabel(/^With a support vehicle/).check(); await s.fits("item trips"); await s.tap("Done"); await s.p.getByText(/^Not on this trip\./).waitFor(); await s.fits("item not on this trip"); await s.tap("Put it on this trip anyway"); await s.says("How many you take");
+  await s.p.locator("summary").click(); await s.p.getByLabel(/^Important Item/).check(); await s.p.getByRole("button", { name: /^Name and heading/ }).click(); await s.p.getByLabel("What is it?").fill("Small torch"); await s.fits("item name"); await s.tap("Done"); await s.p.locator("h1", { hasText: "Small torch" }).waitFor();
+  assert.deepEqual([(await own("Small torch")).important, (await row("Small torch")).important], [true, true]); await s.p.getByRole("link", { name: "Done" }).click(); await s.p.getByRole("link", { name: /^2 × Small torch|^Small torch/ }).waitFor();
 };
 const ownItem = async (s, o) => {
-  await s.says("Step 1 of 4"); await s.fits("item change 1"); await next(s); await s.fits("item change category"); await next(s); await s.p.getByLabel("Only some trips").check(); await s.tap("Camping"); await s.tap("Border crossings"); await s.fits("item change 2"); await next(s);
-  await s.tap("One more"); await s.fits("item change 3"); await s.tap("Save"); await s.p.waitForURL(/settings\/packing$/);
-  const at = () => one(sql`select name, qty::int, border, active from travel.packing_items where id = ${o + 1}`); assert.deepEqual({ ...(await at()) }, { name: "T-Tent", qty: 2, border: true, active: true });
-  // Only the name, from the first step; and taken off the list, from the heading.
-  await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.p.getByLabel("What is it?").fill("Small tent"); await s.tap("Save and close"); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).name, "Small tent");
-  await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.tap("Remove"); await s.p.getByRole("dialog").getByRole("button", { name: /Yes|Take|Remove/ }).first().click(); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).active, false);
+  await s.says("Your rule, for every trip"); await s.fits("own item"); const at = () => one(sql`select name, qty::int, border, active, activities a from travel.packing_items where id = ${o + 1}`), done = () => s.p.getByRole("button", { name: /^How many/ }).waitFor();
+  await s.p.getByRole("button", { name: /^How many/ }).click(); await s.tap("One more"); await s.tap("Done"); await done(); await s.p.getByRole("button", { name: /^Trips/ }).click(); await s.p.getByLabel(/^Border crossings/).check(); await s.tap("Done"); await s.p.getByRole("button", { name: /^Trips Border/ }).waitFor();
+  assert.deepEqual({ ...(await at()) }, { name: "T-Tent", qty: 2, border: true, active: true, a: [] });
+  await sql`update travel.packing_items set activities = '{Uncategorized}' where id = ${o + 1}`; await s.p.goto(`${URL0}/settings/packing`); await s.p.getByText(/^You removed the activity these were for/).waitFor(); await s.p.goto(`${URL0}/settings/packing/item/${o + 1}`); await s.p.getByText("Uncategorized, choose again").waitFor(); await s.p.getByRole("button", { name: /^Activities/ }).click(); await s.p.getByText(/^Uncategorized\. Packed/).waitFor(); await s.fits("own item uncategorized"); await s.tap("No activity"); await s.tap("Done"); await done(); assert.deepEqual((await at()).a, []);
+  await s.tap("Take it off the list"); await s.p.getByRole("dialog").getByRole("button", { name: /Yes|Take/ }).first().click(); await s.p.waitForURL(/settings\/packing$/); assert.equal((await at()).active, false);
 };
 const forgot = async (s, o) => {
-  await next(s); await s.says("What did you forget?"); await s.fits("forgot"); await s.p.getByRole("button", { name: /^Add an/ }).click(); await s.p.getByLabel("What is it?").fill("Ear plugs"); await s.fits("forgot 1"); await next(s); await s.tap("Electronics"); await next(s); await next(s); await s.tap("Add it");
+  await next(s); await s.says("What did you forget?"); await s.fits("forgot"); await s.p.getByRole("button", { name: /^Add an/ }).click(); await s.p.getByLabel("What is it?").fill("Ear plugs"); await s.tap("Electronics"); await s.fits("forgot add"); await s.tap("Add it");
   await s.p.getByText("Ear plugs.").waitFor(); assert.equal((await sql`select 1 from travel.trip_items where trip_id = ${o + 2} and name = 'Ear plugs'`).length, 1);
 };
 const clothes = async (s, o) => {
-  await s.says("Step 1 of 3"); await s.tap("Half a day"); await s.says("You will pack 14 for 7 days, 6 for 3 days."); await s.fits("clothing 1"); await next(s);
-  await s.p.getByLabel(/It is cold, hot or rainy/).check(); await s.tap("Hot"); await s.fits("clothing 2 weather"); await s.p.getByLabel(/I plan a certain activity/).check(); await s.fits("clothing 2"); await s.p.getByLabel("Always").check(); await next(s);
-  await s.p.getByLabel("Largest").fill("5"); await s.p.getByText("5 for a 7-day trip").waitFor(); await s.fits("clothing 3"); await s.tap("Save"); await s.p.waitForURL(/settings\/clothing$/);
-  const x = await one(sql`select days_per_item::float d, max_qty::int m, cond from travel.clothing_rules where id = ${o + 1}`); assert.deepEqual({ ...x }, { d: 0.5, m: 5, cond: "always" });
+  await s.says("Your rule, for every trip"); await s.fits("clothing"); await s.p.getByRole("button", { name: /^How many/ }).click(); await s.tap("Half a day"); await s.says("You will pack 6 for 3 days, 14 for 7 days."); await s.fits("clothing how many"); await s.tap("Done");
+  await s.p.getByRole("button", { name: /^Weather/ }).click(); await s.p.getByLabel(/When it is cold/).check(); await s.tap("Hot"); await s.tap("Hiking"); await s.p.getByText(/^Packed for days above 25°, when you plan hiking$/).waitFor(); await s.fits("clothing weather"); await s.tap("Done");
+  await s.p.getByRole("button", { name: /^Least and most/ }).click(); await s.p.getByLabel("At most").fill("5"); await s.fits("clothing least and most"); await s.tap("Done"); await s.p.getByRole("button", { name: /^Least and most.*at most 5/i }).waitFor();
+  const x = await one(sql`select days_per_item::float d, max_qty::int m, cond, cond_value v, activities a from travel.clothing_rules where id = ${o + 1}`); assert.deepEqual({ ...x }, { d: 0.5, m: 5, cond: "hot", v: "25", a: ["Hiking"] });
 };
 const bike = async (s, o) => {
   await s.says("Step 1 of 2"); await s.p.locator("[name=refuel_km]").fill("240"); await s.fits("bike in settings 1"); await next(s); await s.p.getByTitle("Green").click(); await s.fits("bike in settings 2"); await s.tap("Save"); await s.p.waitForURL(/settings$/);
@@ -217,8 +224,8 @@ const join = async (s) => { await s.fits("join"); };
 const rest = async ([id, ...z]) => { const m = more(id), o = m * 1000, t = `/trips/${o + 1}`; let c = 0;
   const side = async (parts) => { let k = 0; for (const [who, path, body] of parts) k += await screen([who, ...z], path, body); return k; };
   for (const k of await Promise.all([
-    side([[m, `${t}/pack/add`, item], [m, `/settings/packing/item/${o + 1}`, ownItem], [m, `/trips/${o + 2}/review`, forgot], [m, `/settings/clothing/${o + 1}`, clothes], [m, `/settings/vehicle/${o + 1}`, bike], [m, "/settings", settings]]),
-    side([[m, `${t}/day/${o + 2}`, day], [m, `${t}/day/${o + 1}/roads`, roads], [m, `${t}/details`, details], [m, `${t}/add?do=nights`, longer], [m, `${t}/day/${o + 3}/sleep`, night]]),
+    side([[m, `/settings/packing/item/${o + 1}`, ownItem], [m, `/trips/${o + 2}/review`, forgot], [m, `/settings/clothing/${o + 1}`, clothes], [m, `/settings/vehicle/${o + 1}`, bike], [m, "/settings", settings]]),
+    side([[m, `${t}/pack/add`, item], [m, `${t}/day/${o + 2}`, day], [m, `${t}/day/${o + 1}/roads`, roads], [m, `${t}/details`, details], [m, `${t}/add?do=nights`, longer], [m, `${t}/day/${o + 3}/sleep`, night]]),
     side([[fresh(id), "/welcome", start], [0, `/join/${token(fresh(id) + 4)}`, join]]),
   ])) c += k;
   return c; };
