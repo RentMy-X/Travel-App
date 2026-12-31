@@ -18,7 +18,7 @@ export default function Privacy() {
   return (
     <main className="mx-auto -mb-28 max-w-xl space-y-3 px-5 pt-7 pb-[calc(56px+env(safe-area-inset-bottom))] text-[17px] leading-normal break-words">
       <h1 className="text-[40px] leading-none font-extrabold tracking-tight">Privacy</h1>
-      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 30 December 2026</p>
+      <p className="text-muted">What is kept about you, why, and how to have it deleted. Last changed: 31 December 2026</p>
 
       <section className="space-y-2 rounded-2xl bg-sand p-4">
         <h2 className="h2">In short</h2>
@@ -115,6 +115,14 @@ export default function Privacy() {
       <H>Your rights</H>
       <p>You can ask to see what is kept about you, have it corrected or deleted, or object to how it is used. Write to <b>{EMAIL}</b>.</p>
       <p>Not happy with the answer? You can complain to South Africa&apos;s Information Regulator: <a href="https://inforegulator.org.za/complaints/" className="font-semibold text-sea-dark underline">inforegulator.org.za</a>, enquiries@inforegulator.org.za, 010 023 5200, Woodmead North Office Park, 54 Maxwell Drive, Woodmead, Johannesburg, 2191.</p>
+
+      <H>If you live in Europe or the UK</H>
+      <List>
+        <li><b>Why your details are used:</b> you asked to join the test and to use the app, and I have a fair interest in improving it and in showing that you were warned about safety. Your location is only used with your permission.</li>
+        <li><b>Your extra rights:</b> you can take back a permission, ask me to pause using your details, and get a copy of what you gave in a file. It&apos;s free, and you get an answer within one month.</li>
+        <li><b>Where they go:</b> the app&apos;s data is stored in Ireland, and I see it from South Africa. The EU and the UK haven&apos;t decided that South African law protects your details as well as theirs does, so it may be harder to use your rights here.</li>
+        <li><b>Complaints:</b> you can go to the privacy authority of your own country, listed at <a href="https://www.edpb.europa.eu/about-edpb/our-members_en" className="font-semibold text-sea-dark underline">edpb.europa.eu</a>, or in the UK to <a href="https://ico.org.uk/make-a-complaint/" className="font-semibold text-sea-dark underline">ico.org.uk</a>.</li>
+      </List>
 
       <H>If this page changes</H>
       <p>The date at the top changes with it. Testers hear about any important change on WhatsApp.</p>
