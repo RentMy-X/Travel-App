@@ -57,6 +57,7 @@ const APIS = {
     ["/api/tips", json({ client_id: uuid(o + 4), lat: 1, lon: 1, type: "road", place: "Taken over", photo: null })], ["/api/tips", json({ client_id: uuid(o + 4), deleted: true })]] },
   "/api/tips/[id]/photo": { photo: true, tries: (o) => [[`/api/tips/${o + 1}/photo`], [`/api/tips/${o + 2}/photo`], [`/api/tips/${o + 3}/photo`]] },
   "/trips/[id]/pdf": { tries: (o) => [[`/trips/${o + 1}/pdf`]] },
+  "/settings/packing/file": { list: true, tries: () => [["/settings/packing/file"]] },
   "/trips/[id]/pack/pdf": { tries: (o) => [[`/trips/${o + 1}/pack/pdf`]] },
   ...Object.fromEntries([["alerts", "GET"], ["gpx", "GET"], ["names", "POST"], ["plan", "POST"], ["road", "POST"], ["roads", "GET"], ["stretch", "GET"], ["towns", "GET"], ["twisty", "POST"], ["wind", "GET"]].map(([n, method]) => [`/api/legs/[id]/${n}`, { net: true, tries: (o) => [[`/api/legs/${o + 1}/${n}`, method === "POST" ? json({}) : {}]] }])),
   "/api/legs/[id]/stations": { net: true, tries: (o) => [[`/api/legs/${o + 1}/stations?km=100`], [`/api/legs/${o + 1}/stations`, json({ action: "skip", station: { lat: -28, lon: 28, label: "x" }, km: 100 })], [`/api/legs/${o + 1}/stations`, json({ action: "reset" })]] },
@@ -83,6 +84,7 @@ const ACTIONS = {
   addOvernightStop: own((o) => [o + 1, place("Taken over"), "push", null, 1, true, null]), addTripDays: own((o) => [o + 1, { kind: "nights", legId: o + 1, nights: 1 }], (o) => [o + 1, { kind: "stop", legId: o + 1, place: place("Taken over"), nights: 1, accommodation: null }]),
   neverPack: own((o) => [o + 1, o + 1]), finishReview: own((o) => [o + 1, "Taken over"]), saveVehicle: own((o) => [form({ id: o + 1, name: "Taken over", kind: "motorcycle", refuel_km: 100, max_km: 120 })]), setRuleActive: own((o) => [o + 1, false]),
   saveLaundryDays: more({ self: true }, () => [form({ laundry_days: 3 })]), saveAllModes: more({ self: true }, () => [form({ all_modes: "on" })]), saveMaxDayKm: more({ self: true }, () => [form({ max_day_km: 333 })]), saveRideHours: more({ self: true }, () => [form({ max_ride_hours: 7.5 })]), saveLevel: more({ self: true }, () => ["experienced"]), saveUnits: more({ self: true }, () => [{ dist: "mi", temp: "F" }]), saveTripSort: more({ self: true }, () => ["name"]), saveTwistyList: more({ self: true }, () => [true]), saveGravelList: more({ self: true }, () => [true]), tellRoad: more({ net: true }, (o) => [o + 1, 10, 20, "tar"]),
+  importList: more({ self: true }, (o) => [form({ file: new File([`List,Name,Heading,App number\nMy list,Taken over,Electronics,i${o + 1}\nMy list,Taken over too,Clothing,c${o + 1}\nDefault list,Taken over,Electronics,d1\n`], "list.csv") })]),
   addListItem: more({ self: true }, () => ["own", item("Taken over")]), setOwnActive: own((o) => [o + 1, false]), deleteDefaultItem: more({ admin: true }, () => [1]), saveCheckTemplate: own((o) => [form({ id: o + 1, text: "Taken over" })]),
   addActivity: more({ self: true }, () => ["Fishing trip"]), deleteOption: more({ self: true }, (o) => ["activity", `${markOf(o)}-Fishing`]), applyReplan: own((o) => [o + 1, { stops: [{ place: place("Taken over"), nights: 1, accommodation: null, added: true, keep: false }], legs: [{ from: place("A"), to: place("B"), via: [], keepLegId: o + 1 }], choices: [{ key: "home_earlier", start: "2027-05-01" }], delta: 0, destStop: 0 }, "home_earlier"]),
   setFixedDays: own((o) => [o + 1, true]), undoNewTowns: more({ reads: true }, (o) => [o + 1]),
@@ -158,7 +160,7 @@ const manifest = JSON.parse(readFileSync(".next/server/server-reference-manifest
 const act = async (t, name, args, url) => {
   const f = args.find((a) => a?.form)?.form;
   let body, headers = {};
-  if (f) { body = new FormData(); for (const [k, v] of Object.entries(f)) body.append(`_1_${k}`, String(v)); body.append("0", '["$K1"]'); }
+  if (f) { body = new FormData(); for (const [k, v] of Object.entries(f)) body.append(`_1_${k}`, v instanceof File ? v : String(v)); body.append("0", '["$K1"]'); }
   else { body = JSON.stringify(args); headers = { "content-type": "text/plain;charset=UTF-8" }; }
   return get(t, url, { method: "POST", body, headers: { ...headers, "next-action": ids[name], accept: "text/x-component", origin: `http://localhost:${PORT}` } });
 };
@@ -276,6 +278,18 @@ for (const list of ["own", "default"]) {
 }
 await act(token(3), "changeItem", [{ on: "default", id: 1 }, change], "/settings/packing"); ok(!(await sql`select 1 from travel.default_items where name = 'Taken over'`).length, "a rider changes the Default list");
 await act(token(4), "changeItem", [{ on: "default", id: 1 }, change], "/settings/packing"); ok((await sql`select 1 from travel.default_items where name = 'Taken over'`).length === 1, "an admin can't change the Default list");
+// The same with a file: first the check, then saving exactly that, with somebody else's App numbers and rows of the Default list in it.
+await reset();
+{
+  const csv = (o) => new File([`List,Name,Heading,App number\nMy list,From a file,Electronics,i${o + 1}\nDefault list,From a file,Electronics,\nDefault list,Renamed by file,Electronics,d1\n`], "list.csv");
+  const send = async (id, more = {}) => (await act(token(id), "importList", [form({ file: csv(OWNER), ...more })], "/settings/packing")).text;
+  const sigOf = (t) => /"sig":"([0-9a-f]{64})"/.exec(t)?.[1];
+  const rider = await send(3); ok(/"leftOut":2/.test(rider) && !/"name":"default"/.test(rider), "a rider's file reaches the Default list"); await untouched("a file that is only checked");
+  ok(/"saved":true/.test(await send(3, { sig: sigOf(rider), remove: `i${OWNER + 1}` })), "a rider can't save a file"); await untouched("a file with the owner's App number");
+  const adm = await send(4); ok(/"name":"default"/.test(adm) && /"saved":true/.test(await send(4, { sig: sigOf(adm) })) && (await sql`select 1 from travel.default_items where name in ('From a file', 'Renamed by file')`).length === 2, "an admin can't change the Default list with a file");
+  ok(/Default list/.test((await get(token(4), "/settings/packing")).text) && !/Default list/.test((await get(token(3), "/settings/packing")).text.replace(/<script[\s\S]*?<\/script>/g, "")), "a rider reads about the Default list");
+  const x = (await get(token(3), "/settings/packing/file")); ok(x.status === 200 && x.type.includes("spreadsheetml") && x.buf.length > 3000, "a rider doesn't get the file");
+}
 // One's own trip with somebody else's item, and the other way round.
 await reset();
 for (const args of [["packAnyway", [OTHER + 1, { on: "own", id: OWNER + 1 }]], ["packAnyway", [OTHER + 1, { on: "clothes", id: OWNER + 1 }]], ["packAnyway", [OWNER + 1, { on: "own", id: OTHER + 1 }]], ["changeItem", [{ on: "own", id: OTHER + 1 }, change, OWNER + 1]], ["changeItem", [{ on: "own", id: OWNER + 1 }, change, OTHER + 1]]]) {

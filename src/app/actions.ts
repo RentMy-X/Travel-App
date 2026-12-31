@@ -39,6 +39,9 @@ import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
 import type { ClothingRule, DefaultItem, FuelPlan, PackingItem, Place, RoadLike, SideRoad, TripItem, Vehicle } from "@/lib/types";
 import { amountFor, ruleActivities, UNCATEGORIZED } from "@/lib/packing";
+import { type Entry, type Line, type ListName, planImport } from "@/lib/packingFile";
+import { listEntries } from "@/lib/packingImport";
+import { readSheets, SheetError } from "@/lib/sheet";
 import { tripWithWeather } from "@/lib/tripview";
 import { keepUnits, units } from "@/lib/myUnits";
 import { readUnits, type UnitChoice, unitsFor } from "@/lib/units";
@@ -508,30 +511,39 @@ const plannedTrips = async (exceptTrip: number | null) => (await sql<{ id: numbe
 async function followPlanned(itemId: number, old: PackingItem | null, exceptTrip: number | null = null) {
   const item = await ownItem(itemId);
   // A trip that hasn't moved to the new list yet gets the item when its packing list is opened (syncList).
-  if (item) for (const id of await plannedTrips(exceptTrip)) await followOn(id, item, old);
+  if (item) for (const id of await plannedTrips(exceptTrip)) await followOn(id, [{ item, old }]);
 }
-/** One trip follows the rider's own item. What the rider set by hand there (amount, Important Item, bike or vehicle) stays, and an item that was taken off stays off. */
-async function followOn(id: number, item: PackingItem, old: PackingItem | null) {
+/** One trip follows the rider's own items. What the rider set by hand there (amount, Important Item, bike or vehicle) stays, and an item that was taken off stays off. */
+async function followOn(id: number, changed: { item: PackingItem; old: PackingItem | null }[]) {
   const t = await loadTrip(id);
-  if (!t) return;
-  const support = hasSupport(t.trip, t.legs), place = locationFor(item.default_location, support, item.bike_ok), weather = await savedWeather(t.trip);
-  const fitsNow = matchItems([item], t.trip, t.legs, t.stays, weather).length > 0, fitted = !!old && matchItems([old], t.trip, t.legs, t.stays, weather).length > 0;
-  const [row] = await sql<TripItem[]>`select * from travel.trip_items where trip_id = ${id} and item_id = ${item.id} order by removed, id limit 1`;
-  const [twin] = await sql`select 1 from travel.trip_items where trip_id = ${id} and item_id is distinct from ${item.id}::bigint and lower(name) = lower(${item.name}) and not (removed and not taken_off) and source <> 'clothing' limit 1`;
-  if (row?.taken_off) return;
-  // On it although it didn't fit: the rider put it there by hand, so it stays. So does what is packed.
-  const kept = !!row && !row.removed && item.active && (row.packed || (!!old?.active && !fitted));
-  if ((!fitsNow && !kept) || twin) {
-    if (row && !row.removed) await sql`update travel.trip_items set removed = true where id = ${row.id}`;
-  } else if (row) {
-    await sql`update travel.trip_items set removed = false, name = ${item.name}, category = ${item.category}, sort = ${item.sort},
-      qty = ${!old || Number(row.qty) === Number(old.qty) ? item.qty : row.qty}, important = ${!old || row.important === old.important ? item.important : row.important},
-      location = ${!old || row.location === locationFor(old.default_location, support, old.bike_ok) ? place : row.location} where id = ${row.id}`;
-  } else {
-    if (fitted) return; // it was deleted from this trip
-    await sql`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
-      values (${id}, ${item.id}, ${item.name}, ${item.category}, ${item.qty}, ${place}, 'list', ${item.important}, ${item.sort})`;
-  }
+  if (!t || !changed.length) return;
+  const support = hasSupport(t.trip, t.legs), weather = await savedWeather(t.trip), ids = new Map(changed.map((c) => [String(c.item.id), c.item]));
+  const fits = (i: PackingItem) => matchItems([i], t.trip, t.legs, t.stays, weather).length > 0;
+  await sql.begin(async (tx) => {
+    // With the names as they will be, so that two items can also swap names.
+    const rows = (await tx<TripItem[]>`select * from travel.trip_items where trip_id = ${id} order by removed, id`).map((r) => ({ ...r, name: ids.get(String(r.item_id))?.name ?? r.name }));
+    // What goes off first: it makes room for another item of the same name.
+    for (const { item, old } of [...changed].sort((a, b) => Number(a.item.active) - Number(b.item.active))) {
+      const place = locationFor(item.default_location, support, item.bike_ok), fitsNow = fits(item), fitted = !!old && fits(old);
+      const row = rows.find((r) => String(r.item_id) === String(item.id));
+      const twin = rows.some((r) => String(r.item_id) !== String(item.id) && r.name.toLowerCase() === item.name.toLowerCase() && !(r.removed && !r.taken_off) && r.source !== "clothing");
+      if (row?.taken_off) continue;
+      // On it although it didn't fit: the rider put it there by hand, so it stays. So does what is packed.
+      const kept = !!row && !row.removed && item.active && (row.packed || (!!old?.active && !fitted));
+      if ((!fitsNow && !kept) || twin) {
+        if (row && !row.removed) { await tx`update travel.trip_items set removed = true where id = ${row.id}`; row.removed = true; }
+      } else if (row) {
+        await tx`update travel.trip_items set removed = false, name = ${item.name}, category = ${item.category}, sort = ${item.sort},
+          qty = ${!old || Number(row.qty) === Number(old.qty) ? item.qty : row.qty}, important = ${!old || row.important === old.important ? item.important : row.important},
+          location = ${!old || row.location === locationFor(old.default_location, support, old.bike_ok) ? place : row.location} where id = ${row.id}`;
+        row.removed = false;
+      } else if (!fitted) { // else it was deleted from this trip
+        const [added] = await tx<TripItem[]>`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
+          values (${id}, ${item.id}, ${item.name}, ${item.category}, ${item.qty}, ${place}, 'list', ${item.important}, ${item.sort}) returning *`;
+        rows.push(added);
+      }
+    }
+  });
 }
 const ownItem = async (id: number) => (await sql<PackingItem[]>`select * from travel.packing_items where id = ${id} and rider_id = ${await me()}`)[0] ?? null;
 /** Switch an item of the rider's own list off or on again. */
@@ -643,6 +655,14 @@ export async function addListItem(list: "own" | "default", input: NewItem): Prom
   return { at: `${ref.on === "clothes" ? "c" : "i"}${ref.id}` };
 }
 
+/** The amount and the weather of clothing follow by themselves when a list opens (syncClothing). These don't, so that a choice made on a trip stays. `was`: the clothing before the change. */
+async function followRule(was: ClothingRule, important: boolean, onBike: boolean, trips: number[]) {
+  const now = important || onBike ? await ruleOf(was.id) : null, side = (r: ClothingRule) => (r.default_location === "bike" ? "bike" : "vehicle");
+  if (!now) return;
+  if (important) await sql`update travel.trip_items set important = ${now.important} where rule_id = ${was.id} and important = ${was.important} and trip_id = any(${trips}::bigint[])`;
+  if (onBike) await sql`update travel.trip_items set location = ${side(now)} where rule_id = ${was.id} and location = ${side(was)} and trip_id = any(${trips}::bigint[])`;
+}
+
 /**
  * Change an item from its own screen: on the rider's list, and so on the trips they have planned but not started packing for. `tripId`: the
  * trip it was changed on, which always follows.
@@ -699,15 +719,10 @@ export async function changeItem(ref: ItemRef, c: ItemChange, tripId: number | n
   }
   if (!Object.keys(v).length) return {};
   await sql`update ${sql(clothes ? "travel.clothing_rules" : def ? "travel.default_items" : "travel.packing_items")} set ${sql(v)} where id = ${ref.id}`;
-  if (rule) {
-    // The amount and the weather follow by themselves when a list opens (syncClothing). These don't, so that a choice made on a trip stays.
-    const now = (await ruleOf(ref.id))!;
-    if (c.important != null) await sql`update travel.trip_items set important = ${now.important} where rule_id = ${rule.id} and important = ${rule.important} and trip_id = any(${await plannedTrips(tripId)}::bigint[])`;
-    if (c.onBike != null) await sql`update travel.trip_items set location = ${now.default_location === "bike" ? "bike" : "vehicle"} where rule_id = ${rule.id} and location = ${rule.default_location === "bike" ? "bike" : "vehicle"} and trip_id = any(${await plannedTrips(tripId)}::bigint[])`;
-  }
+  if (rule) await followRule(rule, c.important != null, c.onBike != null, await plannedTrips(tripId));
   if (old) {
     await followPlanned(old.id, old, tripId);
-    if (tripId) await followOn(tripId, (await ownItem(old.id))!, old);
+    if (tripId) await followOn(tripId, [{ item: (await ownItem(old.id))!, old }]);
   }
   if (tripId) {
     // What was tapped on this trip counts here, whatever was set before.
@@ -717,6 +732,71 @@ export async function changeItem(ref: ItemRef, c: ItemChange, tripId: number | n
   }
   lists();
   return {};
+}
+
+// ---------- The packing list from a spreadsheet ----------
+export type ImportList = { name: ListName; changed: { name: string; lines: Line[] }[]; added: { name: string; about: string }[]; missing: { key: string; name: string }[] };
+export type ImportCheck = {
+  /** Why nothing in the file can be used. */ error?: string; /** What is wrong in which row; nothing is saved until it is all right. */ problems?: { row: number; text: string }[]; more?: number;
+  lists?: ImportList[]; newHeadings?: string[]; newActivities?: string[]; leftOut?: number;
+  /** Stands for exactly these changes: what is saved is what the rider saw. */ sig?: string; /** The list changed between checking and saving. */ again?: boolean; saved?: boolean;
+};
+const FILE_ERRORS: Record<string, string> = {
+  kind: "This isn't an Excel or CSV file. Choose the file you exported and changed.", damaged: "This file can't be read. Save it again in Excel as an Excel Workbook (.xlsx) and choose it once more.",
+  old: "This is an older kind of Excel file, or one with a password. Save it as an Excel Workbook (.xlsx) without a password.",
+};
+
+/**
+ * The packing list that comes back from a spreadsheet (Jesse, Dec 31). Without `sig` it only says what would change. With it the same file is read
+ * and compared again, and saved in one go: `remove` holds the App numbers the rider ticked to take off.
+ */
+export async function importList(form: FormData): Promise<ImportCheck> {
+  const rider = await me(), file = form.get("file"), sig = form.get("sig"), remove = new Set(form.getAll("remove").map(String));
+  if (!(file instanceof File) || !file.size) return { error: "The file is empty. Choose the file you exported and changed." };
+  if (file.size > 900_000) return { error: "This file is too big for a packing list. Choose the file you exported and changed." };
+  let sheets: string[][][];
+  try { sheets = readSheets(Buffer.from(await file.arrayBuffer())); } catch (e) { return { error: FILE_ERRORS[e instanceof SheetError ? e.message : "damaged"] ?? FILE_ERRORS.damaged }; }
+  const l = await listEntries(), plan = planImport(sheets, l.entries, l);
+  if (!plan) return { error: "The packing list isn't in this file. The first row must have the column headings, such as Name and Heading." };
+  if (plan.changes.length + plan.added.length > 1000) return { error: "This file has more than 1,000 changes. Import it in smaller parts." };
+  if (plan.problems.length) return { problems: plan.problems.slice(0, 15), more: Math.max(0, plan.problems.length - 15) };
+  const now = createHash("sha256").update(JSON.stringify([plan.changes.map((c) => [c.entry.key, c.set, c.lines]), plan.added, plan.missing.map((e) => e.key)])).digest("hex");
+  const check: ImportCheck = {
+    sig: now, newHeadings: plan.newHeadings, newActivities: plan.newActivities, leftOut: plan.leftOut,
+    lists: (["own", "default"] as const).map((name) => ({
+      name, changed: plan.changes.filter((c) => c.entry.list === name).map((c) => ({ name: c.entry.row.name, lines: c.lines })), added: plan.added.filter((a) => a.list === name).map(({ name, about }) => ({ name, about })),
+      missing: plan.missing.filter((e) => e.list === name).map((e) => ({ key: e.key, name: e.row.name })),
+    })).filter((x) => x.changed.length + x.added.length + x.missing.length),
+  };
+  if (typeof sig !== "string") return check;
+  if (sig !== now) return { ...check, again: true };
+
+  const off = plan.missing.filter((e) => remove.has(e.key)), table = (e: Entry) => (e.list === "default" ? "travel.default_items" : e.clothes ? "travel.clothing_rules" : "travel.packing_items");
+  const fresh: number[] = [];
+  await sql.begin(async (tx) => {
+    for (const e of off) {
+      if (e.list === "default") await tx`delete from travel.default_items where id = ${e.row.id}`;
+      else await tx`update ${tx(table(e))} set active = false where id = ${e.row.id} and rider_id = ${rider}`;
+    }
+    // Every name on the Default list is there once, also halfway: items that swap names first get one that nobody can type.
+    for (const c of plan.changes) if (c.entry.list === "default" && c.set.name) await tx`update travel.default_items set name = ${`\n${c.entry.row.id}`} where id = ${c.entry.row.id}`;
+    for (const c of plan.changes) await tx`update ${tx(table(c.entry))} set ${tx(c.set)} where id = ${c.entry.row.id} ${c.entry.list === "own" ? tx`and rider_id = ${rider}` : tx``}`;
+    for (const a of plan.added) {
+      if (a.list === "default") await tx`insert into travel.default_items ${tx(a.set)}`;
+      else if (a.clothes) await tx`insert into travel.clothing_rules ${tx({ per_day: 0, fixed: 1, min_qty: 1, ...a.set })}`;
+      else fresh.push(Number((await tx<{ id: number }[]>`insert into travel.packing_items ${tx(a.set)} returning id`)[0].id));
+    }
+    for (const a of plan.newActivities) await tx`insert into travel.options (type, value) values ('activity', ${a}) on conflict do nothing`;
+  });
+
+  // The trips that are planned follow, as with a change in the app.
+  const old = new Map([...plan.changes.map((c) => c.entry), ...off].flatMap((e) => (e.list === "own" && !e.clothes ? [[String(e.row.id), e.row as PackingItem] as const] : [])));
+  const touched = [...old.keys(), ...fresh.map(String)], trips = await plannedTrips(null);
+  const items = touched.length ? await sql<PackingItem[]>`select * from travel.packing_items where rider_id = ${rider} and id = any(${touched}::bigint[]) order by sort, id` : [];
+  if (items.length) for (const id of trips) await followOn(id, items.map((item) => ({ item, old: old.get(String(item.id)) ?? null })));
+  for (const c of plan.changes) if (c.entry.clothes) await followRule(c.entry.row, "important" in c.set, "default_location" in c.set, trips);
+  lists();
+  return { saved: true };
 }
 
 /** An item that was only for one trip goes on the rider's own list too. */
@@ -1718,6 +1798,7 @@ const num = (v: FormDataEntryValue | null, d = 0) => (String(v ?? "").trim() ===
 const formUnits = (form: FormData) => unitsFor(readUnits(form.get("units")));
 
 export async function saveVehicle(form: FormData) {
+  const rider = await me();
   const id = num(form.get("id"));
   if (!(await owns("vehicles", id || null))) return;
   const name = String(form.get("name") ?? "").trim();
@@ -1733,7 +1814,12 @@ export async function saveVehicle(form: FormData) {
   const iconColor = ["orange", "red", "blue", "green", "yellow", "black", "grey", "white"].includes(String(form.get("icon_color"))) ? String(form.get("icon_color")) : "orange";
   const icon = ["superbike", "adventure", "offroad", "classic"].includes(String(form.get("icon"))) ? String(form.get("icon")) : "superbike";
   if (id) await sql`update travel.vehicles set name=${name}, kind=${kind}, refuel_km=${refuel}, max_km=${max}, active=${active}, max_day_km=${dayKm}, icon=${icon}, icon_color=${iconColor} where id=${id}`;
-  else await sql`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor})`;
+  const saved = id || (await sql<{ id: number }[]>`insert into travel.vehicles (name, kind, refuel_km, max_km, max_day_km, icon, icon_color) values (${name}, ${kind}, ${refuel}, ${max}, ${dayKm}, ${icon}, ${iconColor}) returning id`)[0].id;
+  // The bike new trips start with. A bike that is hidden stops being it, and without the question on the form nothing changes.
+  const can = active && kind === "motorcycle", asked = form.get("default_asked") === "1";
+  if (can && asked && form.get("default_bike") === "on") await sql`insert into travel.settings (key, value) values ('default_bike', ${String(saved)})
+    on conflict (rider_id, key) do update set value = excluded.value`;
+  else if (!can || asked) await sql`delete from travel.settings where rider_id = ${rider} and key = 'default_bike' and value = ${String(saved)}`;
   revalidatePath("/settings");
   revalidatePath("/trips", "layout");
   redirect("/settings");
