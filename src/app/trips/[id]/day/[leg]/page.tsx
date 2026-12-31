@@ -11,6 +11,7 @@ import DayProblem from "@/components/DayProblem";
 import DayStops from "@/components/DayStops";
 import HeadWind from "@/components/HeadWind";
 import { NavigateDay } from "@/components/Navigate";
+import NotesLink, { NotesHeading } from "@/components/NotesLink";
 import ReportLink from "@/components/ReportLink";
 import { Screen, ScreenHead } from "@/components/Screen";
 import { crossings } from "@/lib/borders";
@@ -59,7 +60,8 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
       {/* What there is to decide comes before the map, so that all its answers are in view (Jesse, Dec 29). */}
       {problem && <div className="mx-auto max-w-xl px-5 pt-0.5 pb-3"><DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} /></div>}
       {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
-      <Screen className="space-y-4 !pt-4 !pb-32">
+      <Screen className="space-y-4 !pt-2 !pb-32">
+        {f && <NotesLink />}
         {main && beeline}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
@@ -68,6 +70,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         {!main && beeline}
         <DayTips tips={here} />
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
+        {f && <NotesHeading />}
         <DayNotes leg={leg} limit={lim} base={base} night={whyNight(t, leg, limitOf, u)} shortDay={shortDay} />
         {f && (
           <p className="muted">
