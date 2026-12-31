@@ -74,10 +74,10 @@ await is(EDITED, "at first, by the last edit");
 await shot(p, "0-edited");
 await p.getByRole("button", { name: /^Sort:/ }).click(); await p.waitForTimeout(200); await shot(p, "0-sheet");
 ok(await p.getByRole("radio", { checked: true }).textContent() === "Recently editedLast worked on first", "the last edit isn't where it starts"); await p.keyboard.press("Escape");
+await p.route("**/api/legs/*/plan", (r) => r.abort()); // West Coast has to keep its day without a route
 // Opening a trip changes nothing; giving it another name does, also when the rider comes back with the button at the bottom.
 const back = async () => { await p.getByRole("link", { name: "My Trips" }).first().click(); await p.getByRole("heading", { name: "My Trips" }).waitFor(); await p.waitForTimeout(500); };
 await p.locator("main li a", { hasText: "West Coast" }).first().click(); await p.waitForURL("**/trips/5"); await p.waitForTimeout(800); await back(); await is(EDITED, "after only opening a trip");
-await sql`update travel.legs set fuel = null where trip_id = 5 and seq = 1`; // the app may have planned that day by itself: no edit either
 await p.goto(`http://localhost:${PORT}/trips/2/details?edit=name`); await p.waitForTimeout(500);
 await p.getByLabel("Trip name").fill("NWTA 101"); await p.getByRole("button", { name: "Save", exact: true }).click(); await p.getByLabel("Trip name").waitFor({ state: "detached" }); await back();
 await is("NWTA 101, Garden Route, Lesotho passes, a big loop of Namibia, West Coast, -Clarens, -Augrabies, -Sani Pass", "after an edit");
