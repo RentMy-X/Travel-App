@@ -38,6 +38,7 @@ import { calmRoads, otherRoads } from "@/lib/changeTrip";
 import { isLevel, type Level } from "@/lib/levels";
 import { isRoad, roadLike, wanted } from "@/lib/roads";
 import type { ClothingRule, DefaultItem, FuelPlan, PackingItem, Place, RoadLike, SideRoad, TripItem, Vehicle } from "@/lib/types";
+import { ruleFields } from "@/lib/itemFields";
 import { amountFor, ruleActivities, UNCATEGORIZED } from "@/lib/packing";
 import { tripWithWeather } from "@/lib/tripview";
 import { keepUnits, units } from "@/lib/myUnits";
@@ -550,23 +551,36 @@ async function named(name: string): Promise<{ own?: PackingItem; rule?: Clothing
 }
 
 /** What the add screen sends. once: only for the trip it is added on. */
-export type NewItem = { name: string; category: string; important: boolean; toDefault?: boolean; once?: boolean };
+export type NewItem = { name: string; category: string; important: boolean; toDefault?: boolean; once?: boolean;
+  /** How many, when and where, as far as the rider chose it while adding (Jesse, Dec 31). */ rule?: Pick<ItemChange, "when" | "amount" | "limits" | "trips" | "onBike"> };
 type Added = { error?: string; /** Where it is: "i5" (own item), "c5" (clothing) or "t5" (only on this trip), as in the address of its screen. */ at?: string };
 
-/** Put something new on the rider's own list. What is there already is used again, as the rider set it. Clothing starts as one on every trip. */
-async function saveNew(d: NewItem, exceptTrip: number | null): Promise<ItemRef> {
-  const has = await named(d.name);
-  if (has.own) { if (!has.own.active) await switchOwn(has.own.id, true, exceptTrip); if (d.toDefault) await setDefault(has.own.id, true); return { on: "own", id: Number(has.own.id) }; }
-  if (has.rule) { if (!has.rule.active) await sql`update travel.clothing_rules set active = true where id = ${has.rule.id}`; return { on: "clothes", id: Number(has.rule.id) }; }
-  const category = await normaliseCategory(d.category);
-  if (category === "Clothing") {
-    const [r] = await sql<{ id: number }[]>`insert into travel.clothing_rules (name, category, per_day, fixed, min_qty, important, sort) values (${d.name}, ${category}, 0, 1, 1, ${d.important}, 100) returning id`;
-    return { on: "clothes", id: Number(r.id) };
+/** What was chosen while adding, for something under this heading. Limits are for clothing by days, after its amount. */
+const chosen = (d: NewItem, clothes: boolean, was: Parameters<typeof ruleFields>[1] = {}) => {
+  const { when, amount, limits, trips, onBike } = d.rule ?? {};
+  return ruleFields({ when, amount: amount && !clothes ? { days: null, qty: amount.qty } : amount, limits: clothes && amount?.days != null ? limits : undefined, trips, onBike }, was, clothes);
+};
+/** Put something new on the rider's own list. What is there already is used again as the rider set it, with what they chose now. Clothing starts as one on every trip. */
+async function saveNew(d: NewItem, exceptTrip: number | null): Promise<{ ref: ItemRef; error?: undefined } | { error: string; ref?: undefined }> {
+  const has = await named(d.name), category = await normaliseCategory(d.category), clothes = has.own ? false : !!has.rule || category === "Clothing";
+  const f = chosen(d, clothes, has.own ?? has.rule), v = { ...f.v, ...(d.important ? { important: true } : {}) };
+  if (f.error) return { error: f.error };
+  if (has.own) {
+    const old = has.own, id = Number(old.id);
+    await sql`update travel.packing_items set ${sql({ ...v, active: true })} where id = ${id}`;
+    await followPlanned(id, old, exceptTrip);
+    if (d.toDefault) await setDefault(id, true);
+    return { ref: { on: "own", id } };
   }
-  const [i] = await sql<{ id: number }[]>`insert into travel.packing_items (name, category, important) values (${d.name}, ${category}, ${d.important}) returning id`;
+  if (has.rule) { await sql`update travel.clothing_rules set ${sql({ ...v, active: true })} where id = ${has.rule.id}`; return { ref: { on: "clothes", id: Number(has.rule.id) } }; }
+  if (clothes) {
+    const [r] = await sql<{ id: number }[]>`insert into travel.clothing_rules ${sql({ name: d.name, category, per_day: 0, fixed: 1, min_qty: 1, sort: 100, ...v })} returning id`;
+    return { ref: { on: "clothes", id: Number(r.id) } };
+  }
+  const [i] = await sql<{ id: number }[]>`insert into travel.packing_items ${sql({ name: d.name, category, ...v })} returning id`;
   await followPlanned(i.id, null, exceptTrip);
   if (d.toDefault) await setDefault(i.id, true);
-  return { on: "own", id: Number(i.id) };
+  return { ref: { on: "own", id: Number(i.id) } };
 }
 
 /** Put an item of the rider on a trip, also when the trip doesn't ask for it. */
@@ -609,7 +623,8 @@ export async function addTripItem(tripId: number, input: NewItem, forgot = false
   const [there] = await sql<{ id: number; removed: boolean; category: string }[]>`select id, removed, category from travel.trip_items
     where trip_id = ${tripId} and lower(name) = ${d.name.toLowerCase()} order by removed limit 1`;
   if (there && !there.removed && !forgot) return { error: `${d.name} is already on this trip's list, under ${there.category}.` };
-  const ref = d.once ? null : await saveNew(d, tripId);
+  const saved = d.once ? null : await saveNew(d, tripId), ref = saved?.ref;
+  if (saved?.error) return { error: saved.error };
   if (ref && !forgot) {
     await placeOn(tripId, ref);
     lists();
@@ -617,8 +632,8 @@ export async function addTripItem(tripId: number, input: NewItem, forgot = false
   }
   const t = await loadTrip(tripId);
   if (!t) return GONE;
-  const [row] = await sql<{ id: number }[]>`insert into travel.trip_items (trip_id, item_id, name, category, location, source, important)
-    values (${tripId}, ${ref?.on === "own" ? ref.id : null}, ${d.name}, ${await normaliseCategory(d.category)}, ${locationFor("bag", hasSupport(t.trip, t.legs))}, ${forgot ? "forgot" : "added"}, ${d.important}) returning id`;
+  const [row] = await sql<{ id: number }[]>`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important)
+    values (${tripId}, ${ref?.on === "own" ? ref.id : null}, ${d.name}, ${await normaliseCategory(d.category)}, ${Math.max(1, whole(d.rule?.amount?.days == null ? d.rule?.amount?.qty : 1))}, ${locationFor(d.rule?.onBike ? "bike" : "bag", hasSupport(t.trip, t.legs))}, ${forgot ? "forgot" : "added"}, ${d.important}) returning id`;
   lists();
   return { at: `t${row.id}` };
 }
@@ -631,14 +646,17 @@ export async function addListItem(list: "own" | "default", input: NewItem): Prom
   if (!d.category?.trim()) return { error: "Choose a heading." };
   if (list === "default") {
     if (!(await isAdmin())) return { error: "Only an admin can change the Default list." };
-    const [r] = await sql<{ id: number }[]>`insert into travel.default_items (name, category, important) values (${d.name}, ${await normaliseCategory(d.category)}, ${d.important}) on conflict (lower(name)) do nothing returning id`;
+    const f = chosen(d, false);
+    if (f.error) return { error: f.error };
+    const [r] = await sql<{ id: number }[]>`insert into travel.default_items ${sql({ name: d.name, category: await normaliseCategory(d.category), important: d.important, ...f.v })} on conflict (lower(name)) do nothing returning id`;
     if (!r) return { error: `${d.name} is already on this list.` };
     lists();
     return { at: `d${r.id}` };
   }
   const has = await named(d.name), is = has.own ?? has.rule;
   if (is?.active) return { error: `${d.name} is already on your list, under ${is.category}.` };
-  const ref = await saveNew(d, null);
+  const { ref, error } = await saveNew(d, null);
+  if (!ref) return { error };
   lists();
   return { at: `${ref.on === "clothes" ? "c" : "i"}${ref.id}` };
 }
@@ -652,7 +670,7 @@ export async function changeItem(ref: ItemRef, c: ItemChange, tripId: number | n
   if (def ? !(await isAdmin()) : !(await owns(clothes ? "clothing_rules" : "packing_items", ref.id))) return GONE;
   if (tripId && (def || !(await owns("trips", tripId)))) return GONE;
   const rule = clothes ? await ruleOf(ref.id) : null, old = ref.on === "own" ? await ownItem(ref.id) : null;
-  const was: { name: string; accommodations?: string[] } | null = rule ?? old ?? (await sql<DefaultItem[]>`select * from travel.default_items where id = ${ref.id}`)[0] ?? null;
+  const was: ({ name: string } & Parameters<typeof ruleFields>[1]) | null = rule ?? old ?? (await sql<DefaultItem[]>`select * from travel.default_items where id = ${ref.id}`)[0] ?? null;
   if (!was) return GONE;
   const v: Record<string, unknown> = {};
   if (c.name != null) {
@@ -669,34 +687,9 @@ export async function changeItem(ref: ItemRef, c: ItemChange, tripId: number | n
     v.category = await normaliseCategory(c.category);
   }
   if (c.important != null) v.important = c.important;
-  if (c.onBike != null) v.default_location = c.onBike ? "bike" : "bag";
-  if (c.when) {
-    const { cond } = c.when, weather = cond === "cold" || cond === "hot" || cond === "rain", value = parseFloat(String(c.when.cond_value ?? "").replace(",", "."));
-    if (weather && !Number.isFinite(value)) return { error: "Type a number for the weather." };
-    if (!weather && cond !== "always" && !(rule && cond === rule.cond && (cond === "kind" || cond === "mode"))) return { error: "Choose the weather." };
-    v.cond = cond; v.cond_value = weather ? String(value) : cond === "always" ? null : rule!.cond_value;
-    const acts = [...new Set(c.when.activities.map((a) => String(a).trim()).filter(Boolean))];
-    v.activities = acts.length > 1 ? acts.filter((a) => a !== UNCATEGORIZED) : acts;
-  }
-  if (c.amount) {
-    const days = c.amount.days == null ? null : Number(c.amount.days), qty = whole(c.amount.qty);
-    if (days != null && !clothes) return { error: "Type how many you pack." };
-    if (days != null && !(days > 0 && days <= 365)) return { error: "Type how many days one lasts, for example 2 or 0.5." };
-    if (days == null && qty < 1) return { error: "Type how many you pack." };
-    if (!clothes) v.qty = qty;
-    else if (days == null) Object.assign(v, { days_per_item: null, per_day: 0, fixed: qty, min_qty: 1, max_qty: null });
-    // From one number for every trip to days: that number was no extra.
-    else Object.assign(v, { days_per_item: days, per_day: Math.round(10000 / days) / 10000, ...(rule!.days_per_item == null ? { fixed: 0, min_qty: 1, max_qty: null } : {}) });
-  }
-  if (c.limits && clothes) {
-    const min = whole(c.limits.min), max = c.limits.max == null ? null : Math.max(1, whole(c.limits.max));
-    if (max != null && max < min) return { error: "The largest amount can't be less than the smallest." };
-    Object.assign(v, { min_qty: min, max_qty: max, fixed: whole(c.limits.extra) });
-  }
-  if (c.trips && !clothes) {
-    const rest = (was.accommodations ?? []).filter((a) => a !== "Camping");
-    Object.assign(v, { border: c.trips.border, bike_ok: !c.trips.support, accommodations: c.trips.camping ? [...rest, "Camping"] : rest });
-  }
+  const f = ruleFields(c, was, clothes);
+  if (f.error) return { error: f.error };
+  Object.assign(v, f.v);
   if (!Object.keys(v).length) return {};
   await sql`update ${sql(clothes ? "travel.clothing_rules" : def ? "travel.default_items" : "travel.packing_items")} set ${sql(v)} where id = ${ref.id}`;
   if (rule) {

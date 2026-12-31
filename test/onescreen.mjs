@@ -145,7 +145,11 @@ const plainTip = async (s) => {
 const next = (s) => s.tap("Next"), one = async (q) => (await q)[0];
 const item = async (s, o) => {
   const me = o / 1000, own = (n) => one(sql`select * from travel.packing_items where rider_id = ${me} and name = ${n}`), row = (n) => one(sql`select * from travel.trip_items where trip_id = ${o + 1} and name = ${n} and not removed`);
-  assert(await s.p.getByRole("button", { name: "Add it" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.tap("Electronics"); await s.fits("item add"); await s.tap("Add it"); await s.p.waitForURL(/pack\?item=i\d+$/);
+  assert(await s.p.getByRole("button", { name: "Add it" }).isDisabled()); await s.p.getByLabel("What is it?").fill("Head torch"); await s.tap("Electronics"); await s.fits("item add");
+  // The whole rule while adding: How many, and there and back without losing it.
+  const long = "Black outfit (shirt, pants, belt, socks and shoes) for the last evening";
+  await s.p.getByLabel("What is it?").fill(long); await s.tap("Clothing"); await s.fits("item add long name"); await s.p.getByRole("button", { name: /^How many, weather/ }).click(); await s.fits("item add rule clothing"); await s.p.getByRole("button", { name: "Back" }).click();
+  assert.equal(await s.p.getByLabel("What is it?").inputValue(), long); await s.p.getByLabel("What is it?").fill("Head torch"); await s.tap("Electronics"); await s.p.getByRole("button", { name: /^How many, weather/ }).click(); await s.fits("item add rule"); await s.p.getByRole("button", { name: /^Bike or vehicle/ }).click(); await s.fits("item add side"); await s.tap("Done"); await s.tap("Add it"); await s.p.waitForURL(/pack\?item=i\d+$/);
   await s.p.getByText(/^Added here, under Electronics/).waitFor(); assert.deepEqual([(await own("Head torch")).category, (await row("Head torch")).category], ["Electronics", "Electronics"]);
   // Its own screen: this trip, and the rule for every trip.
   await s.p.getByRole("link", { name: /^Head torch/ }).click(); await s.says("Your rule, for every trip"); await s.fits("item"); await s.tap("One more"); await s.p.waitForTimeout(600); assert.equal(Number((await row("Head torch")).qty), 2); assert.equal((await own("Head torch")).qty, 1);
