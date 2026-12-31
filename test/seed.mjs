@@ -35,6 +35,7 @@ export async function seed(sql, rider, b, mark) {
         (${b + 1 + i * 2}, ${id}, 0, ${tx.json(B)}, ${s}, ${m}, ${`${mark}-Cave`}, ${rider}), (${b + 2 + i * 2}, ${id}, 1, ${tx.json(C)}, ${m}, ${e}, 'Hotel', ${rider})`;
       await tx`insert into travel.weather_days (trip_id, day, place, tmin, tmax, source, fetched_at, rider_id) select ${id}, d::date, ${`${mark}-Middle`}, 5, 22, 'seasonal', now() + interval '1 hour', ${rider} from generate_series(${s}::date, ${e}::date, '1 day') d`;
       await tx`insert into travel.trip_items (id, trip_id, item_id, name, important, rider_id) values (${b + 1 + i * 2}, ${id}, ${b + 1}, ${`${mark}-Tent`}, true, ${rider}), (${b + 2 + i * 2}, ${id}, ${b + 2}, ${`${mark}-Stove`}, false, ${rider})`;
+      if (!i) await tx`insert into travel.trip_items (id, trip_id, name, category, source, rider_id) values (${b + 90}, ${id}, ${`${mark}-Once`}, 'Electronics', 'added', ${rider})`; // only on this trip
       await tx`insert into travel.trip_checks (id, trip_id, text, rider_id) values (${b + 1 + i}, ${id}, ${`${mark}-Feed the fish`}, ${rider})`;
       await tx`insert into travel.town_work (trip_id, sig, rider_id) values (${id}, ${`${mark}-sig`}, ${rider})`;
       if (undo) await tx`insert into travel.trip_undo (trip_id, before, sig, rider_id) values (${id}, ${tx.json({ stays: [{ place: B }] })}, ${`${mark}-sig`}, ${rider})`;

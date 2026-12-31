@@ -1,10 +1,11 @@
 import ActionButton from "@/components/ActionButton";
 import { deleteOption } from "@/app/actions";
-import { options } from "@/lib/trips";
+import { activityNotes, options } from "@/lib/trips";
 
 export default async function Choices() {
   const kinds = await options("kind");
   const acts = await options("activity");
+  const notes = await activityNotes();
   const accs = await options("accommodation");
   return (
     <>
@@ -16,7 +17,7 @@ export default async function Choices() {
             {list.map((o) => (
               <span key={o} className="chip">
                 {o}
-                <ActionButton action={deleteOption.bind(null, type, o)} confirmText={`Remove "${o}" from the choices?`} className="text-muted">✕</ActionButton>
+                <ActionButton action={deleteOption.bind(null, type, o)} confirmTitle={`Remove ${o}?`} confirmText={type === "activity" ? notes[o] ?? "None of your items are only for this activity, so nothing else changes." : `Remove "${o}" from the choices?`} className="text-muted">✕</ActionButton>
               </span>
             ))}
           </div>

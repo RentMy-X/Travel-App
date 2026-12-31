@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* A short phone (640 high): what the app asks still fits without scrolling. */
+@custom-variant short (@media (max-height: 700px));
 @import "@fontsource-variable/figtree";
 
 @theme {
@@ -58,3 +60,6 @@ body { -webkit-tap-highlight-color: transparent; }
 
 /* The full-screen maps may stop between two zooms, and then thin lines show between the map's pictures: let them overlap a little. */
 .whole-trip .leaflet-tile { width: 256.5px !important; height: 256.5px !important; mix-blend-mode: normal !important; }
+
+/* On a short phone the screens of one item of the packing list have the room of the bar at the bottom too; the arrow at the top goes back. */
+@media (max-height: 700px) { body:has([data-full]) nav, body:has([data-full]) a[href="/trips/new"] { display: none; } }

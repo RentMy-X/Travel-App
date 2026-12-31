@@ -35,5 +35,6 @@ export async function tripWithWeather(id: number) {
   ];
   /** What the app itself would pack, by clothing rule: to go back to after a change by hand. */
   const amounts = new Map(clothing.lines.map((l) => [String(l.rule.id), l.qty]));
-  return { ...t, weather: wx.days, weatherError: wx.error, clothing: { lines, amounts, unknownWeather: clothing.unknownWeather } };
+  const whys = new Map(clothing.lines.map((l) => [String(l.rule.id), l.why]));
+  return { ...t, weather: wx.days, weatherError: wx.error, clothing: { lines, amounts, whys, unknownWeather: clothing.unknownWeather } };
 }
