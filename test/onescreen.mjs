@@ -99,14 +99,17 @@ const feedback = async (s, o) => {
   const [f] = await sql`select answers from travel.beta_feedback where rider_id = ${o / 1000}`; assert.equal(f.answers.map((a) => [a.a].flat().join("+")).join("|"), "Easy|Well|Fuel stops+Packing list|Nothing||Maybe|Up to R80");
 };
 const sleep = async (s, o) => {
-  await s.p.getByRole("link", { name: /Sleeping and activities/ }).click(); await s.says("Step 1 of 3"); await s.p.getByText("Clarens", { exact: false }).first().waitFor(); await s.fits("sleep 1");
-  await s.tap("Next"); await s.tap("Camping"); await s.fits("sleep 2"); await s.tap("Back"); await s.says("Step 1 of 3"); await s.tap("Next"); await s.tap("Next");
-  await s.p.getByPlaceholder("Add another activity").fill("Stargazing"); await s.fits("sleep 3"); await s.tap("Save"); await s.p.waitForURL(/details$/);
-  assert.deepEqual((await sql`select accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).map((x) => x.a), ["Hotel", "Camping"]);
-  assert.deepEqual((await sql`select activities a from travel.trips where id = ${o + 1}`)[0].a, ["Hiking", "Stargazing"]);
-  // One town only, without going through the others.
-  await s.p.getByRole("link", { name: /Sleeping and activities/ }).click(); await s.p.getByPlaceholder("Or type another").fill("With Piet"); await s.tap("Save and close"); await s.p.waitForURL(/details$/);
-  assert.deepEqual((await sql`select accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).map((x) => x.a), ["With Piet", "Camping"]);
+  const acts = async () => (await sql`select activities a from travel.trips where id = ${o + 1}`)[0].a, sleeps = async () => (await sql`select accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).map((x) => x.a);
+  const open = () => s.p.getByRole("link", { name: /Sleeping and activities/ }).click(), box = s.p.getByPlaceholder("Add another activity");
+  // Next saves the activities, added or only typed, and the steps stay open (Jesse, Dec 31).
+  await open(); await s.says("Step 1 of 3"); await box.fill("Stargazing"); await s.tap("Add"); await box.fill("swimming"); await s.fits("sleep 1"); await s.tap("Next"); await s.says("Step 2 of 3");
+  assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming"]); assert.equal(await s.p.getByRole("button", { name: "Next", exact: true }).count(), 1);
+  await s.p.getByText("Sleeping in Clarens", { exact: false }).waitFor(); await s.fits("sleep 2"); await s.tap("Back"); await s.says("Step 1 of 3"); assert.equal(await s.p.getByRole("button", { name: "Stargazing", exact: true }).getAttribute("aria-pressed"), "true");
+  await s.tap("Next"); await s.p.getByPlaceholder("Or type another place to sleep").fill("With Piet"); await s.tap("Next"); await s.says("Step 3 of 3"); assert.deepEqual(await sleeps(), ["With Piet", "Hotel"]);
+  await s.tap("Camping"); await s.fits("sleep 3"); await s.tap("Save"); await s.p.waitForURL(/details$/); assert.deepEqual(await sleeps(), ["With Piet", "Camping"]);
+  // One thing only, without going through the others; and no connection: nothing is lost.
+  await open(); await box.fill("Fishing"); await s.p.route("**/details/sleep", (r) => (r.request().method() === "POST" ? r.abort() : r.continue())); await s.tap("Next"); await s.says("Not saved. Check your connection and try again."); await s.says("Step 1 of 3");
+  await s.p.unroute("**/details/sleep"); await s.tap("Save and close"); await s.p.waitForURL(/details$/); assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming", "Fishing"]); assert.deepEqual(await sleeps(), ["With Piet", "Camping"]);
 };
 const stop = (undated) => async (s, o) => {
   const trip = o + (undated ? 3 : 1), days = undated ? "stop without dates" : "stop", of = undated ? 2 : 3;
@@ -151,8 +154,8 @@ const item = async (s, o) => {
   await s.p.getByRole("link", { name: /^Head torch/ }).click(); await s.says("Your rule, for every trip"); await s.fits("item"); await s.tap("One more"); await s.p.waitForTimeout(600); assert.equal(Number((await row("Head torch")).qty), 2); assert.equal((await own("Head torch")).qty, 1);
   await s.p.getByRole("button", { name: /^How many/ }).click(); await s.p.getByRole("button", { name: "One more" }).click(); await s.fits("item how many"); await s.tap("Done"); await s.says("On this trip"); assert.equal((await own("Head torch")).qty, 2);
   await s.p.getByRole("button", { name: /^Weather/ }).click(); await s.p.getByLabel(/It is cold|When it is cold/).check(); await s.fits("item weather"); await s.tap("Hiking"); await s.tap("Swimming"); await s.fits("item weather and activities"); await s.p.getByText(/^Packed when it goes below 12°, when you plan hiking or swimming$/).waitFor();
-  // Activities: add one, choose it, and remove it again.
-  await s.tap("Add or remove"); await s.p.getByLabel("New activity").fill("Fishing"); await s.p.getByRole("button", { name: "Add", exact: true }).click(); await s.p.getByRole("button", { name: "Remove Fishing" }).waitFor(); await s.fits("item activities");
+  // Activities: type one, which Done adds too, and remove it again.
+  await s.tap("Add or remove"); await s.p.getByLabel("New activity").fill("Fishing"); await s.tap("Done"); await s.p.getByRole("button", { name: "Fishing", exact: true, pressed: true }).waitFor(); await s.tap("Add or remove"); await s.p.getByRole("button", { name: "Remove Fishing" }).waitFor(); await s.fits("item activities");
   await s.p.getByRole("button", { name: "Remove Fishing" }).click(); await s.says("None of your items are only for this activity, so nothing else changes."); await s.p.getByRole("dialog").getByRole("button", { name: "Yes" }).click(); await s.p.getByRole("button", { name: "Remove Fishing" }).waitFor({ state: "detached" }); await s.tap("Done");
   await s.tap("Done"); await s.p.getByRole("button", { name: /^Activities Hiking, Swimming/ }).waitFor(); const i = await own("Head torch"); assert.deepEqual([i.cond, i.cond_value, i.activities], ["cold", "12", ["Hiking", "Swimming"]]);
   await s.p.getByRole("button", { name: /^Trips/ }).click(); await s.p.getByLabel(/^With a support vehicle/).check(); await s.fits("item trips"); await s.tap("Done"); await s.p.getByText(/^Not on this trip\./).waitFor(); await s.fits("item not on this trip"); await s.tap("Put it on this trip anyway"); await s.says("How many you take");
