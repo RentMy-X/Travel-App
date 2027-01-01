@@ -28,6 +28,9 @@ const roughly = async () => (await whereAmI()) ?? ((await fetch("/api/here", { s
 
 const MapPick = dynamic(() => import("./MapPick"), { ssr: false, loading: () => <MapLoading className="mt-2 h-72 rounded-xl" /> });
 
+/** A search changes nothing, so one that gets no answer (a moment without signal) is tried once more by itself. */
+const ask = (q: string, at: [number, number] | null) => searchPlaces(q, at).catch(async () => { await new Promise((r) => setTimeout(r, 1000)); return searchPlaces(q, at); });
+
 const head = (p: Place) => p.name.split(",")[0].trim();
 
 /** What each search on a screen still waits for ("choose Oudtshoorn"), by its own key, for the line above Next or Save. */
@@ -84,12 +87,11 @@ export default function PlacePicker({
     setAsked(q); setHits(null); setErr(null);
     start(async () => {
       try {
-        const r = await searchPlaces(q, await whereAmI());
+        const r = await ask(q, await whereAmI());
         setHits(r.places);
         setErr(r.error ? `Search failed (${r.error}). Try again.` : r.places.length ? null : "Nothing found. Try adding the province, e.g. \"Kameel, North West\", or pick it on the map.");
       } catch {
-        // Usually the app was updated while this page was open: a reload fixes it.
-        setErr("Search didn't go through. Reload the page and try again.");
+        setErr("Search didn't go through. Check your connection and try again.");
       }
     });
   };
