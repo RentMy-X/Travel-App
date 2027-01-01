@@ -4,13 +4,13 @@ import { PLACES, type Full } from "./offer";
 import { adminDoor, door, makeLink, newToken, scramble } from "./riders";
 
 /** Riders who filled in the Google Form for the beta test. They come in through /api/signups; only an admin sees them. */
-/** new: the first group, and everybody after it with a trip planned, or from another country than South Africa unless they answered No. listed: the others who signed up after the first group was full. waiting: put on hold by an admin. left: joined, and out of the beta test since. */
+/** new: the first group, and everybody after it with a trip planned. listed: the others who signed up after the first group was full. waiting: put on hold by an admin. left: joined, and out of the beta test since. */
 export type State = "new" | "listed" | "waiting" | "invited" | "joined" | "left" | "declined";
 export type Signup = { id: number; name: string; phone: string | null; answers: [string, string][]; state: State; rider: number | null; sent: string };
 /** One rider's answers, as the form's script sends them. */
 export type Answers = { id: string; at: string; answers: [string, string][] };
 
-/** Jesse stopped the first group here (Dec 29 2026, 08:59 in South Africa); from then on the form is a waiting list, except for riders with a trip planned (Dec 30) and, while their free places last, riders from other countries who don't answer No (Jan 1). */
+/** Jesse stopped the first group here (Dec 29 2026, 08:59 in South Africa); from then on the form is a waiting list, except for riders with a trip planned (Dec 30), in every country (Jan 1). */
 const FULL = "2026-12-29T06:59:16Z";
 /** In the first group, but only "Probably" a trip: Jesse put them on hold (Dec 29 2026). Inviting or declining one still works. */
 const HELD = [37, 42, 44, 46, 47, 48, 51, 52, 53, 55, 59, 60, 61, 62, 68, 69, 70];
@@ -38,20 +38,14 @@ export const wantsEmail = (a: [string, string][]) => !!emailOf(a) && (/^e-?mail/
 async function there<T>(work: () => Promise<T>): Promise<T | null> {
   try { return await work(); } catch (e) { if ((e as { code?: string }).code === "42P01") return null; throw e; }
 }
-export const listSignups = () => there(() => adminDoor(async (tx) => { const away = await abroad(tx); return (await tx<Signup[]>`
+export const listSignups = () => there(() => adminDoor(async (tx) => (await tx<Signup[]>`
   with s as (select *, right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) as number,
-    exists (select 1 from jsonb_array_elements(answers) a where a->>0 ~* 'touring' and a->>1 ~* '^yes') or id = any(${away}) as goes from travel.signups where status <> 'deleted')
+    exists (select 1 from jsonb_array_elements(answers) a where a->>0 ~* 'touring' and a->>1 ~* '^yes') as trip from travel.signups where status <> 'deleted')
   select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, (s.sent_at at time zone 'Africa/Johannesburg')::date::text as sent,
-    case when r.joined_at is not null and coalesce((to_jsonb(r)->>'beta_out')::boolean, false) then 'left' when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and (not s.goes or exists (
+    case when r.joined_at is not null and coalesce((to_jsonb(r)->>'beta_out')::boolean, false) then 'left' when r.joined_at is not null then 'joined' when r.id is not null then 'invited' when s.status = 'new' and s.id = any(${HELD}) then 'waiting' when s.status = 'new' and s.sent_at >= ${FULL} and (not s.trip or exists (
       -- The same number signed up twice: only one of the two is there to invite, and nobody comes back whom an admin put on hold or declined.
-      select 1 from s o where o.id <> s.id and o.number = s.number and length(s.number) = 9 and (o.invited_id is not null or o.status in ('waiting', 'declined') or (o.goes and o.id < s.id)))) then 'listed' else s.status end as state
-  from s left join travel.riders r on r.id = s.invited_id order by s.sent_at desc, s.id desc`).map((s) => ({ ...s })); }));
-/** Sign-ups from outside South Africa: invited with a trip planned or probably one, until their 75 free places are taken; with No they go on the Waiting List (Jesse, Jan 1). A country that isn't clear doesn't count: an admin can choose it. */
-async function abroad(tx: TransactionSql): Promise<number[]> {
-  if (!(await countriesReady(tx)) || (await fullNow(tx)).other) return [];
-  const rows = await tx<Row[]>`select s.id::int as id, s.name, s.phone, s.answers, s.invited_id::int as rider, to_jsonb(s)->>'country' as country from travel.signups s where s.status <> 'deleted'`;
-  return rows.filter((s) => (s.country ?? guess(s) ?? "ZA") !== "ZA" && !/^no\b/i.test((find(s.answers, /touring/i) ?? "").trim())).map((s) => s.id);
-}
+      select 1 from s o where o.id <> s.id and o.number = s.number and length(s.number) = 9 and (o.invited_id is not null or o.status in ('waiting', 'declined') or (o.trip and o.id < s.id)))) then 'listed' else s.status end as state
+  from s left join travel.riders r on r.id = s.invited_id order by s.sent_at desc, s.id desc`).map((s) => ({ ...s }))));
 const digits = (s: Signup) => { const n = (s.phone ?? "").replace(/\D/g, "").slice(-9); return n.length === 9 ? n : null; };
 const mail = (s: Signup) => find(s.answers, /e-?mail/i)?.toLowerCase() ?? null;
 export type Twin = { other: Signup; differs: { q: string; here: string; there: string }[] };

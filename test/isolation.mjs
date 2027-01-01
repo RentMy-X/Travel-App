@@ -506,14 +506,11 @@ if (!appOnly) {
   ok(await says(t3, "On the Waiting List") && (await says(t4, "New")), "somebody without a planned trip is under New, or can't sign up again once there is one");
   await sql`update travel.signups set status = 'waiting' where id = ${t3}`; ok(await says(t4, "On the Waiting List"), "somebody put on hold comes back under New by signing up again");
   await sql`delete from travel.signups where response_id like 't_'`;
-  // From another country: under New with Probably too, not with No (Jesse, Jan 1), but only once, and not from South Africa or when the country isn't clear.
-  const from = (id, name, phone, lives, answer = "Probably, but nothing is fixed yet") => { const r = trip(id, name, phone, answer); return { ...r, answers: [...r.answers, ["Where do you live?", lives]] }; };
-  await send(key, [...rows, from("t1", "Greta", "+49 171 222 3333", "Hamburg, Germany"), from("t2", "Greta again", "0049 171 222 3333", "Hamburg"), from("t3", "Thabo", "082 999 8888", "Durban"), from("t4", "Nowhere", "12", "On a farm"), from("t5", "Nora", "+49 171 555 6666", "Hamburg, Germany", "No"), from("t6", "Yves", "+49 171 777 8888", "Hamburg, Germany", yes)]);
-  ok((await says(await idOf("t5"), "On the Waiting List")) && (await says(await idOf("t6"), "New")), "somebody from Germany without a trip is under New, or with one isn't");
-  const [f1, f2, f3, f4] = await Promise.all(["t1", "t2", "t3", "t4"].map(idOf));
-  ok((await says(f1, "New")) && (await says(f2, "On the Waiting List")), "somebody from Germany isn't under New once"); ok((await says(f3, "On the Waiting List")) && (await says(f4, "On the Waiting List")), "somebody from South Africa, or without a clear country, is under New without a trip");
-  await sql`update travel.signups set country = 'SE' where id = ${f4}`; ok(await says(f4, "New"), "a country that an admin chose doesn't count");
-  await sql`update travel.signups set status = 'waiting' where id = ${f1}`; ok((await says(f1, "On hold")) && (await says(f2, "On the Waiting List")), "somebody from abroad who was put on hold is under New");
+  // From another country: the same rule (Jesse, Jan 1).
+  const from = (id, name, phone, answer) => { const r = trip(id, name, phone, answer); return { ...r, answers: [...r.answers, ["Where do you live?", "Hamburg, Germany"]] }; };
+  await send(key, [...rows, from("t1", "Greta", "+49 171 222 3333", yes), from("t2", "Yves", "+49 171 555 6666", "Probably, but nothing is fixed yet"), from("t3", "Nora", "+49 171 777 8888", "No")]);
+  const [f1, f2, f3] = await Promise.all(["t1", "t2", "t3"].map(idOf));
+  ok(await says(f1, "New"), "somebody from Germany with a trip planned isn't under New"); ok((await says(f2, "On the Waiting List")) && (await says(f3, "On the Waiting List")), "somebody from Germany without a planned trip is under New");
   await sql`delete from travel.signups where response_id like 't_'`;
   // Filled in twice: an exact copy goes, here and in Google, and the first one stays. One letter or digit different, or already invited: both stay.
   const twice = (id, minute, name = "Dora Double", phone = "085 111 2222") => ({ ...trip(id, name, phone, yes), at: `2026-12-30T08:0${minute}:00.000Z` });
