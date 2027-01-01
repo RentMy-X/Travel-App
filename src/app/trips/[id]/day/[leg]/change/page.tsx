@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import DayBreaks from "@/components/DayBreaks";
 import OwnDay from "@/components/OwnDay";
 import { EndElsewhere, LookAgain, PickCar, RestInstead } from "@/components/ChangeDay";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
@@ -9,6 +10,8 @@ import { ACCEPT_OVER_KM, homeReach, hoursText, limitState, reachOf } from "@/lib
 import { canChoose, currentRoad, roadLike } from "@/lib/roads";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
 import { isUndated, today } from "@/lib/dates";
+import { breakText } from "@/lib/breaks";
+import { dayTime } from "@/lib/dayTime";
 import { dayLimits, loadTrip, vehicles } from "@/lib/trips";
 import { viaText } from "@/lib/visits";
 import { units } from "@/lib/myUnits";
@@ -59,6 +62,12 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
       </>
     );
   }
+  if (what === "breaks" && riding && leg.day >= today()) return (
+    <>
+      <ScreenHead back={`${base}/change`} title="Time for breaks" sub={`${day}, ${from} to ${to}${leg.fuel ? `, ${u.d(leg.fuel.route_km)}` : ""}`} />
+      <Screen><DayBreaks legId={leg.id} base={base} now={leg.break_min ?? 0} time={dayTime(t.legs, leg, limitOf)} /></Screen>
+    </>
+  );
   if (what === "rest") return (
     <>
       <ScreenHead back={`${base}/change`} title={`Make ${day.toLowerCase()} a rest day`} sub={`Currently ${from} to ${to}`} />
@@ -79,6 +88,7 @@ export default async function ChangeDayPage({ params, searchParams }: { params: 
           <RowLink href={`${base}/change?do=end`} icon="flag" title="End the day somewhere else" sub="Pick a town on your route" />
           <RowLink href={`${base}/sleep`} icon="bed" title="Sleep over on the way" sub="Split it into two days" />
           <RowLink href={`${base}/change?do=via`} icon="route" title="Visit or ride through a town" sub={leg.via.length ? `Currently ${leg.via.map(viaText).join(", ")}` : "With the time you want to spend there"} />
+          {riding && leg.day >= today() && <RowLink href={`${base}/change?do=breaks`} icon="clock" title="Time for breaks" sub={leg.break_min ? `Currently ${breakText(leg.break_min)}` : "See if the day still fits the daylight"} />}
           <RowLink href={`${base}/change?do=rest`} icon="sun" title="Make it a rest day" sub={`Stay in ${from}`} />
           {riding && leg.day >= today() && <RowLink href={`${base}/change?do=max`} icon="bend" title="Set your own maximum for this day" sub={leg.own_km ? `Currently ${u.d(leg.own_km)}` : "Ride slowly, with enough time to stop and explore"} />}
           {t.trip.pace === "own" && <RowLink href={`${trip}/details?edit=pace`} icon="bend" title="Change your maximum for the whole trip" sub={`Currently ${u.d(t.trip.own_km!)} a day`} />}
