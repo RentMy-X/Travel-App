@@ -3,8 +3,9 @@ import { setOwnActive, setRuleActive } from "@/app/actions";
 import ActionButton from "@/components/ActionButton";
 import Icon from "@/components/Icon";
 import ListFile from "@/components/ListFile";
-import { ItemRows } from "@/components/ListRows";
+import { ItemRows, OwnRow } from "@/components/ListRows";
 import Saved from "@/components/Saved";
+import SideToggle from "@/components/SideToggle";
 import { RowBody, RowLink } from "@/components/Screen";
 import { isAdmin } from "@/lib/admin";
 import { sql } from "@/lib/db";
@@ -21,10 +22,10 @@ export default async function MyList({ searchParams }: { searchParams: Promise<{
   const clothes = await sql<ClothingRule[]>`select * from travel.clothing_rules where rider_id = ${await me()} order by sort, id`;
   const isLoose = (r: ClothingRule) => ruleActivities(r).includes(UNCATEGORIZED);
   const clothing = (r: ClothingRule) => {
-    const row = <RowLink key={r.id} href={`/settings/clothing/${r.id}`} title={r.name} sub={ruleText(r, u)} />;
+    const row = <OwnRow key={r.id} href={`/settings/clothing/${r.id}`} title={r.name} sub={ruleText(r, u)} important={r.important} side={<SideToggle item={{ on: "clothes", id: Number(r.id) }} name={r.name} onBike={r.default_location === "bike"} />} />;
     return `c${r.id}` === saved ? <Saved key={r.id} under={r.category}>{row}</Saved> : row;
   };
-  const rows = (l: PackingItem[]) => <ItemRows items={l} base="/settings/packing/item" saved={saved?.startsWith("i") ? saved.slice(1) : undefined} u={u} />;
+  const rows = (l: PackingItem[]) => <ItemRows own items={l} base="/settings/packing/item" saved={saved?.startsWith("i") ? saved.slice(1) : undefined} u={u} />;
   const on = items.filter((i) => i.active), wear = clothes.filter((r) => r.active), washing = await laundryDays();
   const loose = on.filter((i) => uncategorized(i)), looseWear = wear.filter(isLoose);
   const off = [...items.filter((i) => !i.active).map((i) => ({ key: `i${i.id}`, name: i.name, back: setOwnActive.bind(null, i.id, true) })), ...clothes.filter((r) => !r.active).map((r) => ({ key: `c${r.id}`, name: r.name, back: setRuleActive.bind(null, r.id, true) }))];
@@ -33,6 +34,7 @@ export default async function MyList({ searchParams }: { searchParams: Promise<{
     <ListFile admin={await isAdmin()}>
       <Link href="/settings/packing/item/new" className="btn w-full">Add an item</Link>
       <p className="text-[15px] leading-snug text-muted">Everything you pack. The app chooses from it for each trip. You can also change it on a trip&apos;s own packing list.</p>
+      <p className="text-[15px] leading-snug">Tap the bike or the vehicle to choose where an item goes when a support vehicle comes along.</p>
       {loose.length + looseWear.length > 0 && (
         <section>
           <h2 className="text-[22px] leading-tight font-bold">{UNCATEGORIZED}</h2>

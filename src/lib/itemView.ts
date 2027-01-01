@@ -10,7 +10,7 @@ export type ItemView = {
   /** Not for clothing. */ trips: { border: boolean; camping: boolean; support: boolean } | null;
 };
 export const ofItem = (on: "own" | "default", i: DefaultItem): ItemView => ({
-  ref: { on, id: Number(i.id) }, name: i.name, category: i.category, important: i.important, onBike: i.default_location === "bike",
+  ref: { on, id: Number(i.id) }, name: i.name, category: i.category, important: i.important, onBike: i.bike_ok && i.default_location === "bike",
   amount: { days_per_item: null, fixed: i.qty, min_qty: 1, max_qty: null }, when: { cond: i.cond, cond_value: i.cond_value, activities: i.activities },
   trips: { border: i.border, camping: i.accommodations.includes("Camping"), support: !i.bike_ok },
 });

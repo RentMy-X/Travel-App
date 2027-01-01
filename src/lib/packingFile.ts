@@ -238,6 +238,12 @@ export function planImport(sheets: string[][][], entries: Entry[], o: { admin: b
       flag("border", (v) => { set.border = v; }); flag("support", (v) => { set.bike_ok = !v; }); flag("camping", (v) => { set.accommodations = v ? [...rest, "Camping"] : rest; });
     }
     flag("important", (v) => { set.important = v; }); flag("bike", (v) => { set.default_location = v ? "bike" : "bag"; });
+    // Only packed with a support vehicle: then it goes in the vehicle (Jesse, Jan 1).
+    const side = set.default_location as string | undefined, bikeOk = set.bike_ok as boolean | undefined;
+    if (!clothes && !(bikeOk ?? (e?.row as DefaultItem | undefined)?.bike_ok ?? true)) {
+      if (side === "bike") bad("bike", "An item that is only for trips with a support vehicle goes in the vehicle. Change one of the two.");
+      else if (bikeOk === false && e?.row.default_location === "bike" && side == null) { set.default_location = "bag"; line(TITLES.bike, "Yes", "No"); }
+    }
     // An empty cell is no answer here, so nothing goes off the list by accident.
     const on = !has("on") || !x.on ? (r.keyed ? null : true) : toYes(x.on), wasOn = e ? active(e) : true;
     if (has("on") && x.on && on == null) bad("on", `"${x.on}" is not Yes or No.`);

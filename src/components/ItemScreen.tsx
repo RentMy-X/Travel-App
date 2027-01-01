@@ -47,11 +47,12 @@ export default function ItemScreen({ item, trip, categories, activities, notes, 
     const p = { item, pending, save, error, clear: () => setError("") };
     return <ItemForm form={form} {...p} washing={washing} categories={categories} activities={activities} notes={notes} />;
   }
-  const sides = (
+  // Only packed with a support vehicle: it goes in the vehicle, so there is nothing to choose (Jesse, Jan 1).
+  const sides = item.trips?.support ? <p className="leading-snug"><b>In the vehicle.</b> It is only packed when there is a support vehicle.</p> : (
     <div className="flex gap-1 rounded-[13px] bg-[#f1f1f0] p-1">
       {([[true, "On the bike"], [false, "In the vehicle"]] as const).map(([bike, label]) => (
         <button key={label} type="button" aria-pressed={now.onBike === bike} className={`min-h-11 flex-1 rounded-[10px] font-semibold ${now.onBike === bike ? "bg-white" : "text-muted"}`}
-          onClick={() => quick({ onBike: bike }, () => (ref && !(row && item.trips?.support) ? changeItem(ref, { onBike: bike }, trip?.id) : setItem(row!.id, { location: bike ? "bike" : "vehicle" })))}>{label}</button>
+          onClick={() => quick({ onBike: bike }, () => (ref ? changeItem(ref, { onBike: bike }, trip?.id) : setItem(row!.id, { location: bike ? "bike" : "vehicle" })))}>{label}</button>
       ))}
     </div>
   );
@@ -95,7 +96,7 @@ export default function ItemScreen({ item, trip, categories, activities, notes, 
       <MoreOptions sub={trip?.group && row ? "Important, heading, share with the group" : "Important, name and heading"}>
         <Tick checked={now.important} title="Important Item" sub="Remind me on the morning of departure" onChange={(v) => quick({ important: v }, () => (ref ? changeItem(ref, { important: v }, trip?.id) : setItem(row!.id, { important: v })))} />
         <Line label="Name and heading" value={item.category} onClick={() => show("name")} />
-        {!trip && !item.trips?.support && <div className="space-y-2 border-t border-line pt-2.5 pb-1.5"><p className="text-[17px] leading-snug font-semibold">When there is a support vehicle</p>{sides}</div>}
+        {!trip && <div className="space-y-2 border-t border-line pt-2.5 pb-1.5"><p className="text-[17px] leading-snug font-semibold">When there is a support vehicle</p>{sides}</div>}
         {trip?.group && row && (
           <div className="border-t border-line pt-1.5">
             <Tick checked={now.shared} title="Shared with the group" sub="One of you carries it for everybody" onChange={(v) => quick({ shared: v, other: false }, () => setItem(row.id, { shared: v, other_carries: false }))} />
