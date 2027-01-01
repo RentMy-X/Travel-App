@@ -56,7 +56,7 @@ export default function Privacy() {
         ["Your trips", "Where and when you travel, your routes and overnight stops, your bikes, riding level, packing lists and notes. The app needs these to plan your trip."],
         ["Tips you share", "The place, the time, what you wrote and your photo, if you add one. Location details hidden in the photo are removed."],
         ["How the app is used", "On which days you opened it, and how many trip PDFs you made. Admins see a total for all riders together, and how long ago each rider last opened the app. That shows who may need help, or has stopped using it."],
-        ["The beta test", "Whether you planned a trip, on which days you said you rode, and your answers to the questionnaires. The app also keeps whether you opened a day's route on the day itself. This shows who gets the 6 free months, and what to improve. Those have a limited number of places per country, so the app also keeps whether you have one."],
+        ["The beta test", "Whether you planned a trip, on which days you said you rode, your feedback on each of those days, and your answers to the questionnaires. If an admin takes a day off the count, the app keeps the reason. The app also keeps whether you opened a day's route on the day itself, and whether you saved its GPX file. This shows who gets the 6 free months, and what to improve. Those have a limited number of places per country, so the app also keeps whether you have one."],
         ["Problems you report", "What you write, the screen you were on and your type of phone. You send it yourself, with your own WhatsApp or email, and it is only used to solve the problem."],
       ]} />
 
@@ -72,7 +72,7 @@ export default function Privacy() {
       <H>Who can see what</H>
       <List>
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
-        <li><b>Admins</b> see your sign-up answers, your name and email address, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. When you add a tip, or say that a road is tar or gravel, admins see your name with it, and how many of yours were approved and declined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates of your rides.</li>
+        <li><b>Admins</b> see your sign-up answers, your name and email address, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. When you add a tip, or say that a road is tar or gravel, admins see your name with it, and how many of yours were approved and declined. For the beta test they also see whether you planned a trip, on which days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips.</li>
         <li><b>If you agree with or dispute a tip,</b> other riders only see the totals. Admins see your name and your answer.</li>
         <li><b>My AI assistant</b> sees what admins see, and our private WhatsApp chat or emails.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>

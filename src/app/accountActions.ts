@@ -6,8 +6,9 @@ import { redirect } from "next/navigation";
 import { PASS_COOKIE, passToken } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/admin";
-import { myTest, openForm, saveFeedback, saveRide } from "@/lib/beta";
-import { isForm, readAnswers } from "@/lib/betaForms";
+import { counts, dayOff, myTest, openForm, ruleSeen, saveFeedback, saveRide, saveRideFeedback, waiting } from "@/lib/beta";
+import { FORMS, isForm, readAnswers, rideQuestions } from "@/lib/betaForms";
+import { today } from "@/lib/dates";
 import { near } from "@/lib/names";
 import { keepUnits, units } from "@/lib/myUnits";
 import type { UnitChoice } from "@/lib/units";
@@ -234,19 +235,45 @@ export async function connectForm(): Promise<{ script: string } | { error: strin
 }
 
 // ---------- The beta test ----------
-/** "Did you ride today?" Says how many days are done, to thank the rider with. */
-export async function answerRide(day: string, rode: boolean): Promise<{ ridden: number } | { error: string }> {
+/** "Did you ride today?" `ask`: the day still needs feedback before it counts. */
+export async function answerRide(day: string, rode: boolean): Promise<{ ask: boolean } | { error: string }> {
   await me();
-  const t = await saveRide(String(day ?? ""), rode === true);
+  const t = await saveRide(String(day ?? ""), rode === true), d = t?.said.find((x) => x.day === day);
   revalidatePath("/", "layout");
-  return t ? { ridden: t.ridden } : { error: "This day can no longer be answered. Reload the page." };
+  return t ? { ask: !!d?.rode && (!d.answers || !!d.off) } : { error: "This day can no longer be answered. Reload the page." };
+}
+/** The feedback on one riding day. Only then it counts. */
+export async function sendRideFeedback(day: string, given: Record<string, unknown>): Promise<{ missing?: number; error?: string }> {
+  await me();
+  const t = await myTest(), d = t?.said.find((x) => x.day === day);
+  if (d && counts(d)) return {}; // sent twice
+  if (!t || !d || !waiting(t).includes(d)) return { error: "It's too late for feedback on this day." };
+  const answers = readAnswers(rideQuestions(d.gpx, d.day === today()), given && typeof given === "object" ? given : {});
+  if ("missing" in answers) return answers;
+  await saveRideFeedback(t, d.day, answers);
+  revalidatePath("/", "layout");
+  return {};
+}
+export async function seenRideRule(): Promise<void> {
+  await me();
+  await ruleSeen();
+  revalidatePath("/", "layout");
+}
+/** An admin takes a riding day off the count. Without a reason: puts it back. */
+export async function takeDayOff(who: number, day: string, reason: string | null): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const why = reason === null ? "" : String(reason).trim().slice(0, 300);
+  if (reason !== null && !why) return { error: "Say why, because the rider sees it." };
+  if (!Number.isSafeInteger(Number(who)) || !(await dayOff(Number(who), String(day), why))) return { error: "This day is no longer there. Reload the page." };
+  revalidatePath("/", "layout");
+  return {};
 }
 export async function sendFeedback(form: string, given: Record<string, unknown>): Promise<{ missing?: number; error?: string }> {
   await me();
   const t = await myTest();
   if (t && isForm(form) && t.feedback[form]) return {}; // sent twice
   if (!t || !isForm(form) || openForm(t) !== form) return { error: "This questionnaire is closed." };
-  const answers = readAnswers(form, given && typeof given === "object" ? given : {});
+  const answers = readAnswers(FORMS[form].questions, given && typeof given === "object" ? given : {});
   if ("missing" in answers) return answers;
   await saveFeedback(t, form, answers);
   revalidatePath("/", "layout");
