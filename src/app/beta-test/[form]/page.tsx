@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import FeedbackForm from "@/components/FeedbackForm";
+import Questionnaire from "@/components/Questionnaire";
 import { Screen, ScreenHead } from "@/components/Screen";
 import { finished, myTest, openForm } from "@/lib/beta";
 import { FORMS, isForm } from "@/lib/betaForms";
@@ -9,7 +9,7 @@ export default async function Feedback({ params }: { params: Promise<{ form: str
   const { form } = await params, t = await myTest();
   if (!t || !isForm(form)) notFound();
   const f = FORMS[form], sent = !!t.feedback[form], open = openForm(t) === form;
-  if (open && !sent) return <FeedbackForm form={form} title={f.title} questions={f.questions} later={form === "first"} back={t.offer ? "/beta-test" : "/"} />;
+  if (open && !sent) return <Questionnaire form={form} title={f.title} questions={f.questions} later={form === "first"} back={t.offer ? "/beta-test" : "/"} />;
   return (
     <>
       <ScreenHead back={t.offer ? "/beta-test" : "/"} title={f.title} />

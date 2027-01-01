@@ -1,5 +1,5 @@
 import { fuelContext } from "@/app/actions";
-import { routeOpened } from "@/lib/beta";
+import { gpxSaved, routeOpened } from "@/lib/beta";
 import { exactLine, gpx, halfOf } from "@/lib/gpx";
 import { owns } from "@/lib/own";
 import { dayContext, dayNo, short } from "@/lib/tripSteps";
@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return Response.json({ error: "The map service didn't answer. Try again in a minute." }, { status: 502 });
   }
   if (!line) return Response.json({ error: "The map service now gives another road for this day. Look for fuel stops again first, under Change this day." }, { status: 409 });
-  await routeOpened(d.leg.day);
+  await routeOpened(d.leg.day); await gpxSaved(d.leg.day);
   const p = new URL(req.url).searchParams.get("part"), part = p === "1" ? 1 : p === "2" ? 2 : null;
   const name = `${dayNo(d.start, d.leg.day)} ${short(d.leg.from_place.name)} to ${short(d.leg.to_place.name)}${part ? `, part ${part} of 2` : ""}`;
   return new Response(gpx(name, part ? halfOf(line, c.fuel, part) : line), {

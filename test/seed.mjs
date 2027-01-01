@@ -49,7 +49,9 @@ export async function seed(sql, rider, b, mark) {
     const [{ beta }] = await tx`select to_regclass('travel.beta_days') is not null as beta`; // not there in a database of before 0033
     if (beta) {
       await tx`delete from travel.beta_days where rider_id = ${rider}`; await tx`delete from travel.beta_feedback where rider_id = ${rider}`;
-      await tx`insert into travel.beta_days (rider_id, day, opened, rode) values (${rider}, ${day(-1)}, true, true)`;
+      await tx`insert into travel.beta_days (rider_id, day, opened, rode) values (${rider}, ${day(-1)}, true, true), (${rider}, ${day(-2)}, true, true)`;
+      const [{ told }] = await tx`select to_regprocedure('travel.beta_progress(date)') is not null as told`; // not before 0042
+      if (told) await tx`update travel.beta_days set answers = ${tx.json([{ k: "help", q: "What worked well?", a: `${mark}-Ride` }])}, sent_at = now() where rider_id = ${rider} and day = ${day(-1)}`;
       await tx`insert into travel.beta_feedback (rider_id, form, answers) values (${rider}, 'first', ${tx.json([{ k: "wrong", q: "What went wrong, or annoyed you?", a: `${mark}-Feedback` }])})`;
     }
     const [{ talk }] = await tx`select to_regclass('travel.tip_messages') is not null as talk`; // not there in a database of before 0041

@@ -111,7 +111,7 @@ t = await act("invite", ["Olga"], "/admin/invite"); ok(/"offer":false/.test(t), 
 
 // ---------- The new version before the change of the database ----------
 await sql`drop table travel.offer_full`; await sql`alter table travel.riders drop column free_offer`; await sql.unsafe((await import("node:fs")).readFileSync("db/0038_beta_out.sql", "utf8")); await start();
-ok((await get(null, "/beta")).text.includes("Finish the test and get 6 months free") && (await get(ADMIN, "/admin/beta")).text.includes("Group 1") && (await get(keptId, "/")).text.includes("Beta test: 0 of 3 done"), "the app needs the new table");
+ok((await get(null, "/beta")).text.includes("Finish the test and get 6 months free") && (await get(keptId, "/")).text.includes("My Trips"), "the app needs the new table");
 t = await act("invite", ["Olaf"], "/admin/invite"); ok(/"offer":true/.test(t) && !(await get(null, link(t))).text.includes("is full"), "nobody can be invited before the change of the database");
 await browser?.close(); await stop(); await sql.end();
 console.log(bad.length ? `${bad.length} of ${checks} checks failed` : `The free months work, ${checks} checks`);

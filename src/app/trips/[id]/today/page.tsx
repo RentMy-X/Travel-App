@@ -45,7 +45,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
         <QuestionBox />
         <TipsWaiting />
         <ThanksBox />
-        <BetaBox onlyToday />
+        <BetaBox trip={id} />
         {morning.items.length > 0 && <MorningCheck tripId={+id} {...morning} />}
         {rides.map((l) => {
           if (l.mode === "air") return <p key={l.id} className="text-[17px]">Flight from {short(l.from_place.name)} to {short(l.to_place.name)}.</p>;
