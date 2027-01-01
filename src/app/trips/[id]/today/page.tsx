@@ -13,6 +13,7 @@ import { appNight } from "@/lib/newTowns";
 import BetaBox from "@/components/BetaBox";
 import { routeOpened } from "@/lib/beta";
 import ThanksBox from "@/components/ThanksBox";
+import QuestionBox from "@/components/QuestionBox";
 import TipsWaiting, { DayTips } from "@/components/TipRows";
 import { blockedOn, fuelSig, needsPlan, tipsOnDay } from "@/lib/tips";
 import { loadTips } from "@/lib/tipsDb";
@@ -41,6 +42,7 @@ export default async function Today({ params }: { params: Promise<{ id: string }
     <>
       <ScreenHead back={trip} title={`Today, ${dayNo(start, now).toLowerCase()}`} sub={rides.length ? `${short(from)} to ${short(to)}${rides.every((l) => l.fuel) ? `, ${u.d(rides.reduce((a, l) => a + l.fuel!.route_km, 0))}` : ""}` : "Rest day"} />
       <Screen className="space-y-4 !pb-24">
+        <QuestionBox />
         <TipsWaiting />
         <ThanksBox />
         <BetaBox onlyToday />

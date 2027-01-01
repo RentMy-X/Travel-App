@@ -20,6 +20,7 @@ import { myTest } from "@/lib/beta";
 import SortTrips from "@/components/SortTrips";
 import { DEFAULT_SORT, isTripSort, sortTrips } from "@/lib/sortTrips";
 import ThanksBox from "@/components/ThanksBox";
+import QuestionBox from "@/components/QuestionBox";
 import TipsWaiting from "@/components/TipRows";
 import { me, rider } from "@/lib/riders";
 import { redirect } from "next/navigation";
@@ -127,6 +128,7 @@ export default async function Home() {
     <UnitsProvider choice={u.choice}>
       <ScreenHead title="My Trips" />
       <Screen className="space-y-5">
+        <QuestionBox />
         <TipsWaiting />
         <ThanksBox />
         <BetaBox test={test} />

@@ -74,6 +74,7 @@ export default function Privacy() {
         <li><b>Other riders</b> see your tips, and what you said about tar or gravel roads, once an admin has approved them. Your name isn&apos;t shown.</li>
         <li><b>Admins</b> see your sign-up answers, your name and email address, the country you live in, when you joined, how long ago you last opened the app, and when you accepted the safety warning. When you add a tip, or say that a road is tar or gravel, admins see your name with it, and how many of yours were approved and declined. For the beta test they also see whether you planned a trip, how many days you rode, whether you opened the route on those days, and your feedback. The app doesn&apos;t show them your trips or the dates of your rides.</li>
         <li><b>If you agree with or dispute a tip,</b> other riders only see the totals. Admins see your name and your answer.</li>
+        <li><b>If an admin asks you something about a tip,</b> only admins see your answer. The question and the answer are kept.</li>
         <li><b>My AI assistant</b> sees what admins see, and our private WhatsApp chat or emails.</li>
         <li><b>Whoever looks after the database</b> could technically open everything in it, except passwords. That is only done to fix a problem or to answer a request from you.</li>
       </List>
