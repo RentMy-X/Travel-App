@@ -29,8 +29,8 @@ export const restTitle = (town?: string) => `Rest / local riding${town ? ` in ${
 /** The place part of a fuel stop's name, as a title: "Shell · near Laingsburg" is "Near Laingsburg". With `u` for the screen, a distance in it ("22 km from Parys") is in the rider's units. */
 export const stopName = (name: string, u?: Units) => { const p = name.split(" · ").pop()!, n = u ? u.say(p) : p; return n[0].toUpperCase() + n.slice(1); };
 export const dayNo = (start: string, d: string) => `Day ${daysBetween(start, d) + 1}`;
-/** Whether a day's road can go to Beeline: planned, and ridden on a motorcycle. */
-export const hasBeeline = (l: Pick<Leg, "mode" | "fuel">) => !!l.fuel && l.fuel.line.length > 1 && l.mode !== "air" && l.mode !== "car";
+/** Whether there is a GPX file of a day's road: planned, and ridden on a motorcycle. */
+export const hasRouteFile = (l: Pick<Leg, "mode" | "fuel">) => !!l.fuel && l.fuel.line.length > 1 && l.mode !== "air" && l.mode !== "car";
 export const days = (n: number, word = "day") => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Where a day ends: an accepted short day is accepted for this place only (Jesse, Dec 27). */

@@ -14,7 +14,7 @@ import { cumulative, nearestKm, samePlace } from "./visits";
 /**
  * Scenic roads and well-known towns (Jesse, Dec 28): on a leisurely trip, and with the rider's own maximum, the app doesn't take the direct road
  * but goes through towns worth seeing, as long as the ride stays within MOST of the direct one. The towns chosen are places on the way with
- * `scenic`, so the road, the fuel stops, the map and Beeline follow by themselves. "Take the direct road" leaves them out again.
+ * `scenic`, so the road, the fuel stops, the map and the GPX file follow by themselves. "Take the direct road" leaves them out again.
  *
  * src/data/known-towns.json: [name, lat, lon, value, good for a night, country] (scripts/towns/known.py).
  * src/data/scenic-roads.json: roads worth riding for the road itself, as the towns along them, all tar; 0 after a place that is no town. `closed`: a spot on the part that

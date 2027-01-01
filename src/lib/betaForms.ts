@@ -10,6 +10,7 @@ export type FormId = "first" | "last";
 export type Answer = { k: string; q: string; a: string | string[] };
 export type BetaForm = { name: string; title: string; sub: string; questions: Question[] };
 
+const GPX_PART = "GPX file for my navigation app";
 export const FORMS: Record<FormId, BetaForm> = {
   first: {
     name: "First rides", title: "How were your first rides?", sub: "3 questions, about a minute",
@@ -24,7 +25,7 @@ export const FORMS: Record<FormId, BetaForm> = {
     questions: [
       { k: "plan", q: "How easy was it to plan a trip?", kind: "one", options: ["Very easy", "Easy", "Difficult", "Very difficult"] },
       { k: "route", q: "How well did the route and the towns suit you?", kind: "one", options: ["Well", "Partly", "Not well", "I haven't ridden with it"] },
-      { k: "used", q: "Which parts did you use? Pick all that apply.", kind: "many", options: ["Riding days and towns", "Fuel stops", "Twisty and gravel sections", "Send to Beeline", "Packing list"] },
+      { k: "used", q: "Which parts did you use? Pick all that apply.", kind: "many", options: ["Riding days and towns", "Fuel stops", "Twisty and gravel sections", GPX_PART, "Packing list"] },
       { k: "wrong", q: "What was wrong or hard to find?", kind: "text" },
       { k: "change", q: "What one thing should be added or changed?", kind: "text" },
       { k: "again", q: "Will you use the app for your next trip?", kind: "one", options: ["Yes", "Maybe", "No"] },
@@ -59,7 +60,7 @@ export function readAnswers(questions: Question[], given: Record<string, unknown
       if (typeof a !== "string" || !options.includes(a)) return { missing: i + 1 };
       out.push({ k, q, a });
     } else if (kind === "many") {
-      const picked = options.filter((o) => Array.isArray(a) && a.includes(o));
+      const picked = options.filter((o) => Array.isArray(a) && (a.includes(o) || (o === GPX_PART && a.includes("Send to Beeline")))); // what it was called until Jan 1, on a screen that was still open
       if ((need && !picked.length) || (none && picked.includes(none) && picked.length > 1)) return { missing: i + 1 };
       out.push({ k, q, a: picked });
     } else if (written(a) < min) return { missing: i + 1 };

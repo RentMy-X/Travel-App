@@ -92,7 +92,7 @@ export default function Privacy() {
         ["OpenStreetMap services", "Used when Geoapify doesn't answer. If map pictures come from there, OpenStreetMap also sees your IP address."],
         ["MET Norway and Open-Meteo", "The weather for places on your trip."],
       ]} />
-      <p>A route only goes to the Beeline app if you send it there yourself. Beeline then has its own privacy rules.</p>
+      <p>A route only goes to a navigation app if you put it there yourself. That app then has its own privacy rules.</p>
       <p>This means that your details are stored and used outside South Africa. Ireland has strict privacy law of its own, the European GDPR. Other services may work from other countries.</p>
 
       <H>How long it is kept</H>

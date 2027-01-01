@@ -25,7 +25,7 @@ export function dayNotes({ leg, limit, base, night, shortDay, whole }: NotesOf, 
   const pref = f.pref;
   if (pref) notes.push({
     key: "roads", icon: "gravel",
-    text: pref.guide ? `You ride mostly ${pref.want} this day. To stay on this road, send the day to Beeline. By itself, a navigation app may take another road.`
+    text: pref.guide ? `You ride mostly ${pref.want} this day. To stay on this road, use this day's GPX file. By itself, a navigation app may take another road.`
       : pref.found ? `You asked for mostly ${pref.want}. No other road here is better for that, so this is the usual one.`
       : `You asked for mostly ${pref.want}. The app could not look for such a road here, so this is the usual one.`,
     action: <Link href={`${base}/roads`} className="lnk">Tar or gravel?</Link>,
@@ -38,9 +38,9 @@ export function dayNotes({ leg, limit, base, night, shortDay, whole }: NotesOf, 
     notes.push({ key: "breaks", icon: "clock", warn: fit.late, text: `You planned ${breakText(leg.break_min)} of breaks. ${fit.late ? `${fit.title}: ${fit.text[0].toLowerCase()}${fit.text.slice(1)}` : fit.text}`, action: <Link href={`${base}/change?do=breaks`} className="lnk">Change</Link> });
   }
   const scenic = leg.via.filter((v) => v.scenic).map((v) => short(v.name));
-  if (scenic.length) notes.push({ key: "scenic", icon: "scenic", text: `You ride through ${scenic.length > 1 ? `${scenic.slice(0, -1).join(", ")} and ` : ""}${scenic[scenic.length - 1]}, on scenic roads${f.calm && !pref?.guide ? " and off motorways" : ""}. To keep to this road, send the day to Beeline. By itself, a navigation app may take another road.`,
+  if (scenic.length) notes.push({ key: "scenic", icon: "scenic", text: `You ride through ${scenic.length > 1 ? `${scenic.slice(0, -1).join(", ")} and ` : ""}${scenic[scenic.length - 1]}, on scenic roads${f.calm && !pref?.guide ? " and off motorways" : ""}. To keep to this road, use this day's GPX file. By itself, a navigation app may take another road.`,
     action: change("scenic", "Take the direct road this day", () => directDay(leg.id)) });
-  else if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, send the day to Beeline. By itself, a navigation app may take the motorway." });
+  else if (f.calm && !pref?.guide) notes.push({ key: "calm", icon: "route", text: "You stay off motorways this day. To keep to this road, use this day's GPX file. By itself, a navigation app may take the motorway." });
   const fe = f.ferry, time = limit.ferry?.time, alt = f.route_alt, tw = limit.twisty;
 
   if (limitState(leg, limit.km) === "accepted") notes.push({ key: "ok", icon: "check", text: limit.hours?.binds ? `You accepted this long day: about ${hoursText(limit.hours.total)} of riding, where your limit is ${hoursText(limit.hours.max)}.` : `You accepted this long day: ${u.d(f.route_km)}, ${u.gap(f.route_km, limit.km)} over your ${u.d(limit.km)} limit.`, action: change("ok", "Undo", () => acceptOverLimit(leg.id, false)) });
