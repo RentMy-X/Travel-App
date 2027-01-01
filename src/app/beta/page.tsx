@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { after } from "next/server";
+import { SESSION_COOKIE } from "@/lib/auth";
 import type { Full } from "@/lib/offer";
-import { offerFull } from "@/lib/signups";
+import { countVisit, offerFull } from "@/lib/signups";
 import css from "./beta.module.css";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://travel-app-935k.vercel.app"),
   title, description,
   // What Facebook and WhatsApp show with the link.
-  openGraph: { title, description, url: "/beta", type: "website", images: [{ url: "/beta/shared.jpg", width: 1200, height: 630, alt: "A motorcycle on a gravel road, with the trip planner on the phone" }] },
+  openGraph: { title, description, url: "/beta", type: "website", images: [{ url: "/beta/shared-europe.jpg", width: 1200, height: 630, alt: "A motorcycle on a mountain road in the Dolomites, with the trip planner on the phone" }] },
 };
 
 // The screens are the real app with sample trips.
@@ -34,6 +37,16 @@ async function placesLeft(): Promise<Full> {
   if (known && Date.now() - known.at < 60_000) return known.full;
   try { known = { full: await offerFull(), at: Date.now() }; } catch (e) { console.error("Sign-up page: places not counted", e); }
   return known?.full ?? { za: false, other: false };
+}
+
+/** Programs that open the page without a person, such as Facebook making its preview. Cubot is a phone. */
+const ROBOT = /(?<!cu)bot|crawl|spider|preview|facebookexternalhit|meta-external|whatsapp|curl|headless/i;
+/** One more visit for the country (Jesse, Jan 1): nothing about who it was. Not for testers, who are logged in. */
+async function count() {
+  const h = await headers();
+  if ((await cookies()).get(SESSION_COOKIE) || ROBOT.test(h.get("user-agent") ?? "bot") || /prefetch/.test(h.get("sec-purpose") ?? h.get("purpose") ?? "")) return;
+  const country = h.get("x-vercel-ip-country");
+  after(() => countVisit(country).catch((e) => console.error("Sign-up page: visit not counted", e)));
 }
 
 /** The 6 free months, and what is left of the offer once 75 riders have joined (Jesse, Dec 31). Never a word about groups. */
@@ -70,6 +83,7 @@ function Offer({ full }: { full: Full }) {
 /** Where riders land from the Facebook posts. Open to everybody, so nothing of a rider may ever be shown here. */
 export default async function Beta() {
   const full = await placesLeft();
+  await count();
   return (
     <div className={css.page}>
       <header className={css.hero}>

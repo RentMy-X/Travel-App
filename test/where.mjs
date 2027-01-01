@@ -52,10 +52,21 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const p = await open("/admin/where", w, h);
   await has(p, "23 riders joined", "Africa 21 riders 91% South Africa 20 Namibia 1", "Asia 1 rider 4% Vietnam 1", "Not known 1 rider 4%", "Nobody yet in Europe, North America, South America or Oceania.");
   await fits(p); await shot(p, `1-joined-${w}`);
-  await p.getByRole("button", { name: "Everyone who signed up" }).tap();
+  await p.getByRole("button", { name: "Signed up", exact: true }).tap();
   // 22 riders with a form (one only invited), Twice once, Zoe and Lost.
   await has(p, "25 people signed up", "Africa 22 riders 88% South Africa 20 Botswana 1 Namibia 1", "Europe 1 rider 4% Switzerland 1", "Not known 1 rider 4%"); await shot(p, `2-everyone-${w}`);
   assert.deepEqual(p.errors, []);
+}
+// Visits to the sign-up page: counted per country, without robots and people who are logged in.
+const FB = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]", visit = (country, ua = FB, more = {}) => fetch(`${URL0}/beta`, { headers: { "user-agent": ua, ...(country ? { "x-vercel-ip-country": country } : {}), ...more } }).then((r) => r.text());
+for (const c of ["DE", "DE", "DE", "GB", "IT", "ZA", "ZA", "", "US"]) await visit(c);
+await visit("FR", "facebookexternalhit/1.1"); await visit("FR", "WhatsApp/2.24"); await visit("FR", "Mozilla/5.0 (compatible; Googlebot/2.1)"); await visit("FR", FB, { cookie: `travel_rider=${token}` }); await visit("FR", FB, { "sec-purpose": "prefetch" });
+await new Promise((r) => setTimeout(r, 500));
+assert.deepEqual((await sql`select country, n from travel.page_visits order by country`).map((r) => `${r.country}${r.n}`), ["1", "DE3", "GB1", "IT1", "US1", "ZA2"]);
+{
+  const p = await open("/admin/where", 360, 740); await p.getByRole("button", { name: "Page visits" }).tap();
+  await has(p, "9 visits to the sign-up page since", "Europe 5 visits 56% Germany 3", "Africa 2 visits 22% South Africa 2", "North America 1 visit 11%", "Not known 1 visit 11%"); assert(!(await text(p)).includes("Tap to choose"));
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "wider than the phone"); await shot(p, "5-visits"); assert.deepEqual(p.errors, []);
 }
 // The rider without a form: chosen by the admin.
 const p = await open("/admin/where", 360, 740);
@@ -73,13 +84,14 @@ const del = async (id) => { const q = await open(`/admin/signups/${id}`); await 
 for (const id of [ids[21], ids[22], twice[0], twice[1], zurich, lost]) await del(id);
 const q = await open("/admin/where");
 await has(q, "23 riders joined", "Africa 21 riders", "Vietnam 1", "Namibia 1");
-await q.getByRole("button", { name: "Everyone who signed up" }).tap();
+await q.getByRole("button", { name: "Signed up", exact: true }).tap();
 await has(q, "25 people signed up", "Botswana 1", "Namibia 1", "Switzerland 1", "Vietnam 1", "Not known 1 rider");
 assert(!(await text(q)).includes("Tap to choose")); // nobody left to choose for
 assert.deepEqual((await sql`select country, n from travel.signup_counts order by country`).map((r) => `${r.country}${r.n}`), ["1", "BW1", "CH1", "NA1", "VN1"]);
 assert.equal((await sql`select 1 from travel.signups where status = 'deleted' and (name is not null or answers is not null or country is not null)`).length, 0, "a deleted sign-up left something");
 
 // Before the database has changed, the rest works.
+await sql`drop table travel.page_visits`; assert((await visit("DE")).includes("Riders wanted")); assert(!(await text(await open("/admin/where"))).includes("Page visits"));
 await sql`alter table travel.signup_counts rename to away`; await sql`alter table travel.riders rename column country to away`; await sql`alter table travel.signups rename column country to away`;
 const old = await text(await open("/admin")); assert(old.includes("Activity in the app") && !old.includes("Where riders live"));
 await has(await open("/admin/rider/20"), "Rider 20"); await has(await open("/admin/signups"), "Joined"); await del(ids[20]);

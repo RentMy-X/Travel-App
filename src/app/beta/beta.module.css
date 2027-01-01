@@ -8,8 +8,8 @@
 .btn:hover, .btn:active { background: #fde047; }
 .btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-.hero { display: flex; flex-direction: column; justify-content: space-between; min-height: min(178vw, 860px); background: #0b0907 url("/beta/road.jpg") 50% 0 / cover; }
-.top { padding-top: clamp(26px, 4vw, 52px); color: #17130f; }
+.hero { display: flex; flex-direction: column; justify-content: space-between; min-height: min(178vw, 860px); background: linear-gradient(#04203f80, #04203f66 20%, #04203f00 36%), url("/beta/road-europe.jpg") 50% 0 / cover #0b0907; }
+.top { padding-top: clamp(26px, 4vw, 52px); color: #fff; }
 .top p { margin-top: 10px; font-size: clamp(18px, 2.3vw, 29px); font-weight: 650; line-height: 1.25; }
 .bottom { padding-block: 120px 34px; background: linear-gradient(#0b090700, #0b0907e6 45%); color: #fff; }
 .free { font-size: clamp(28px, 4vw, 44px); font-weight: 850; line-height: 1; letter-spacing: -0.03em; color: #facc15; }
@@ -58,10 +58,10 @@
   .btn { width: 100%; }
 }
 @media (min-width: 761px) {
-  .hero { min-height: clamp(760px, 70vw, 980px); background-position: 50% max(-9vw, -150px); }
+  .hero { min-height: clamp(760px, 70vw, 980px); background-position: 0 0, 50% max(-9vw, -150px); }
   .page h1 { font-size: clamp(84px, 9.6vw, 124px); }
   .top { padding-top: 28px; }
   .bottom { padding-block: 200px 48px; background: radial-gradient(ellipse 62% 100% at 0 100%, #0b0907f5 30%, #0b090700); }
 }
-/* A very wide screen has no room for the whole photo: only the road, not half a phone. */
-@media (min-width: 1500px) { .hero { min-height: 47vw; background-position: 50% 0; } }
+/* A very wide screen has no room for the whole photo: the mountains and the bends, not only sky. */
+@media (min-width: 1500px) { .hero { min-height: 47vw; background-position: 0 0, 50% 24%; } }

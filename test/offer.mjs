@@ -75,6 +75,8 @@ ok(!(await get(null, inTime)).text.includes("is full"), "an invitation in time l
 i = await invite(late); ok(!i.offer && i.full, "a late rider from South Africa gets the offer"); await shot("invitation", null, i.url);
 const [{ rider: lateId }] = await sql`select invited_id::int as rider from travel.signups where id = ${late}`;
 i = await invite(german); ok(i.offer && i.full === false, "a rider from Germany doesn't get the offer");
+const finn = await signUp("Finn", "Oslo, Norway", "+47 912 00 006", NEW), under = async (id, what) => (await get(ADMIN, `/admin/signups/${id}`)).text.includes(`${what}. Signed up`);
+ok(await under(finn, "New"), "somebody from Norway isn't under New while there are places");
 i = await invite(lost); ok(!i.url && i.text.includes("Choose the country first") && (await sql`select invited_id from travel.signups where id = ${lost}`)[0].invited_id === null, "somebody without a country is invited");
 i = await invite(again); ok(i.offer, "who signed up before the limit, and again after it, loses the offer");
 i = await invite(early); ok(i.offer, "who signed up before the limit loses the offer");
@@ -105,6 +107,7 @@ ok((await get(ADMIN, `/admin/rider/${lateId}`)).text.includes("Group 2: without"
 abroad.push(...await join(45, "US")); await start();
 r = await get(null, "/beta"); ok(r.text.includes("You're still welcome to join") && r.text.includes("that offer has ended") && !r.text.includes("get 6 months free") && r.text.includes("Sign up to test"), "the page is wrong when it's full for both");
 await shot("page-full", null, "/beta", "section[class*=offer]");
+ok(await under(finn, "On the Waiting List"), "somebody from abroad is still under New once their places are taken");
 i = await invite(lost); ok(i.url && i.full, "somebody without a country can't be invited once both are full");
 ok(!(await get(ADMIN, "/admin/invite")).text.includes("Where do they live?"), "inviting by name still asks the country");
 t = await act("invite", ["Olga"], "/admin/invite"); ok(/"offer":false/.test(t), "an invitation by name still has the offer");
