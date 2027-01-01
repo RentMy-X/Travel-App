@@ -4,6 +4,7 @@ Jesse's personal trip planner. Phone-first web app (add it to the home screen).
 
 - **New trip wizard:** name (required) → kind → direction → mode → places → dates → accommodation → activities.
 - **Weather:** YR / MET Norway forecast up to ~9 days ahead; further out, the average of the same dates over the last 5 years (Open-Meteo archive), replaced by the forecast automatically as the date nears.
+- **Strong wind:** riding days up to 4 days ahead warn about wind of 30 km/h or more from the front and, on a motorcycle, from the side (`src/lib/wind.ts`): on the day, in the list of days and in the PDF. Checked about every 40 km, in the direction of the road there and at about the time the rider passes.
 - **Clothing:** amounts from editable rules (days one item lasts, or a fixed number; smallest and largest; conditions on cold, heat, rain or activity).
 - **Packing list:** every rider has their own list (`packing_items`), which starts from the Default list (`default_items`, changed only by an admin, see `src/lib/admin.ts`). Items can be limited to border, camping or support-vehicle trips; border items follow the planned route (`syncList` in `src/lib/trips.ts`). Important items come back as a reminder on the morning of departure.
 - **Fuel stops:** route from OSRM (OpenStreetMap), fuel stations from Overpass, stops chosen from each vehicle's refuel distance and maximum range.
@@ -45,6 +46,7 @@ Tests, on a throwaway Postgres 16 on your own computer (never the live database)
     npm run test:beta     # the beta test from the first ride to the 6 free months, on several days between January and March
     npm run test:onescreen # what the app asks fits on one screen of a small phone, step by step
     npm run test:daymap   # the day map on a full screen with the small roads
+    npm run test:wind     # the warnings about headwind and side wind, with made-up forecasts
     npm run test:search   # the place search, with made-up answers of the map services and our own places to stay
     npm run test:sort     # the orders of My Trips, in a phone-sized browser
     npm run test:switch   # the change of the database and the way back, without losing a row

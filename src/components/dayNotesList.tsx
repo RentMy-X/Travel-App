@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { acceptOverLimit, directDay, dropMorningVisit, keepShortDay, setFerryChoice, setFerryTime, setRouteChoice, setTwisty } from "@/app/actions";
+import { breakText, dayFits, type DayTime } from "@/lib/breaks";
 import { ferryName } from "@/lib/ferry";
 import { shorterText } from "@/lib/gravel";
 import { borderDayKm, hoursText, limitState, slowBorder } from "@/lib/limits";
@@ -11,13 +12,13 @@ import { viaText } from "@/lib/visits";
 import type { IconName } from "./Icon";
 import { Busy } from "./Spinner";
 
-export type NotesOf = { leg: Leg; limit: DayLimit; base: string; night?: string | null; shortDay?: "open" | "accepted" };
+export type NotesOf = { leg: Leg; limit: DayLimit; base: string; night?: string | null; whole?: DayTime; shortDay?: "open" | "accepted" };
 type Act = () => Promise<{ error?: string } | void>;
 type Doing = { pending: boolean; doing: string; run: (what: string, fn: Act) => void; change: (what: string, text: string, fn: Act) => React.ReactNode };
 const NOTHING: Doing = { pending: false, doing: "", run: () => {}, change: () => null };
 
 /** The notes of a day. DayNotes shows them; the page only asks whether there are any (without `Doing`), for the heading and the link to it. */
-export function dayNotes({ leg, limit, base, night, shortDay }: NotesOf, u: Units, { pending, doing, run, change }: Doing = NOTHING) {
+export function dayNotes({ leg, limit, base, night, shortDay, whole }: NotesOf, u: Units, { pending, doing, run, change }: Doing = NOTHING) {
   const f = leg.fuel;
   const notes: { key: string; icon: IconName; warn?: boolean; text: React.ReactNode; action?: React.ReactNode }[] = [];
   if (!f) return notes;
@@ -32,6 +33,10 @@ export function dayNotes({ leg, limit, base, night, shortDay }: NotesOf, u: Unit
   if (pref?.park_km) notes.push({ key: "park", icon: "ask", warn: true, text: `About ${u.d(pref.park_km)} goes through a national park. Many parks don't allow motorcycles, so check before you go.` });
   const mine = !!limit.own && (limit.km === limit.own || !!limit.longer); // what counts is the rider's own maximum, not what comes off for a border or a ferry
   if (leg.own_km) notes.push({ key: "own", icon: "check", text: `Your maximum for this day is ${u.d(leg.own_km)}.`, action: <Link href={`${base}/change?do=max`} className="lnk">Change</Link> });
+  if (leg.break_min && whole) {
+    const fit = dayFits(whole, leg.break_min);
+    notes.push({ key: "breaks", icon: "clock", warn: fit.late, text: `You planned ${breakText(leg.break_min)} of breaks. ${fit.late ? `${fit.title}: ${fit.text[0].toLowerCase()}${fit.text.slice(1)}` : fit.text}`, action: <Link href={`${base}/change?do=breaks`} className="lnk">Change</Link> });
+  }
   const scenic = leg.via.filter((v) => v.scenic).map((v) => short(v.name));
   if (scenic.length) notes.push({ key: "scenic", icon: "scenic", text: `You ride through ${scenic.length > 1 ? `${scenic.slice(0, -1).join(", ")} and ` : ""}${scenic[scenic.length - 1]}, on scenic roads${f.calm && !pref?.guide ? " and off motorways" : ""}. To keep to this road, send the day to Beeline. By itself, a navigation app may take another road.`,
     action: change("scenic", "Take the direct road this day", () => directDay(leg.id)) });

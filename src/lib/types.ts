@@ -71,7 +71,7 @@ export type Leg = {
   from_place: Place; to_place: Place; via: Place[];
   /** fuel_at null with a plan: the plan still shows, but a fuel tip means it has to be worked out again (lib/tips.ts needsPlan). */
   fuel: FuelPlan | null; fuel_at: string | null; over_ok_km: number | null; fuel_error: string | null;
-  /** Last headwind check (see lib/wind.ts), only for days in the next few days. */
+  /** Last wind check (see lib/wind.ts), only for days in the next few days. */
   wind?: unknown;
   /** "keep": the rider took back the lower limit for twisty road, for the route length it was for ("accept" is from before Dec 26, and no longer needed). */
   twisty_choice?: "accept" | "keep" | null; twisty_for?: number | null;
@@ -81,6 +81,8 @@ export type Leg = {
   road_pref?: RoadLike | null;
   /** The rider's own most km for this day only (Jesse, Dec 27). */
   own_km?: number | null;
+  /** Time for breaks the rider planned on this day, in minutes (lib/breaks.ts). */
+  break_min?: number | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean;
