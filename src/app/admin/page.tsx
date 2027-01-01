@@ -9,6 +9,7 @@ import { finished, testers } from "@/lib/beta";
 import { fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
 import { LEFT } from "@/lib/left";
+import { openTalks, unanswered } from "@/lib/tipQuestions";
 import { townList } from "@/lib/names";
 import { activeCounts, admin, hasAccepted, listAgreements, listRiders } from "@/lib/riders";
 import { listSignups, whereRidersLive } from "@/lib/signups";
@@ -19,10 +20,11 @@ export default async function Admin() {
   const me = await admin();
   if (!me) notFound();
   const riders = await listRiders();
+  const asked = [...((await openTalks()) ?? [])].filter(([, talk]) => unanswered(talk)).length; // the rider has to answer first
   const waiting = await sql<{ n: number }[]>`select count(*)::int as n from travel.tips where status = 'new' and type is not null and rider_id is distinct from ${me.id}
     union all select count(*)::int from travel.road_fixes where status = 'new' and rider_id is distinct from ${me.id}
     union all select count(distinct a.tip_id)::int from travel.tip_answers a join travel.tips t on t.id = a.tip_id where not a.agrees and a.settled_at is null and t.status = 'approved'`;
-  const n = waiting.reduce((x, r) => x + r.n, 0);
+  const n = waiting.reduce((x, r) => x + r.n, 0) - asked;
   const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = (await testers())?.filter((t) => t.offer), warned = await listAgreements();
   const last = yesterday(await activeCounts(), today());
@@ -46,7 +48,7 @@ export default async function Admin() {
             right={<NewSignups ids={signups.map((s) => s.id)}><Icon name="next" size={18} className="text-[#8a8d90]" /></NewSignups>} />}
           {test && <RowLink href="/admin/beta" icon="flag" title="Beta test" sub={test.length ? `${test.filter(finished).length} of ${test.length} ${s(test.length, "rider")} finished` : "No riders yet"} />}
           <RowLink href="/admin/warning" icon="check" title="Safety warning" sub={`${warned.filter(hasAccepted).length} of ${warned.length} ${s(warned.length, "rider")} accepted it`} />
-          <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
+          <RowLink href="/admin/tips" icon="tip" title="Tips to check" sub={n ? "Riders wait for your answer" : asked ? `${asked} ${s(asked, "waits", "wait")} for the rider's answer` : "Nothing to check"} right={n ? <span className="tag">{n} new</span> : undefined} />
           {townList().version > 0 && <RowLink href="/admin/names" icon="map" title="Town names" sub="New and old names, for all riders" />}
           <RowLink href="/settings/packing/default" icon="bag" title="Default packing list" sub="What every new rider starts with" />
         </section>
