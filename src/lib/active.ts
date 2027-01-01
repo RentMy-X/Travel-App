@@ -46,8 +46,9 @@ export function activeStats(c: Counts, now: string, firstDay = false): Period[] 
     { name: "Last 12 months", slots: months, average: over(first(at - 11)) },
   ];
 }
-/** For the row on the Admin page. */
-export const yesterday = (c: Counts, now: string) => activeStats(c, now)[0].slots[29];
+/** The choice the screen opens on, and the one for the row on the Admin page: today (Jesse, Jan 1). */
+export const OPENS_ON = 1;
+export const soFar = (c: Counts, now: string) => activeStats(c, now)[OPENS_ON].slots[29];
 
 /** The lines of the graph: at most four, in whole riders. */
 export function ticksFor(max: number): number[] {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ticksFor, type Period, type Slot } from "@/lib/active";
+import { OPENS_ON, ticksFor, type Period, type Slot } from "@/lib/active";
 
 const W = 350, PLOT = 308, TOP = 8, BASE = 104;
 
@@ -34,7 +34,7 @@ function Graph({ slots, value, ticks, unit = "", line, picked, onPick, label }: 
 
 /** Riders on the day they joined are left out until the button adds them, and the period is chosen from a list (Jesse, Dec 31). */
 export default function ActiveGraphs({ without, all }: { without: Period[]; all: Period[] }) {
-  const [firstDay, setFirstDay] = useState(false), [period, setPeriod] = useState(0), { slots, average, name } = (firstDay ? all : without)[period];
+  const [firstDay, setFirstDay] = useState(false), [period, setPeriod] = useState(OPENS_ON), { slots, average, name } = (firstDay ? all : without)[period];
   // Nothing picked: the average of the period, or the one day that was chosen.
   const [picked, setPicked] = useState<number | null>(null), i = picked ?? (average ? null : slots.length - 1), s = i == null ? average! : slots[i];
   const unit = slots.length === 12 ? "month" : "day";
