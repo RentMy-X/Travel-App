@@ -28,16 +28,10 @@
 .phone { position: absolute; top: 0; left: 50%; width: 340px; padding: 11px; border-radius: 46px; background: #111; box-shadow: 0 30px 60px #0005, inset 0 0 0 2px #444; }
 .phone img { display: block; width: 100%; border-radius: 36px; }
 
-.world { padding-block: clamp(56px, 7vw, 96px); background: #17324a; color: #fff; }
-.world h2 { max-width: 13em; }
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 40px; }
-.three figcaption { margin-top: 16px; font-size: 22px; font-weight: 750; }
-.small { padding: 9px; border-radius: 38px; background: #111; box-shadow: 0 24px 50px #0006; }
-.small img { display: block; width: 100%; height: auto; aspect-ratio: 390 / 560; border-radius: 30px; object-fit: cover; object-position: 50% 0; }
-
 .offer { padding-block: clamp(56px, 7vw, 96px); background: #111; color: #fff; }
 .offer h2 { max-width: 14em; color: #facc15; }
 .lead { max-width: 34em; margin: 16px 0 34px; font-size: 20px; }
+.last { max-width: 34em; font-size: 20px; }
 .offer ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .offer li { padding-top: 16px; border-top: 3px solid #facc15; font-size: 22px; font-weight: 700; line-height: 1.25; }
 
@@ -58,10 +52,6 @@
   .flip .text { order: 0; }
   .text { padding-block: 48px 34px; }
   .shot { height: 440px; }
-  .three { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .three figcaption { text-align: center; }
-  .small { max-width: 310px; margin-inline: auto; }
-  .small img { aspect-ratio: 390 / 420; }
   .phone { width: 290px; }
   .offer ol { gap: 20px; }
   .how .in { gap: 40px; }

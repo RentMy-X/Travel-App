@@ -11,7 +11,7 @@ import { reach } from "@/lib/signups";
 
 /** What to say in the reminder, or null when there is nothing to remind this rider of. */
 function reminder(t: Tester, url: string): string | null {
-  if (finished(t) || today() > BETA.end) return null;
+  if (!t.offer || finished(t) || today() > BETA.end) return null;
   const todo = [
     !t.planned && "plan a trip with dates",
     t.ridden < BETA.days && (t.ridden ? "ride one more day with the app" : "ride two days with the app"),
@@ -32,13 +32,14 @@ export default async function TesterPage({ params }: { params: Promise<{ id: str
   const row = (n: number, on: boolean, title: string, sub?: string) => <div className="row active:!bg-transparent"><RowBody icon={<Tick on={on} n={n} />} title={title} sub={sub} right={<span />} /></div>;
   return (
     <>
-      <ScreenHead back="/admin/beta" title={t.name} sub="Beta test" />
+      <ScreenHead back="/admin/beta" title={t.name} sub={t.offer ? "Group 1: can earn the 6 free months" : "Group 2: without the free months"} />
       <Screen className="space-y-6 !pb-16">
-        <section>
+        {!t.offer && <p className="leading-snug">{FORMS.last.name}: {feedback ? "answered" : today() < BETA.lastOpens ? "the questionnaire opens on 15 February" : "not answered yet"}</p>}
+        {t.offer && <section>
           {row(1, planned, "Trip planned", planned ? undefined : "Not yet")}
           {row(2, ridden, "Two days ridden", [!ridden && `${t.ridden} of ${BETA.days} days`, opened].filter(Boolean).join(". "))}
           {row(3, feedback, "Feedback", feedback ? undefined : `Last questionnaire ${today() < BETA.lastOpens ? "opens on 15 February" : "not answered yet"}`)}
-        </section>
+        </section>}
         {text && (
           <section className="space-y-2.5">
             {email
@@ -53,7 +54,7 @@ export default async function TesterPage({ params }: { params: Promise<{ id: str
             <dl>{t.feedback[f].map((a) => <div key={a.k} className="border-t border-line py-3"><dt className="text-[15px] leading-snug text-muted">{a.q}</dt><dd className="text-[17px] leading-snug font-semibold break-words whitespace-pre-line">{answerText(a.a)}</dd></div>)}</dl>
           </section>
         ))}
-        <p className="text-[15px] leading-snug text-muted">The app only knows that somebody rode because they said so. You see no trips, towns or dates here.</p>
+        <p className="text-[15px] leading-snug text-muted">{t.offer && "The app only knows that somebody rode because they said so. "}You see no trips, towns or dates here.</p>
       </Screen>
     </>
   );

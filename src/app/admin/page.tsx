@@ -24,7 +24,7 @@ export default async function Admin() {
     union all select count(distinct a.tip_id)::int from travel.tip_answers a join travel.tips t on t.id = a.tip_id where not a.agrees and a.settled_at is null and t.status = 'approved'`;
   const n = waiting.reduce((x, r) => x + r.n, 0);
   const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
-  const test = await testers(), warned = await listAgreements();
+  const test = (await testers())?.filter((t) => t.offer), warned = await listAgreements();
   const last = yesterday(await activeCounts(), today());
   const live = (await whereRidersLive())?.joined, top = live?.groups[0];
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;

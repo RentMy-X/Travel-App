@@ -574,7 +574,7 @@ if (!appOnly) {
   for (const { t, on } of all) ok(on, `table ${t} has no lock`);
   ok(await refused(as(3, (tx) => tx`update travel.town_names set name = 'Taken over'`)) && await refused(as(3, (tx) => tx`insert into travel.town_names (map_name, name, lat, lon) values ('x', 'Taken over', 1, 1)`)), "a rider changes the town names");
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
-  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts", "active_days"].includes(t), `table ${t} has no owner`);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts", "active_days", "offer_full"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
@@ -584,7 +584,7 @@ if (!appOnly) {
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
-  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts", "active_days"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts", "active_days", "offer_full"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
   ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
   ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
   ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");

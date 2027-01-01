@@ -9,6 +9,7 @@ import { daysBetween, fmtDay, today } from "./dates";
 import { EMAIL_JOIN, EMAIL_NOTE, emailNoteText } from "./emailNote";
 import { NOTICE, noticeText } from "./notice";
 import { raw } from "./rawDb";
+import { keepOffer, NO_COUNTRY, offerFor } from "./signups";
 import { freshNames } from "./townNames";
 
 /**
@@ -287,13 +288,14 @@ export async function countPdf() {
 }
 
 // ---------- Links that work once ----------
-export type Link = { kind: "invite" | "reset"; name: string; by: string | null; email: string | null };
+/** `offer`: whether the invitation comes with the 6 free months (lib/offer.ts). */
+export type Link = { kind: "invite" | "reset"; name: string; by: string | null; email: string | null; offer: boolean };
 const goodToken = (t: string) => /^[\w-]{43}$/.test(t);
 
 /** What an invitation or password link is for, or null when it is used, out of date or cancelled. Looking doesn't use it up. */
 export async function readLink(token: string): Promise<Link | null> {
   if (!goodToken(token)) return null;
-  const [l] = await door((tx) => tx<Link[]>`select l.kind, r.name, r.email, b.name as by from travel.links l join travel.riders r on r.id = l.rider_id left join travel.riders b on b.id = l.made_by
+  const [l] = await door((tx) => tx<Link[]>`select l.kind, r.name, r.email, b.name as by, coalesce((to_jsonb(r)->>'free_offer')::boolean, true) as offer from travel.links l join travel.riders r on r.id = l.rider_id left join travel.riders b on b.id = l.made_by
     where l.token = ${scramble(token)} and l.expires_at > now() and not r.blocked`);
   return l ?? null;
 }
@@ -436,21 +438,29 @@ export async function makeLink(tx: TransactionSql, by: number, who: number, kind
   return token;
 }
 /** Invite a new rider. The link itself is shown once: only a scrambled copy is kept. */
-export async function inviteRider(nameIn: string): Promise<{ id: number; token: string } | { error: string }> {
+export async function inviteRider(nameIn: string, country: string | null = null): Promise<{ id: number; token: string; offer: boolean } | { error: string }> {
   const name = nameIn.trim().slice(0, 60);
   if (!name) return { error: "Type a name, so that you know who it is." };
   return adminDoor(async (tx, by) => {
+    const offer = await offerFor(tx, { country });
+    if (offer === null) return { error: NO_COUNTRY };
     const [r] = await tx<{ id: number }[]>`insert into travel.riders (name) values (${name}) returning id`;
-    return { id: Number(r.id), token: await makeLink(tx, by.id, r.id, "invite") };
+    if (country) await tx`update travel.riders set country = ${country} where id = ${r.id}`;
+    await keepOffer(tx, r.id, offer);
+    return { id: Number(r.id), token: await makeLink(tx, by.id, r.id, "invite"), offer };
   });
 }
 /** A new link: again an invitation for someone who hasn't joined, else one to choose a new password. The link before it stops working. */
-export async function newLink(who: number): Promise<{ token: string; kind: "invite" | "reset" } | null> {
+export async function newLink(who: number): Promise<{ token: string; kind: "invite" | "reset"; offer: boolean } | { error: string } | null> {
   return adminDoor(async (tx, by) => {
     const [r] = await tx<{ joined: boolean }[]>`select joined_at is not null as joined from travel.riders where id = ${who} and not blocked`;
     if (!r) return null;
     const kind = r.joined ? "reset" : "invite";
-    return { kind, token: await makeLink(tx, by.id, who, kind) };
+    // Before the new link: it takes the old one away, which may still have the offer.
+    const offer = r.joined ? true : await offerFor(tx, { rider: who });
+    if (offer === null) return { error: NO_COUNTRY };
+    if (!r.joined) await keepOffer(tx, who, offer);
+    return { kind, token: await makeLink(tx, by.id, who, kind), offer };
   });
 }
 /** Block a rider, or let them in again. Their trips stay as they are. */

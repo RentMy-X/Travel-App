@@ -150,7 +150,7 @@ export default async function Home() {
           {undated.length > 0 && <h2 className={`h2 ${coming.length ? "pt-2.5" : ""}`}>No dates yet</h2>}
           {undated.length > 0 && <ul className="space-y-3.5">{undated.map(card)}</ul>}
         </section>
-        {test && <BetaRow test={test} />}
+        {test?.offer && <BetaRow test={test} />}
         {past.length > 0 && (
           <details className="group border-b border-line">
             <summary className="row cursor-pointer list-none">

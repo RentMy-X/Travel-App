@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:riders": "node test/isolation.mjs && node test/isolation.mjs app-only",
+    "test:offer": "node test/offer.mjs",
     "test:beta": "node test/beta.mjs",
     "test:country": "node --no-warnings --experimental-strip-types test/country.mjs && node test/where.mjs",
     "test:active": "node --no-warnings --experimental-strip-types test/active.mjs",
