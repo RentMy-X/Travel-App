@@ -100,27 +100,26 @@ const feedback = async (s, o) => {
 };
 const sleep = async (s, o) => {
   const acts = async () => (await sql`select activities a from travel.trips where id = ${o + 1}`)[0].a, sleeps = async () => (await sql`select accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).map((x) => x.a);
-  const open = () => s.p.getByRole("link", { name: /Sleeping and activities/ }).click(), box = s.p.getByPlaceholder("Add another activity");
-  // Next saves the activities, added or only typed, and the steps stay open (Jesse, Dec 31).
-  await open(); await s.says("Step 1 of 3"); await box.fill("Stargazing"); await s.tap("Add"); await box.fill("swimming"); await s.fits("sleep 1"); await s.tap("Next"); await s.says("Step 2 of 3");
-  assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming"]); assert.equal(await s.p.getByRole("button", { name: "Next", exact: true }).count(), 1);
-  await s.p.getByText("Sleeping in Clarens", { exact: false }).waitFor(); await s.fits("sleep 2"); await s.tap("Back"); await s.says("Step 1 of 3"); assert.equal(await s.p.getByRole("button", { name: "Stargazing", exact: true }).getAttribute("aria-pressed"), "true");
-  await s.tap("Next"); await s.p.getByPlaceholder("Or type another place to sleep").fill("With Piet"); await s.tap("Next"); await s.says("Step 3 of 3"); assert.deepEqual(await sleeps(), ["With Piet", "Hotel"]);
-  await s.tap("Camping"); await s.fits("sleep 3"); await s.tap("Save"); await s.p.waitForURL(/details$/); assert.deepEqual(await sleeps(), ["With Piet", "Camping"]);
-  // One thing only, without going through the others; and no connection: nothing is lost.
-  await open(); await box.fill("Fishing"); await s.p.route("**/details/sleep", (r) => (r.request().method() === "POST" ? r.abort() : r.continue())); await s.tap("Next"); await s.says("Not saved. Check your connection and try again."); await s.says("Step 1 of 3");
-  await s.p.unroute("**/details/sleep"); await s.tap("Save and close"); await s.p.waitForURL(/details$/); assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming", "Fishing"]); assert.deepEqual(await sleeps(), ["With Piet", "Camping"]);
+  const open = () => s.p.getByRole("link", { name: /^Activities/ }).click(), box = s.p.getByPlaceholder("Add another activity"), hotel = async () => assert.equal(await s.p.getByText("Hotel", { exact: false }).count(), 0, "how the rider sleeps is still shown");
+  // Activities only; how the rider slept in each town isn't asked or shown, but stays saved (Jesse, Jan 1).
+  await hotel(); await open(); await s.says("Anything planned on this trip?"); await hotel(); await box.fill("Stargazing"); await s.tap("Add"); await box.fill("swimming"); await s.fits("activities");
+  assert.equal(await s.p.getByRole("button", { name: "Next", exact: true }).count(), 0); await s.tap("Save"); await s.p.waitForURL(/details$/); assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming"]); assert.deepEqual(await sleeps(), ["Hotel", "Hotel"]);
+  // No connection: nothing is lost.
+  await open(); await box.fill("Fishing"); await s.p.route("**/details/sleep", (r) => (r.request().method() === "POST" ? r.abort() : r.continue())); await s.tap("Save"); await s.says("Not saved. Check your connection and try again.");
+  await s.p.unroute("**/details/sleep"); await s.tap("Save"); await s.p.waitForURL(/details$/); assert.deepEqual(await acts(), ["Hiking", "Stargazing", "Swimming", "Fishing"]);
+  await s.p.goto(`${URL0}/trips/${o + 1}`); await s.p.getByText("Clarens").first().waitFor(); await hotel(); await s.p.goto(`${URL0}/trips/${o + 1}/day/${o + 1}`); await s.p.getByText("Clarens").first().waitFor(); await hotel();
+  await s.p.goto(`${URL0}/settings/choices`); await s.p.getByText("Trip kinds").waitFor(); await hotel();
 };
 const stop = (undated) => async (s, o) => {
   const trip = o + (undated ? 3 : 1), days = undated ? "stop without dates" : "stop", of = undated ? 2 : 3;
   await s.says(`Step 1 of ${of}`); await s.fits(`${days} 1 empty`); assert(await s.p.getByRole("button", { name: "Next", exact: true }).isDisabled());
   await s.tap("Day 1: Linden to Clarens"); await s.p.getByPlaceholder("Town, suburb, farm or camp site").fill("Ficksburg"); await s.tap("Find"); await s.p.getByRole("button", { name: /Free State.*Choose/ }).click(); await s.fits(`${days} 1`); await s.tap("Next");
-  await s.tap("＋"); await s.tap("Camping"); await s.fits(`${days} 2`);
+  await s.tap("＋"); assert.equal(await s.p.getByRole("button", { name: "Camping", exact: true }).count(), 0); await s.fits(`${days} 2`);
   await s.tap("Back"); await s.p.getByText(/^Ficksburg/).first().waitFor(); await s.tap("Next"); assert.equal(await s.p.locator("b", { hasText: /^2$/ }).count(), 1, "the nights are gone after going back");
   if (undated) await s.tap("Make the trip 6 days"); else { await s.tap("Next"); await s.fits(`${days} 3`); await s.tap("End later", false); }
   await s.p.waitForURL((u) => u.pathname === `/trips/${trip}`);
   const stays = await sql`select split_part(place->>'name', ',', 1) n, check_out - check_in d, accommodation a from travel.stays where trip_id = ${trip} order by seq`;
-  assert.deepEqual([stays[0].n, stays[0].d, stays[0].a, stays.length], ["Ficksburg", 2, "Camping", 3]);
+  assert.deepEqual([stays[0].n, stays[0].d, stays[0].a, stays.length], ["Ficksburg", 2, null, 3]);
 };
 const tip = async (s, o) => {
   await s.tap("Add a tip"); await s.tap("Add the details now"); await s.p.getByText("Near Frankfort").waitFor(); await s.fits("tip 1"); await s.tap("Next"); await s.says("Choose what the tip is about.");
@@ -213,9 +212,9 @@ const details = async (s, o) => {
   await s.p.goto(`${URL0}/trips/${o + 1}/details?edit=roads`); await s.p.locator("h1", { hasText: "Tar or gravel" }).waitFor(); await s.fits("details roads"); await s.p.goto(`${URL0}/trips/${o + 1}/details?edit=nothing`); await s.p.getByRole("link", { name: /^Camping/ }).waitFor();
 };
 const night = async (s, o) => {
-  await s.p.getByRole("button", { name: /^Ficksburg/ }).click(); await s.says("Step 1 of 2"); await s.tap("Camping"); await s.fits("night 1"); await next(s); await s.says("Where does the extra day come from?"); await s.fits("night 2");
+  await s.p.getByRole("button", { name: /^Ficksburg/ }).click(); await s.says("Step 1 of 2"); assert.equal(await s.p.getByText("Where will you sleep?").count(), 0); await s.fits("night 1"); await next(s); await s.says("Where does the extra day come from?"); await s.fits("night 2");
   await s.tap("Back"); await s.says("Step 1 of 2"); await s.tap("Back"); await s.says("Towns on your route"); await s.p.getByRole("button", { name: /^Ficksburg/ }).click(); await next(s); await s.p.getByLabel(/The trip ends a day later/).check(); await s.tap("Add this night"); await s.p.waitForURL((u) => u.pathname === `/trips/${o + 1}`);
-  assert.deepEqual((await sql`select split_part(place->>'name', ',', 1) n, accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).at(-1), { n: "Ficksburg", a: "Camping" });
+  assert.deepEqual((await sql`select split_part(place->>'name', ',', 1) n, accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).at(-1), { n: "Ficksburg", a: null });
 };
 const longer = async (s, o) => {
   await s.p.getByRole("button", { name: /^Clarens/ }).click(); await s.fits("stay longer 1"); await next(s); await s.fits("stay longer 2"); await s.tap("End later", false); await s.p.waitForURL((u) => u.pathname === `/trips/${o + 1}`);

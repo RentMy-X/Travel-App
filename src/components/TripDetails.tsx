@@ -9,6 +9,7 @@ import type { RoadLike, Vehicle } from "@/lib/types";
 import { type Level, levelFor, levelName, upTo } from "@/lib/levels";
 import { ROADS } from "@/lib/roads";
 import { SURFACE_NOTE } from "@/lib/gravel";
+import { ASK_SLEEPING, sleepWord } from "@/lib/sleeping";
 import { isUndated } from "@/lib/dates";
 import { RowLink, Screen, ScreenHead } from "./Screen";
 import type { Sleep } from "./SleepSteps";
@@ -177,7 +178,7 @@ export default function TripDetails({ edit, title, children, ...p }: Props & { e
 /** The trip's own details, one line each. */
 export function DetailRows(p: Props) {
   const u = useUnits();
-  const places = [...new Set(p.stays.map((s) => s.accommodation).filter(Boolean))].join(", ");
+  const places = [...new Set(p.stays.map(sleepWord).filter(Boolean))].join(", ");
   const row = (form: Form, sub: React.ReactNode, action = "Change") => <RowLink href={`/trips/${p.tripId}/details?edit=${form}`} title={FORMS[form]} sub={sub} right={<span className="font-semibold text-sea-dark">{action}</span>} />;
   return (
     <section>
@@ -191,7 +192,7 @@ export function DetailRows(p: Props) {
       {p.levels && row("level", `${levelName(levelFor(p.levels.own, p.levels.group))}${levelFor(p.levels.own, p.levels.group) === p.levels.own ? ", your own level" : ", on gravel, for this trip only"}`)}
       {p.support != null && <SupportTick tripId={p.tripId} on={p.support} />}
       {row("camping", p.camping == null ? "Not filled in yet" : p.camping ? "Yes, camping gear is on the packing list" : "No", p.camping == null ? "Fill in" : "Change")}
-      <RowLink href={`/trips/${p.tripId}/details/sleep`} title="Sleeping and activities" sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"}
+      <RowLink href={`/trips/${p.tripId}/details/sleep`} title={ASK_SLEEPING ? "Sleeping and activities" : "Activities"} sub={[places, p.activities.join(", ")].filter(Boolean).join(". ") || "Not filled in yet"}
         right={<span className="font-semibold text-sea-dark">{places || p.activities.length ? "Change" : "Fill in"}</span>} />
     </section>
   );

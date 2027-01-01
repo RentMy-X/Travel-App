@@ -8,6 +8,7 @@ import { addOvernightStop, changeDayEnd, townFit, type TownFit } from "@/app/act
 import Link from "next/link";
 import { addDays, fmtDay, isUndated } from "@/lib/dates";
 import { stopTown } from "@/lib/stopTown";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 import type { FuelStop, Place } from "@/lib/types";
 import { days, type LaterStay } from "@/lib/tripSteps";
 import Icon from "./Icon";
@@ -130,7 +131,7 @@ export default function SleepOver({ legId, trip, from, to, dayNumber, routeKm, d
           <p className="text-[17px] leading-snug font-semibold">Day {dayNumber + 1}: {name} to {to}{town.km && routeKm ? <span className="block text-[15px] font-normal text-muted">{u.gap(routeKm, town.km)}</span> : null}</p></li>
       </ol>}
 
-      {step === 0 && accommodations.length > 0 && (
+      {ASK_SLEEPING && step === 0 && accommodations.length > 0 && (
         <section>
           <h2 className="h2 mb-2.5">Where will you sleep? <span className="text-base font-normal text-muted">Optional</span></h2>
           <div className="flex flex-wrap gap-2">

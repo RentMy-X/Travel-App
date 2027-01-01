@@ -1,5 +1,6 @@
 import { AdminLine } from "@/components/NewSignups";
 import Link from "next/link";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 import BikeIcon, { VanIcon } from "@/components/BikeIcon";
 import Icon from "@/components/Icon";
 import { RowLink } from "@/components/Screen";
@@ -52,7 +53,7 @@ export default async function Settings() {
       <section>
         <RowLink href="/settings/more/hours" title="Riding hours a day" sub={`${hoursText(hours)} a day at most, time on the bike only`} />
         <RowLink href="/settings/packing" title="Packing list" sub={`Everything you pack, ${n.items} item${n.items === 1 ? "" : "s"}`} />
-        <RowLink href="/settings/choices" title="Activities and places to sleep" />
+        <RowLink href="/settings/choices" title={ASK_SLEEPING ? "Activities and places to sleep" : "Activities"} />
         <RowLink href="/settings/skipped" title="Skipped Refueling Points" sub={n.skipped ? `${n.skipped} skipped` : "None"} />
         <RowLink href="/tips" title="Your tips" sub={n.tips ? `${n.tips} tip${n.tips === 1 ? "" : "s"}, ${n.shared === n.tips ? "" : `${n.shared} `}shared with other riders` : "None yet"} />
       </section>

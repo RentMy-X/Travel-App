@@ -9,6 +9,7 @@ import { days, short, stopName } from "@/lib/tripSteps";
 import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
 import { stayDays } from "@/lib/fixedDays";
+import { sleepWord } from "@/lib/sleeping";
 import { gravelText, partText, SURFACE_NOTE, unknownKm, gravelKm, type Part } from "@/lib/gravel";
 import { BendList, FoldButton, type Fold } from "./BendList";
 import FixedMark from "./FixedMark";
@@ -126,7 +127,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
       ))}
       {between(f.stops.length).map((o) => o.row)}
       <StopRow last icon={stay ? "bed" : "flag"} title={to} right={<NavigateIcon place={leg.to_place} label={to} />}>
-        <p>{f.stops.length ? further(f.stops.length, f.final_gap_km) : `${u.d(f.route_km)}, no fuel stop needed`}{stay ? `, ${days(daysBetween(stay.check_in, stay.check_out), "night")}${stay.accommodation ? `, ${stay.accommodation}` : ""}` : ""}</p>
+        <p>{f.stops.length ? further(f.stops.length, f.final_gap_km) : `${u.d(f.route_km)}, no fuel stop needed`}{stay ? `, ${days(daysBetween(stay.check_in, stay.check_out), "night")}${sleepWord(stay) ? `, ${sleepWord(stay)}` : ""}` : ""}</p>
         {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">No fuel found there</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
       </StopRow>
     </BendList>
