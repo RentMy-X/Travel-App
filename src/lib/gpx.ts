@@ -5,7 +5,7 @@ import type { Fix } from "./gravel";
 import type { FuelPlan, Place } from "./types";
 
 /**
- * A day's road as a GPX file, for Beeline (Jesse, Dec 27). Beeline fits the line to its own map and gives the turns, so the line has to be exact:
+ * A day's road as a GPX file, for the rider's navigation app (Jesse, Jan 1; tried with Beeline only). Such an app fits the line to its own map and gives the turns, so the line has to be exact:
  * the road is looked up again in full detail, and not taken from the stored line with its point a km.
  * What Beeline reads: https://support.beeline.co/en/articles/11155912-gpx-import-modes-turn-by-turn-breadcrumb-and-waypoint
  */

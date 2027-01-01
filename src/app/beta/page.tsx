@@ -24,7 +24,7 @@ const PARTS = [
   { look: css.orange, turn: -5, img: "usa", alt: "The app: a riding day from Santa Barbara to Monterey, with a map and the twisty roads", head: "Every riding day at a glance",
     text: "Fill in where you want to go and what you ride. The app splits the route into days that suit your bike, and suggests towns to sleep in." },
   { look: `${css.yellow} ${css.flip}`, turn: 4, img: "europe", alt: "The app: a riding day from Bolzano to Cortina d'Ampezzo, with a map and 29 km of twisty road", head: "Know where the road gets twisty",
-    text: "The app points out twisty roads, and plans fuel stops around your tank. In Southern Africa it shows gravel sections too. Then send the day's route to Beeline, a separate app that does the navigating." },
+    text: "The app points out twisty roads, and plans fuel stops around your tank. In Southern Africa it shows gravel sections too. Then generate a GPX file of the day's route and upload it to your navigation app." },
   { look: css.stone, turn: -4, img: "pack", alt: "The app: a packing list with documents ticked off", head: "A packing list that knows the weather",
     text: "You get a list for this trip, with clothes based on the weather. Tick things off as you pack." },
 ];
@@ -123,7 +123,7 @@ export default async function Beta() {
             </div>
             <div>
               <h2>Good to know</h2>
-              <p><b>Nothing to download from a store.</b> The app runs in your phone&apos;s browser. For navigation you also need the free Beeline app.</p>
+              <p><b>Nothing to download from a store.</b> The app runs in your phone&apos;s browser. For navigation you use your own navigation app, as long as it can import GPX files.</p>
               <p><b>It&apos;s still a beta.</b> Expect mistakes, and always check fuel and road conditions yourself.</p>
             </div>
           </div>

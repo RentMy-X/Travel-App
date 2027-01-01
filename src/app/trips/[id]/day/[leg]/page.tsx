@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SendToBeeline } from "@/components/SaveRoute";
+import { RouteFileButton } from "@/components/SaveRoute";
 import FindBends from "@/components/FindBends";
 import { SURFACE_CREDIT } from "@/lib/gravel";
 import { loadFixes, roadAgain } from "@/lib/roadsDb";
@@ -21,7 +21,7 @@ import { fmtDay, today } from "@/lib/dates";
 import { hoursText } from "@/lib/limits";
 import { dayPoints, googleParts } from "@/lib/nav";
 import { appNight } from "@/lib/newTowns";
-import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasBeeline, keptShort, roadChoice, short, whyNight } from "@/lib/tripSteps";
+import { balanceFor, isShort, dayContext, dayNo, dayProblem, hasRouteFile, keptShort, roadChoice, short, whyNight } from "@/lib/tripSteps";
 import { dayLimits, listsShown, loadTrip } from "@/lib/trips";
 import { routeOpened } from "@/lib/beta";
 import { DayTips } from "@/components/TipRows";
@@ -38,7 +38,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const c = t && dayContext(t, legId);
   if (!t || !c) redirect(`/trips/${id}`); // the day was merged or dropped by a change
   const { leg, start } = c;
-  if (hasBeeline(leg)) await routeOpened(leg.day);
+  if (hasRouteFile(leg)) await routeOpened(leg.day);
   const limitOf = await dayLimits();
   const lim = limitOf(leg);
   const tips = await loadTips();
@@ -56,7 +56,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
   const points = dayPoints(leg);
   const choice = roadChoice(problem, f);
   // The day's main button (Jesse, Dec 28), unless there is something to decide first: then that has it.
-  const main = !problem, beeline = f && hasBeeline(leg) && <SendToBeeline href={`${base}/beeline?save=1`} main={main} />;
+  const main = !problem, file = f && hasRouteFile(leg) && <RouteFileButton href={`${base}/beeline?save=1`} main={main} />;
   const oneLink = googleParts(points).length === 1;
   return (
     <>
@@ -67,12 +67,12 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
       {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
       <Screen className={`space-y-4 ${about ? "!pt-2" : "!pt-4"} !pb-32`}>
         {about && <NotesLink text={about} />}
-        {main && beeline}
+        {main && file}
         {leg.vehicle_id && (leg.day >= today() || !f) && needsPlan(leg, tips) && <AutoPlan days={[{ id: leg.id, failed: !!leg.fuel_error, label: "this day", sig: `${leg.id}:${leg.via.map((v) => v.name).join("/")}:${leg.vehicle_id}${f ? `:${fuelSig(tips)}` : ""}` }]} />}
         {f && windDue(leg.day, today()) && <HeadWind legId={leg.id} sig={`${leg.day}:${f.route_km}`} />}
         {roadAgain(f, fixes) && <FindBends legIds={[leg.id]} />}
         {f && <DayStops u={u} show={show} borders={crossings(f)} leg={leg} stay={c.stay} base={base} start={start} blocked={blockedOn(tips, leg.day)} />}
-        {!main && beeline}
+        {!main && file}
         {f && !oneLink && <NavigateDay points={points} timing={!!lim.hours} />}
         {about && <NotesHeading text={about} />}
         <DayNotes {...notesOf} />
