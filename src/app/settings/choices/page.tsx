@@ -1,6 +1,7 @@
 import ActionButton from "@/components/ActionButton";
 import { deleteOption } from "@/app/actions";
 import { activityNotes, options } from "@/lib/trips";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 
 export default async function Choices() {
   const kinds = await options("kind");
@@ -9,7 +10,7 @@ export default async function Choices() {
   const accs = await options("accommodation");
   return (
     <>
-      {([["accommodation", "Places to sleep", accs], ["activity", "Activities", acts], ["kind", "Trip kinds", kinds]] as const).map(([type, title, list]) => (
+      {([["accommodation", "Places to sleep", accs], ["activity", "Activities", acts], ["kind", "Trip kinds", kinds]] as const).filter(([type]) => ASK_SLEEPING || type !== "accommodation").map(([type, title, list]) => (
         <section key={type} className="space-y-2.5 pb-3">
           <h2 className="h2">{title}</h2>
           <p className="muted">New ones are added automatically when you type them in a trip.</p>

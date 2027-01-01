@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 import { StepScreenHead as ScreenHead } from "./Steps";
 
 const TITLES: Record<string, string> = {
-  "/settings/clothing": "Washing clothes", "/settings/packing": "Packing list", "/settings/packing/default": "Default list", "/settings/checklist": "Checklist", "/settings/choices": "Activities and places to sleep",
+  "/settings/clothing": "Washing clothes", "/settings/packing": "Packing list", "/settings/packing/default": "Default list", "/settings/checklist": "Checklist", "/settings/choices": ASK_SLEEPING ? "Activities and places to sleep" : "Activities",
   "/settings/skipped": "Skipped Refueling Points", "/settings/more": "More settings", "/settings/more/hours": "Riding hours a day", "/settings/more/day": "General daily limit", "/settings/more/trips": "Air and car trips", "/settings/account": "Your account", "/settings/level": "Riding level", "/settings/units": "Units",
 };
 

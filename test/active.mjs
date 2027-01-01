@@ -85,11 +85,13 @@ const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: tru
 const has = async (p, ...texts) => { const t = await p.locator("body").innerText(); for (const x of texts) assert(t.includes(x), `"${x}" isn't on the screen:\n${t}`); };
 
 const a = await open(2, "/admin", 390, 844);
-await has(a, "Active riders", "22 of 51 yesterday, 43%"); await shot(a, "1-admin");
+await has(a, "Active riders", "9 of 42 today, 21%"); await shot(a, "1-admin");
 for (const [width, height] of [[384, 741], [360, 740]]) {
   const p = await open(2, "/admin/active", width, height);
   const fits = async (what) => { const over = await p.evaluate(() => { const nav = document.querySelector("nav a[href=\"/trips/new\"]").getBoundingClientRect().top; return Math.max(...[...document.querySelectorAll("main p, main svg")].map((e) => e.getBoundingClientRect().bottom)) - nav; });
     assert(over <= 0, `${what}: on ${width} x ${height} the screen is ${Math.round(over)} px too long`); assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${what}: wider than the phone`); };
+  await has(p, "Active today so far", "of 42 riders", "21%", "31 Jan"); await fits("Today"); await shot(p, `5-today-${width}`);
+  await p.getByLabel("Period").selectOption({ label: "Yesterday" });
   await has(p, "Active yesterday", "of 51 riders, 1 first-time left out", "43%", "2 Jan", "30 Jan"); await fits("Yesterday"); await shot(p, `2-yesterday-${width}`);
   const add = p.getByRole("button", { name: "Add first-time users" }), pick = (label) => p.getByLabel("Period").selectOption({ label });
   assert.equal(await add.getAttribute("aria-pressed"), "false", "the button starts on");
@@ -97,7 +99,6 @@ for (const [width, height] of [[384, 741], [360, 740]]) {
   const box = await p.locator("svg[role=img]").first().boundingBox(), ninth = () => p.touchscreen.tap(box.x + (box.width * (308 / 30) * 8.5) / 350, box.y + 60); // 9 January
   await ninth(); await has(p, "Active on Sat, 9 Jan", "of 28 riders", "50%"); await shot(p, `4-picked-${width}`);
   await ninth(); await has(p, "Active yesterday");
-  await pick("Today"); await has(p, "Active today so far", "of 42 riders", "21%", "31 Jan"); await fits("Today"); await shot(p, `5-today-${width}`);
   await pick("Last 7 days"); await has(p, "Active per day, on average", "\n18\n", "of 49 riders", "37%", "24 Jan", "30 Jan"); await fits("7 days"); await shot(p, `6-week-${width}`);
   await add.tap(); await has(p, "\n17\n", "of 48 riders", "36%");
   await pick("Last 30 days"); await has(p, "Active per day, on average", "of 33 riders"); await fits("30 days"); await shot(p, `7-month-${width}`);
@@ -105,10 +106,11 @@ for (const [width, height] of [[384, 741], [360, 740]]) {
   assert.deepEqual(p.errors, []);
 }
 const r = await open(1000, "/admin/active", 390, 844);
-assert(!(await r.locator("body").innerText()).includes("Active yesterday"), "a rider who isn't an admin sees it");
+assert(!(await r.locator("body").innerText()).includes("Active today"), "a rider who isn't an admin sees it");
 // The new version before the change of the database: the screen works, but counts only the riders who are still there.
 run("psql", "-d", NAME, "-f", "db/undo/0036_active_days.sql");
-await has(await open(2, "/admin/active", 390, 844), "Active yesterday", "of 41 riders, 1 first-time left out", "29%");
+const old = await open(2, "/admin/active", 390, 844);
+await old.getByLabel("Period").selectOption({ label: "Yesterday" }); await has(old, "Active yesterday", "of 41 riders, 1 first-time left out", "29%");
 await browser.close(); await sql.end();
 console.log("Active riders: all good.");
 process.exit(0);

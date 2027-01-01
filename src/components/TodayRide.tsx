@@ -7,6 +7,7 @@ import { hasBeeline, short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
 import { inSpot, type Spot } from "@/lib/tips";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
+import { sleepWord } from "@/lib/sleeping";
 import type { Crossing } from "@/lib/borders";
 import { BendList } from "./BendList";
 import { bendRows, BendSummary, BorderRow, gravelRows, GravelSummary, PastRow, StopRow, SurfaceNote } from "./DayStops";
@@ -64,7 +65,7 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
           ...bendRows(f, u, `${trip}/day/${leg.id}`, true),
           ...gravelRows(f, u, `${trip}/day/${leg.id}`, true),
         ].sort((a, b) => a.km - b.km).map((x) => x.row)}
-        <StopRow last icon={stay ? "bed" : "flag"} title={to}>{u.d(f.route_km)} from the start{stay?.accommodation ? `, ${stay.accommodation}` : ""}</StopRow>
+        <StopRow last icon={stay ? "bed" : "flag"} title={to}>{u.d(f.route_km)} from the start{sleepWord(stay) ? `, ${sleepWord(stay)}` : ""}</StopRow>
       </BendList>
       <SurfaceNote f={f} />
       <div className={googleParts(points).length === 1 ? "flex flex-wrap justify-between gap-x-6" : ""}>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveSleepAndPlans } from "@/app/actions";
 import { withTyped } from "@/lib/activities";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 import { useRouter } from "@/lib/useGo";
 import { useWork } from "@/lib/useWork";
 import { Problem } from "./Fields";
@@ -31,6 +32,7 @@ export default function SleepSteps({ tripId, stays, activities, accommodations, 
   const [other, setOther] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useWork();
+  useEffect(() => { window.scrollTo(0, 0); }, []); // opened from a list further down: on a small phone its heading would sit behind the bar
   const s = step ? sleeps[step - 1] : null, last = step === sleeps.length; // the activities come before the towns
   const data = (a: string[]) => [sleeps.map(({ id, accommodation }) => ({ id, accommodation })), a] as const;
   const saved = useRef(JSON.stringify(data(acts)));
@@ -54,7 +56,7 @@ export default function SleepSteps({ tripId, stays, activities, accommodations, 
   const close = () => router.push(back);
   return (
     <>
-      <ScreenHead title="Sleeping and activities" sub={sleeps.length ? `Step ${step + 1} of ${sleeps.length + 1}` : undefined} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back })} />
+      <ScreenHead title={ASK_SLEEPING ? "Sleeping and activities" : "Activities"} sub={sleeps.length ? `Step ${step + 1} of ${sleeps.length + 1}` : undefined} {...(step ? { onBack: () => { if (!pending) go(step - 1); } } : { back })} />
       <Screen>
         {!s ? (
           <section className="space-y-3">

@@ -9,6 +9,8 @@ import PlacePicker from "./PlacePicker";
 import { createTrip } from "@/app/actions";
 import { buildItinerary, type Draft } from "@/lib/itinerary";
 import { withTyped } from "@/lib/activities";
+import { ASK_SLEEPING } from "@/lib/sleeping";
+import { Tick } from "./AddForm";
 import { NAME_MAX, NO_NAME } from "@/lib/title";
 import { addDays, fmtRange, today, tripDay } from "@/lib/dates";
 import { DIRECTION_LABEL, MODE_LABEL, type Direction, type Mode, type Place, type TripMode, type Vehicle } from "@/lib/types";
@@ -42,6 +44,7 @@ export default function Wizard(props: {
   const [step, setStep] = useState<Step>(ASK_PURPOSE ? "kind" : "direction");
   const [otherKind, setOtherKind] = useState("");
   const [otherActivity, setOtherActivity] = useState("");
+  const [camping, setCamping] = useState(false); // for the whole trip, while the app doesn't ask per town
   const [activityList, setActivityList] = useState(props.activities);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -51,7 +54,7 @@ export default function Wizard(props: {
   const usesBike = (m: TripMode) => m === "motorcycle" || m === "moto_support";
 
   const steps: Step[] = [...(ASK_PURPOSE ? ["kind" as Step] : []), "direction", "mode", "places", "dates", ...(d.mode === "mixed" ? ["legs" as Step] : []),
-    ...(it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
+    ...(ASK_SLEEPING && it && it.stays.length ? ["stay" as Step] : []), "activities", "confirm"];
   const idx = steps.indexOf(step);
   const go = (s: Step) => { setError(null); setHint(null); setStep(s); window.scrollTo(0, 0); };
   /** On from the first step, only once the trip has a name. */
@@ -97,7 +100,7 @@ export default function Wizard(props: {
     saving.current = true;
     start(async () => {
       try {
-        const r = await createTrip({ ...d, name: d.name.trim() });
+        const r = await createTrip({ ...d, name: d.name.trim(), ...(ASK_SLEEPING ? {} : { accommodation: (it?.stays ?? []).map(() => (camping ? "Camping" : "")) }) });
         if (r?.error) setError(r.error);
       } catch (e) {
         if (String((e as Error)?.message ?? e).includes("NEXT_REDIRECT")) throw e;
@@ -318,6 +321,7 @@ export default function Wizard(props: {
             <input className="input" placeholder="Add another activity" value={otherActivity} onChange={(e) => setOtherActivity(e.target.value)} />
             <button type="button" className="btn-ghost" disabled={!otherActivity.trim()} onClick={addTyped}>Add</button>
           </div>
+          {!ASK_SLEEPING && !!it?.stays.length && <Tick checked={camping} onChange={setCamping} title="Camping on the way" sub="Tent and camping gear go on the packing list" />}
         </section>
       )}
 
@@ -327,6 +331,7 @@ export default function Wizard(props: {
           <div className="card space-y-1 text-sm">
             <p>{ASK_PURPOSE && <><b>{d.kind}</b> · </>}{DIRECTION_LABEL[d.direction]} · {MODE_LABEL[d.mode]}</p>
             {d.activities.length > 0 && <p>Activities: {d.activities.join(", ")}</p>}
+            {camping && !!it.stays.length && <p>Camping on the way</p>}
           </div>
           <Summary it={it} accommodation={d.accommodation} />
           {error && <p className="text-sm text-alert">{error}</p>}

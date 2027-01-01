@@ -4,7 +4,7 @@ import Icon from "@/components/Icon";
 import { NewSignups } from "@/components/NewSignups";
 import OpenList from "@/components/OpenList";
 import { RowBody, RowLink, Screen, ScreenHead } from "@/components/Screen";
-import { yesterday } from "@/lib/active";
+import { soFar } from "@/lib/active";
 import { finished, testers } from "@/lib/beta";
 import { fmtDay, today } from "@/lib/dates";
 import { sql } from "@/lib/db";
@@ -27,7 +27,7 @@ export default async function Admin() {
   const n = waiting.reduce((x, r) => x + r.n, 0) - asked;
   const signups = await listSignups(), toInvite = signups?.filter((s) => s.state === "new").length ?? 0, listed = signups?.filter((s) => s.state === "listed").length ?? 0;
   const test = (await testers())?.filter((t) => t.offer), warned = await listAgreements();
-  const last = yesterday(await activeCounts(), today());
+  const now = soFar(await activeCounts(), today());
   const live = (await whereRidersLive())?.joined, top = live?.groups[0];
   const [{ a }] = await sql<{ a: Totals }[]>`select travel.activity(30) as a`;
   const s = (x: number, one: string, more = `${one}s`) => (x === 1 ? one : more);
@@ -42,7 +42,7 @@ export default async function Admin() {
       <ScreenHead back="/settings" title="Admin page" sub="Only admins see this" />
       <Screen className="space-y-6 !pb-16">
         <section>
-          <RowLink href="/admin/active" icon="stats" title="Active riders" sub={last.riders ? `${last.active} of ${last.riders} yesterday, ${last.pct}%` : "No riders yet"} />
+          <RowLink href="/admin/active" icon="stats" title="Active riders" sub={now.riders ? `${now.active} of ${now.riders} today, ${now.pct}%` : "No riders yet"} />
           {live && <RowLink href="/admin/where" icon="globe" title="Where riders live" sub={top ? `${top.n} of ${live.total} in ${top.name}, ${top.pct}` : "Riders per continent"} />}
           {signups && <RowLink href="/admin/signups" icon="user" title="Sign-ups" sub={[toInvite && `${toInvite} to invite`, listed && `${listed} on the Waiting List`].filter(Boolean).join(", ") || "Nobody to invite"}
             right={<NewSignups ids={signups.map((s) => s.id)}><Icon name="next" size={18} className="text-[#8a8d90]" /></NewSignups>} />}

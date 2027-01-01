@@ -10,6 +10,7 @@ import { Screen, ScreenHead } from "./Screen";
 import { Busy } from "./Spinner";
 import { addTripDays, type AddDays as AddDaysInput } from "@/app/actions";
 import type { Place } from "@/lib/types";
+import { ASK_SLEEPING } from "@/lib/sleeping";
 import { addDays, daysBetween, fmtDay, fmtRange, isUndated } from "@/lib/dates";
 
 export type DayStop = { legId: number; label: string; place: string; nights: number; area?: Area; after?: Fixed | null; before?: Fixed | null };
@@ -94,7 +95,7 @@ export default function AddDays({ kind, back, title, sub, firstStopId, tripId, s
     };
 
 
-  const accChips = accommodations.length > 0 && (
+  const accChips = ASK_SLEEPING && accommodations.length > 0 && (
     <div className="flex flex-wrap gap-2">
       {accommodations.map((a) => (
         <button key={a} type="button" className={`chip ${acc === a ? "chip-on" : ""}`} onClick={() => setAcc(acc === a ? null : a)}>{a}</button>
