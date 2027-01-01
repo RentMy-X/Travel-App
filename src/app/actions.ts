@@ -540,7 +540,7 @@ async function followOn(id: number, changed: { item: PackingItem; old: PackingIt
       } else if (row) {
         await tx`update travel.trip_items set removed = false, name = ${item.name}, category = ${item.category}, sort = ${item.sort},
           qty = ${!old || Number(row.qty) === Number(old.qty) ? item.qty : row.qty}, important = ${!old || row.important === old.important ? item.important : row.important},
-          location = ${!old || row.location === locationFor(old.default_location, support, old.bike_ok) ? place : row.location} where id = ${row.id}`;
+          location = ${!old || !item.bike_ok || row.location === locationFor(old.default_location, support, old.bike_ok) ? place : row.location} where id = ${row.id}`;
         row.removed = false;
       } else if (!fitted) { // else it was deleted from this trip
         const [added] = await tx<TripItem[]>`insert into travel.trip_items (trip_id, item_id, name, category, qty, location, source, important, sort)
@@ -725,7 +725,7 @@ export async function changeItem(ref: ItemRef, c: ItemChange, tripId: number | n
     // What was tapped on this trip counts here, whatever was set before.
     const at = clothes ? sql`rule_id = ${ref.id}` : sql`item_id = ${ref.id}`;
     if (c.important != null) await sql`update travel.trip_items set important = ${c.important} where trip_id = ${tripId} and ${at}`;
-    if (c.onBike != null) await sql`update travel.trip_items set location = ${c.onBike ? "bike" : "vehicle"} where trip_id = ${tripId} and ${at} and location <> 'bag'`;
+    if (c.onBike != null) await sql`update travel.trip_items set location = ${v.default_location === "bike" ? "bike" : "vehicle"} where trip_id = ${tripId} and ${at} and location <> 'bag'`;
   }
   lists();
   return {};
@@ -824,7 +824,8 @@ export async function setItem(id: number, patch: { packed?: boolean; important?:
       other_carries = coalesce(${patch.other_carries ?? null}::boolean, other_carries),
       qty = coalesce(${patch.qty ?? null}::numeric, qty),
       qty_manual = qty_manual or ${patch.qty != null},
-      location = coalesce(${patch.location ?? null}::text, location)
+      location = case when ${patch.location ?? null}::text = 'bike' and exists (select 1 from travel.packing_items i where i.id = item_id and not i.bike_ok) then location
+        else coalesce(${patch.location ?? null}::text, location) end
     where id = ${id} returning trip_id`;
   if (row) revalidatePath(`/trips/${row.trip_id}`, "layout");
 }
