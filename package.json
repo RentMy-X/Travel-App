@@ -26,6 +26,7 @@
     "test:bends": "node --no-warnings --experimental-strip-types test/bends.mjs",
     "test:shorter": "node --no-warnings --experimental-strip-types test/shorter.mjs",
     "test:sideroad": "node --no-warnings --experimental-strip-types test/sideroad.mjs",
+    "test:wind": "node --no-warnings --experimental-strip-types test/wind.mjs",
     "test:tripmap": "node test/tripmap.mjs",
     "test:daymap": "node test/daymap.mjs",
     "test:stops": "node test/stops.mjs",

@@ -128,7 +128,7 @@ async function makePdf(id: string, withTiles: boolean): Promise<Response> {
   const unplanned = road.filter((l) => !l.fuel).length;
   const wx = new Map(weather.map((w) => [w.day, w]));
   const borderOf = (l: (typeof legs)[number]) => (l.mode === "air" ? null : borderCountries(l.fuel?.line));
-  // Headwind warnings for riding days in the next few days (saved check, or a new one if it's older than 3 hours).
+  // Wind warnings for riding days in the next few days (saved check, or a new one if it's older than 3 hours).
   const winds = new Map<string, string[]>();
   for (const l of legs) {
     if (l.mode === "air" || !l.fuel?.line?.length || !windDue(l.day, today())) continue;
