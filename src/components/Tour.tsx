@@ -12,7 +12,7 @@ import type { Units } from "@/lib/units";
 type Bike = { name: string; icon: string; color: string; day: number; refuel: number };
 const STOPS = [
   { title: "Start here", text: "Tell the app where you want to go. It suggests towns to sleep in and finds the fuel stops for your bike." },
-  { title: "Your trip, day by day", text: "Tap a day for its map and fuel stops. On the day itself the app opens on that ride, with your next fuel stop and a Send to Beeline button." },
+  { title: "Your trip, day by day", text: "Tap a day for its map and fuel stops. On the day itself the app opens on that ride, with your next fuel stop and a button that generates a GPX file for your navigation app." },
   { title: "Pass on a tip", text: "Closed Refueling Point, good coffee, bad road? One tap saves the spot. Add the details later, when you are standing still." },
   { title: "Leave nothing behind", text: "Tick what you have packed and add your own items. Things with a bell come back as a reminder on the morning you leave." },
   { title: "Make it yours", text: "Change your bike or add another one here. This tour is here too, if you want to see it again." },

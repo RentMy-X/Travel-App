@@ -8,7 +8,7 @@ import { loadTrip } from "@/lib/trips";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** A day's road as a file for Beeline, whole or (?part=1, ?part=2) one half of it. */
+/** A day's road as a GPX file for a navigation app, whole or (?part=1, ?part=2) one half of it. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!(await owns("legs", id))) return Response.json({ error: "That day no longer exists. Reload the page." }, { status: 404 });

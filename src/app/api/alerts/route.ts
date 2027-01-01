@@ -3,7 +3,7 @@ import { sql } from "@/lib/db";
 import { me } from "@/lib/riders";
 import { fixSavedNames } from "@/lib/savedNames";
 import { tripTitles } from "@/lib/title";
-import { days, hasBeeline, short } from "@/lib/tripSteps";
+import { days, hasRouteFile, short } from "@/lib/tripSteps";
 import type { Leg, Trip } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function GET() {
   const legs = await sql<Leg[]>`select * from travel.legs where rider_id = ${rider} and trip_id in ${sql(trips.map((t) => t.id))} order by trip_id, seq`;
   const list = trips.flatMap((t) => {
     const own = legs.filter((l) => String(l.trip_id) === String(t.id)), trip = tripTitles(t.name, t.direction, own).title, start = iso(t.start_date);
-    return own.filter((l) => hasBeeline(l) && (isUndated(iso(l.day)) || iso(l.day) >= from)).map((l) => ({
+    return own.filter((l) => hasRouteFile(l) && (isUndated(iso(l.day)) || iso(l.day) >= from)).map((l) => ({
       id: Number(l.id), trip, day: tripDay(start, iso(l.day)), date: isUndated(iso(l.day)) ? null : iso(l.day),
       title: `${short(l.from_place.name)} to ${short(l.to_place.name)}`,
       facts: `${l.fuel!.route_km} km, ${l.fuel!.stops.length ? days(l.fuel!.stops.length, "fuel stop") : "no fuel stop"}`,
