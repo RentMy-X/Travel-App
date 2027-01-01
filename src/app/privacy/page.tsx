@@ -35,6 +35,7 @@ export default function Privacy() {
       <p>Jesse Rowe runs this app and is responsible for your details. For any question or request about them, write to <b>{EMAIL}</b>.</p>
 
       <H>When you sign up for the test</H>
+      <p>The app counts how often the sign-up page is opened from each country, with nothing that says who you are.</p>
       <p>The sign-up form asks for your name, whether I may contact you on WhatsApp or by email, your WhatsApp number if you use it, your email address, where you live, your bike, whether you&apos;ll be touring in January or February 2027, and whether you use Android or iPhone. The Facebook group is optional.</p>
       <p>Your answers are only used to choose testers, to contact them about the test on WhatsApp or by email, and to count how many riders live in each country. If a test version comes to the Google Play Store, the email address is also used to give Android riders access to it. The answers aren&apos;t shared with other riders or other companies for their own use. Signing up is your choice, but without these answers I can&apos;t invite you.</p>
       <p>The answers are kept in Google Forms, with a copy in the app that only an admin can open.</p>

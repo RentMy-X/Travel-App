@@ -506,6 +506,14 @@ if (!appOnly) {
   ok(await says(t3, "On the Waiting List") && (await says(t4, "New")), "somebody without a planned trip is under New, or can't sign up again once there is one");
   await sql`update travel.signups set status = 'waiting' where id = ${t3}`; ok(await says(t4, "On the Waiting List"), "somebody put on hold comes back under New by signing up again");
   await sql`delete from travel.signups where response_id like 't_'`;
+  // From another country: under New whatever they answer (Jesse, Jan 1), but only once, and not from South Africa or when the country isn't clear.
+  const from = (id, name, phone, lives) => { const r = trip(id, name, phone, "No"); return { ...r, answers: [...r.answers, ["Where do you live?", lives]] }; };
+  await send(key, [...rows, from("t1", "Greta", "+49 171 222 3333", "Hamburg, Germany"), from("t2", "Greta again", "0049 171 222 3333", "Hamburg"), from("t3", "Thabo", "082 999 8888", "Durban"), from("t4", "Nowhere", "12", "On a farm")]);
+  const [f1, f2, f3, f4] = await Promise.all(["t1", "t2", "t3", "t4"].map(idOf));
+  ok((await says(f1, "New")) && (await says(f2, "On the Waiting List")), "somebody from Germany isn't under New once"); ok((await says(f3, "On the Waiting List")) && (await says(f4, "On the Waiting List")), "somebody from South Africa, or without a clear country, is under New without a trip");
+  await sql`update travel.signups set country = 'SE' where id = ${f4}`; ok(await says(f4, "New"), "a country that an admin chose doesn't count");
+  await sql`update travel.signups set status = 'waiting' where id = ${f1}`; ok((await says(f1, "On hold")) && (await says(f2, "On the Waiting List")), "somebody from abroad who was put on hold is under New");
+  await sql`delete from travel.signups where response_id like 't_'`;
   // Filled in twice: an exact copy goes, here and in Google, and the first one stays. One letter or digit different, or already invited: both stay.
   const twice = (id, minute, name = "Dora Double", phone = "085 111 2222") => ({ ...trip(id, name, phone, yes), at: `2026-12-30T08:0${minute}:00.000Z` });
   const pair = [twice("t1", 1), twice("t2", 2), twice("t3", 3, "Dora Doubel"), twice("t4", 4, "Dora Double", "085 111 2223")];
@@ -577,7 +585,7 @@ if (!appOnly) {
   for (const { t, on } of all) ok(on, `table ${t} has no lock`);
   ok(await refused(as(3, (tx) => tx`update travel.town_names set name = 'Taken over'`)) && await refused(as(3, (tx) => tx`insert into travel.town_names (map_name, name, lat, lon) values ('x', 'Taken over', 1, 1)`)), "a rider changes the town names");
   const owned = (await sql`select table_name as t from information_schema.columns where table_schema = 'travel' and column_name = 'rider_id'`).map((r) => r.t);
-  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts", "active_days", "offer_full"].includes(t), `table ${t} has no owner`);
+  for (const { t } of all) ok(owned.includes(t) || ["riders", "tries", "default_items", "tip_photos", "town_names", "signups", "signup_key", "signup_counts", "active_days", "offer_full", "page_visits"].includes(t), `table ${t} has no owner`);
   for (const [who, id] of [["another rider", 3], ["an admin", 4], ["nobody", null]]) for (const t of TABLES) {
     // Shared between riders: approved ones, and for an admin those to check.
     const shared = t === "tips" || t === "road_fixes";
@@ -587,7 +595,7 @@ if (!appOnly) {
     ok(await refused(as(id, (tx) => tx.unsafe(`delete from travel.${t} where rider_id = 2`))), `database: ${who} deletes ${t}`);
     if (id) ok(await refused(as(id, (tx) => tx.unsafe(`update travel.${t} set rider_id = 2 where rider_id = ${id}`))), `database: ${who} gives ${t} away`);
   }
-  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts", "active_days", "offer_full"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
+  for (const t of ["riders", "sessions", "links", "tries", "usage", "signups", "signup_key", "signup_counts", "active_days", "offer_full", "page_visits"]) for (const id of [3, 4]) ok((await as(id, (tx) => tx.unsafe(`select 1 from travel.${t}`))).length === 0, `database: ${t} is open outside the login code`);
   ok(await refused(as(3, (tx) => tx`insert into travel.legs (trip_id, seq, day, mode, from_place, to_place) values (${OWNER + 1}, 9, now(), 'motorcycle', '{}', '{}')`)), "database: a day in someone else's trip");
   ok(await refused(as(3, (tx) => tx`update travel.legs set vehicle_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: a day on someone else's bike");
   ok(await refused(as(3, (tx) => tx`update travel.trip_items set item_id = ${OWNER + 1} where id = ${OTHER + 1}`)), "database: someone else's item on a list");
