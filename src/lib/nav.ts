@@ -5,7 +5,7 @@
  */
 import { haversineKm } from "./geo";
 
-/** For now Beeline is the only navigation app (Jesse, Dec 28): no buttons or links to Google Maps, Waze or the phone's own app. True brings them all back. */
+/** The rider takes the day's GPX file to their own navigation app (Jesse, Jan 1). No buttons or links to Google Maps, Waze or the phone's own app for now (Jesse, Dec 28). True brings them all back. */
 export const OTHER_APPS: boolean = false;
 
 /** A day on another road than the usual one: spots that keep Google Maps on it. */

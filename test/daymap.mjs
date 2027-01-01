@@ -60,10 +60,10 @@ try {
   assert.equal(roads.length, 0, "the small map asks for small roads");
   const box = await button(p).boundingBox(); assert(box.height >= 44 && box.x + box.width <= 390, "the button is too small or off the screen");
   await shot("1-day");
-  // The link between the map and the Beeline button goes down to the notes, clear of the day's heading (Jesse, Dec 31).
+  // The link between the map and the GPX button goes down to the notes, clear of the day's heading (Jesse, Dec 31).
   const link = p.getByRole("button", { name: "Notes about this day", exact: true }), notes = p.getByRole("heading", { name: "Notes about this day:" });
   const y = async (l) => (await l.boundingBox()).y, mapEnd = await p.locator(".leaflet-container").evaluate((e) => e.getBoundingClientRect().bottom);
-  assert(await y(link) >= mapEnd && await y(link) < await y(p.getByRole("link", { name: "Send to Beeline" })), "the link isn't between the map and the Beeline button");
+  assert(await y(link) >= mapEnd && await y(link) < await y(p.getByRole("link", { name: "Generate GPX file for upload to your navigation app" })), "the link isn't between the map and the GPX button");
   await link.click(); await p.waitForTimeout(1200);
   const top = await y(notes), head = await p.locator("header").first().boundingBox();
   assert(top >= head.y + head.height && top < 500, `the notes heading is at ${top}`);
