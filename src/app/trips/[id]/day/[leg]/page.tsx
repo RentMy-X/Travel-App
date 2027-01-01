@@ -15,6 +15,7 @@ import { NavigateDay } from "@/components/Navigate";
 import NotesLink, { NotesHeading } from "@/components/NotesLink";
 import ReportLink from "@/components/ReportLink";
 import { Screen, ScreenHead } from "@/components/Screen";
+import { dayTime } from "@/lib/dayTime";
 import { crossings } from "@/lib/borders";
 import { fmtDay, today } from "@/lib/dates";
 import { hoursText } from "@/lib/limits";
@@ -49,7 +50,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
     : isShort(leg, lim) && !problem && leg.day >= today() ? "open" : undefined;
   const base = `/trips/${id}/day/${leg.id}`;
   const f = leg.fuel;
-  const notesOf: NotesOf = { leg, limit: lim, base, night: whyNight(t, leg, limitOf, u), shortDay };
+  const notesOf: NotesOf = { leg, limit: lim, base, night: whyNight(t, leg, limitOf, u), shortDay, whole: leg.break_min && leg.day >= today() ? dayTime(t.legs, leg, limitOf) : undefined };
   const kinds = [dayNotes(notesOf, u).length && "notes", here.length && "tips"].filter(Boolean).join(" and ");
   const about = kinds && `${kinds[0].toUpperCase()}${kinds.slice(1)} about this day`;
   const points = dayPoints(leg);

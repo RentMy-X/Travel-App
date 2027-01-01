@@ -81,6 +81,8 @@ export type Leg = {
   road_pref?: RoadLike | null;
   /** The rider's own most km for this day only (Jesse, Dec 27). */
   own_km?: number | null;
+  /** Time for breaks the rider planned on this day, in minutes (lib/breaks.ts). */
+  break_min?: number | null;
 };
 
 export type Stay = { id: number; trip_id: number; seq: number; place: Place; check_in: string; check_out: string; accommodation: string | null; added: boolean; keep: boolean;
