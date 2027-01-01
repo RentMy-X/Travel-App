@@ -20,7 +20,7 @@ export default async function RouteFile({ params, searchParams }: { params: Prom
   const u = await units();
   const steps = [
     ["Find the file", "It's in your phone's downloads. Its name ends in .gpx."],
-    ["Import it in your navigation app", "Look for Import GPX in its menu, or tap the file and pick the app. Beeline, calimoto and OsmAnd can do this. Google Maps and Waze can't."],
+    ["Import it in your navigation app", "Look for Import GPX in its menu, or tap the file and pick the app. Beeline, calimoto and OsmAnd can do this. Google Maps and Waze can't at this stage."],
     ["Check the route, and save it", `It should be about ${u.d(c.leg.fuel!.route_km)}. If it asks, choose Turn-by-turn. Do this while you have internet.`],
   ];
   return (
