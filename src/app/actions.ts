@@ -16,6 +16,7 @@ import { findPlaces } from "@/lib/search";
 import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, ownWrong, type Pace, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
+import { isBreak } from "@/lib/breaks";
 import { addDays, daysBetween, iso, today } from "@/lib/dates";
 import type { Choice, Replan } from "@/lib/replan";
 import { getWeather } from "@/lib/weather";
@@ -1291,6 +1292,16 @@ export async function keepShortDay(legId: number, keep: boolean): Promise<{ erro
   if (!leg) return { error: "This day changed. Reload the page." };
   await sql`update travel.legs set short_ok = ${keep ? endKey(leg) : null} where id = ${legId}`;
   revalidatePath(`/trips/${leg.trip_id}`, "layout");
+  return {};
+}
+
+/** Time for breaks on this day, in minutes, or none (lib/breaks.ts). Nothing else about the day changes. */
+export async function setBreaks(legId: number, min: number | null): Promise<{ error?: string }> {
+  if (!(await edits("legs", legId))) return GONE;
+  if (min !== null && !isBreak(min)) return { error: "Choose how long your breaks are." };
+  const [l] = await sql<{ trip_id: number }[]>`update travel.legs set break_min = ${min}::int where id = ${legId} and mode in ('motorcycle', 'moto_support') returning trip_id`;
+  if (!l) return { error: "This day changed. Reload the page." };
+  revalidatePath(`/trips/${l.trip_id}`, "layout");
   return {};
 }
 

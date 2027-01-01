@@ -5,20 +5,24 @@ import type { Leg } from "./types";
 import type { Units } from "./units";
 
 /**
- * Headwind warnings (Jesse, Dec 22): only for riding days in the next few days, only wind from the front or
- * front-angled at 30 km/h or more, between 08:00 and 18:00. Awareness only: fuel stops and limits don't change.
+ * Wind warnings: only for riding days in the next few days, at 30 km/h or more, between 08:00 and 18:00. From the front or
+ * front-angled (Jesse, Dec 22) and, on a motorcycle, from the side (Jesse, Jan 1). Awareness only: fuel stops and limits don't change.
  * Data: MET Norway Locationforecast "complete" (wind_speed m/s 10-min mean at 10 m, wind_from_direction degrees
- * the wind comes FROM, 0 = north; wind_speed_of_gust only in the first ~60 hours). Hourly at first, 6-hourly later.
+ * the wind comes FROM, 0 = north; wind_speed_of_gust only in the Nordic countries, in the first ~60 hours). Hourly at first, 6-hourly later.
  */
 export const WIND_DAYS_AHEAD = 4;
-export const HEADWIND_KMH = 30;
+export const STRONG_KMH = 30;
 const FRONT_DEG = 45; // within 45 degrees of straight ahead counts as from the front
-const START_H = 8, END_H = 18, AVG_KMH = 80, SA_UTC_OFFSET_H = 2;
+const SIDE_DEG = 135; // from there up to here as from the side, further round it comes from behind
+const START_H = 8, END_H = 18, AVG_KMH = 80;
+/** Hours ahead of UTC, near enough for an hourly forecast: South Africa's time there and in most of Europe, elsewhere by the sun. */
+const utcOffset = (lon: number) => (lon >= 5 && lon <= 35 ? 2 : Math.round(lon / 15));
 
 export type WindSample = { km: number; lat: number; lon: number; bearing: number; at: string };
 export type WindReading = { from_deg: number; speed_ms: number; gust_ms: number | null };
-export type WindWarning = { from: string; to: string; kmh: number; gust_kmh: number | null; angled: boolean };
-export type WindResult = { day: string; route_km: number; warnings: WindWarning[]; checked_at: string };
+export type WindWarning = { from: string; to: string; kmh: number; gust_kmh: number | null; angled: boolean; side: "no" | "also" | "only" };
+/** `v` 2: looked at side wind too. */
+export type WindResult = { v?: number; day: string; route_km: number; warnings: WindWarning[]; checked_at: string };
 
 export function windDue(day: string, today: string): boolean {
   const d = daysBetween(today, day);
@@ -49,13 +53,13 @@ export function samplePoints(line: [number, number][], day: string): WindSample[
     let j = i;
     while (j < line.length - 1 && cum[j] - cum[i - 1] < 5) j++;
     const hours = Math.min(END_H, START_H + target / AVG_KMH);
-    const at = new Date(Date.parse(`${day}T00:00:00Z`) + (hours - SA_UTC_OFFSET_H) * 3600000).toISOString();
+    const at = new Date(Date.parse(`${day}T00:00:00Z`) + (hours - utcOffset(line[i][1])) * 3600000).toISOString();
     out.push({ km: Math.round(target), lat: line[i][0], lon: line[i][1], bearing: bearing(line[i - 1], line[j]), at });
   }
   return out;
 }
 
-/** True when wind blowing FROM `fromDeg` hits a rider heading `heading` from the front or front-angled. */
+/** Degrees between straight ahead and where the wind comes from: 0 is from the front, 90 from the side, 180 from behind. */
 export function frontAngle(fromDeg: number, heading: number): number {
   return Math.abs(((fromDeg - heading + 540) % 360) - 180);
 }
@@ -85,12 +89,12 @@ function namedPoints(leg: Leg): { km: number; name: string }[] {
 }
 
 export function warningsFrom(leg: Leg, samples: WindSample[], readings: (WindReading | null)[]): WindWarning[] {
-  const kmhLimit = HEADWIND_KMH / 3.6;
+  const limit = STRONG_KMH / 3.6, widest = leg.mode === "car" ? FRONT_DEG : SIDE_DEG;
   const hits = samples.map((s, i) => {
     const r = readings[i];
-    if (!r || r.speed_ms < kmhLimit) return null;
+    if (!r || r.speed_ms < limit) return null;
     const a = frontAngle(r.from_deg, s.bearing);
-    return a <= FRONT_DEG ? { s, r, a } : null;
+    return a <= widest ? { s, r, a } : null;
   });
   const named = namedPoints(leg);
   const step = (leg.fuel!.route_km || 1) / Math.max(1, samples.length);
@@ -103,19 +107,21 @@ export function warningsFrom(leg: Leg, samples: WindSample[], readings: (WindRea
     const a = Math.max(0, group[0].s.km - step / 2), b = Math.min(leg.fuel!.route_km, group[group.length - 1].s.km + step / 2);
     const from = [...named].filter((p) => p.km <= a + 1).pop() ?? named[0];
     const to = named.find((p) => p.km >= b - 1) ?? named[named.length - 1];
+    const front = group.filter((h) => h.a <= FRONT_DEG);
     const gusts = group.map((h) => h.r.gust_ms).filter((g): g is number => g != null);
     out.push({
       from: from.name, to: to.name,
       kmh: Math.round(Math.max(...group.map((h) => h.r.speed_ms)) * 3.6),
       gust_kmh: gusts.length ? Math.round(Math.max(...gusts) * 3.6) : null,
-      angled: group.every((h) => h.a > 20),
+      angled: front.length > 0 && front.every((h) => h.a > 20),
+      side: !front.length ? "only" : front.length < group.length ? "also" : "no",
     });
     i = j;
   }
   return out;
 }
 
-/** The day's headwind check against the live forecast. Throws if the forecast can't be read. */
+/** The day's wind check against the live forecast. Throws if the forecast can't be read. */
 export async function checkWind(leg: Leg): Promise<WindResult> {
   const samples = samplePoints(leg.fuel?.line ?? [], leg.day);
   const cache = new Map<string, Promise<MetEntry[]>>();
@@ -125,17 +131,23 @@ export async function checkWind(leg: Leg): Promise<WindResult> {
     return cache.get(k)!.then((series) => readingAt(series, s.at));
   }));
   if (samples.length && readings.every((r) => r == null)) throw new Error("No wind forecast for this day yet.");
-  return { day: leg.day, route_km: leg.fuel?.route_km ?? 0, warnings: warningsFrom(leg, samples, readings), checked_at: new Date().toISOString() };
+  return { v: 2, day: leg.day, route_km: leg.fuel?.route_km ?? 0, warnings: warningsFrom(leg, samples, readings), checked_at: new Date().toISOString() };
 }
 
 export function windText(w: WindWarning, u: Units): string {
   const where = w.from === w.to ? `around ${w.from}` : `between ${w.from} and ${w.to}`;
-  const kind = w.angled ? "Strong wind from the front at an angle" : "Strong headwind";
+  const kind = w.side === "only" ? "Strong side wind" : w.side === "also" ? "Strong wind from the front and the side" : w.angled ? "Strong wind from the front at an angle" : "Strong headwind";
   const gust = w.gust_kmh && w.gust_kmh >= w.kmh + 10 ? `, gusts up to ${u.speed(w.gust_kmh)}` : "";
-  return `${kind} expected ${where}, about ${u.speed(w.kmh)}${gust}. You may use more fuel and take longer.`;
+  const advice = [w.side !== "no" && "It can push your bike sideways, so slow down and take extra care when you pass trucks.", w.side !== "only" && "You may use more fuel and take longer."].filter(Boolean).join(" ");
+  return `${kind} expected ${where}, about ${u.speed(w.kmh)}${gust}. ${advice}`;
+}
+
+/** The few words on the trip's list of days. */
+export function windTag(ws: WindWarning[]): string {
+  return ws.every((w) => w.side === "no") ? "Strong headwind" : ws.every((w) => w.side === "only") ? "Strong side wind" : "Strong headwind and side wind";
 }
 
 /** A saved check is still good for 3 hours, for the same day and route. */
 export function windFresh(saved: WindResult | null, leg: Leg): saved is WindResult {
-  return !!saved && saved.day === leg.day && saved.route_km === (leg.fuel?.route_km ?? 0) && Date.now() - Date.parse(saved.checked_at) < 3 * 3600000;
+  return !!saved && saved.v === 2 && saved.day === leg.day && saved.route_km === (leg.fuel?.route_km ?? 0) && Date.now() - Date.parse(saved.checked_at) < 3 * 3600000;
 }

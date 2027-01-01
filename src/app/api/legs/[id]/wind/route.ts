@@ -1,14 +1,14 @@
 import { sql } from "@/lib/db";
 import { loadTrip } from "@/lib/trips";
 import { today } from "@/lib/dates";
-import { checkWind, windDue, windFresh, windText, type WindResult } from "@/lib/wind";
+import { checkWind, windDue, windFresh, windTag, windText, type WindResult } from "@/lib/wind";
 import { owns } from "@/lib/own";
 import { units } from "@/lib/myUnits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Headwind warnings for one riding day: only within the next few days, refreshed every 3 hours. */
+/** Wind warnings for one riding day: only within the next few days, refreshed every 3 hours. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await units();
   const { id } = await params;
@@ -27,5 +27,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       return Response.json({ due: true, error: "The wind forecast couldn't be checked right now." });
     }
   }
-  return Response.json({ due: true, warnings: w.warnings.map((x) => windText(x, u)), checked_at: w.checked_at });
+  return Response.json({ due: true, warnings: w.warnings.map((x) => windText(x, u)), tag: windTag(w.warnings), checked_at: w.checked_at });
 }

@@ -106,8 +106,10 @@ export async function saveTowns({ trip, legs, stays }: T, first: Leg, plan: Town
         await tx`update travel.legs set seq = ${seq}, day = ${l.day}, from_place = ${tx.json(l.from)}, via = ${tx.json(l.via)} where id = ${o.id}`;
         if (l.own !== undefined && (l.own ?? null) !== (o.own_km ?? null)) await tx`update travel.legs set own_km = ${l.own}::int, fuel = null, fuel_error = null, over_ok_km = null where id = ${o.id}`;
       } else {
-        await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via, own_km, road_pref)
-          values (${id}, ${seq}, ${l.day}, ${first.mode}, ${bike}, ${first.support_vehicle_id}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)}, ${l.own ?? null}::int, ${l.road ?? null})`;
+        // The same two towns by another road: the breaks the rider planned stay.
+        const breaks = oldLegs.find((o) => at(o.from_place) === at(l.from) && at(o.to_place) === at(l.to))?.break_min ?? null;
+        await tx`insert into travel.legs (trip_id, seq, day, mode, vehicle_id, support_vehicle_id, from_place, to_place, via, own_km, road_pref, break_min)
+          values (${id}, ${seq}, ${l.day}, ${first.mode}, ${bike}, ${first.support_vehicle_id}, ${tx.json(l.from)}, ${tx.json(l.to)}, ${tx.json(l.via)}, ${l.own ?? null}::int, ${l.road ?? null}, ${breaks}::int)`;
       }
     }
     const planned = plan.stays.map((s) => {
