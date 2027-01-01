@@ -9,6 +9,9 @@ import { isAdmin } from "@/lib/admin";
 import { counts, dayOff, myTest, openForm, ruleSeen, saveFeedback, saveRide, saveRideFeedback, waiting } from "@/lib/beta";
 import { FORMS, isForm, readAnswers, rideQuestions } from "@/lib/betaForms";
 import { today } from "@/lib/dates";
+import { tipAbout } from "@/lib/tipQuestions";
+import type { Tip } from "@/lib/tips";
+import { KIND } from "@/lib/tipsDb";
 import { near } from "@/lib/names";
 import { keepUnits, units } from "@/lib/myUnits";
 import type { UnitChoice } from "@/lib/units";
@@ -151,6 +154,21 @@ export async function judgeTip(id: number, seen: string, share: boolean): Promis
     where id = ${Number(id)} and rider_id is distinct from ${by} and type is not null and status = 'new' and updated_at::text = ${String(seen)} returning id`;
   revalidatePath("/", "layout");
   return t ? {} : { error: "This tip changed in the meantime. Look at it again." };
+}
+/** Ask the rider about a tip before approving it (Jesse, Jan 1 2027). They see it the next time they open the app. `seen`: as in judgeTip. */
+export async function askRider(id: number, seen: string, question: string): Promise<{ error?: string }> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const by = await me(), text = String(question ?? "").trim().slice(0, 500);
+  if (!text) return { error: "Write your question first." };
+  const [t] = await sql<Pick<Tip, "type" | "fuel_status" | "place">[]>`select ${KIND()}, fuel_status, place from travel.tips t
+    where id = ${Number(id)} and rider_id <> ${by} and type is not null and status = 'new' and updated_at::text = ${String(seen)}`;
+  const gone = { error: "This tip changed in the meantime. Look at it again." };
+  if (t) {
+    try { await sql`insert into travel.tip_messages (tip_id, about, from_admin, body) values (${Number(id)}, ${tipAbout(t)}, true, ${text})`; }
+    catch (e) { if ((e as { code?: string }).code === "42501") return gone; throw e; }
+  }
+  revalidatePath("/", "layout");
+  return t ? {} : gone;
 }
 /** A shared tip that riders dispute: keep it, or leave it with its rider. `seen`: the newest dispute on the screen; a newer one is shown first. */
 export async function settleDispute(id: number, seen: string, keep: boolean): Promise<{ error?: string }> {

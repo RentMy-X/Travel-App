@@ -29,7 +29,13 @@ const FUEL: { s: FuelStatus; sub: string }[] = [
  * A tip's details, over the whole screen. It is part of every page rather than a page of its own, so it also opens
  * without signal.
  */
-export default function TipForm({ start, waiting, close, save }: { start: TipDraft; waiting?: LocalTip; close: () => void; save: (t: TipInput, done: string) => Promise<void> }) {
+export default function TipForm({ start, waiting, close, save, admin = false }: {
+  start: TipDraft; waiting?: LocalTip; close: () => void;
+  /** An admin edits a tip that waits for the check: nothing to delete or open again. */
+  admin?: boolean;
+  /** Gives back what went wrong, if the form has to stay open. */
+  save: (t: TipInput, done: string) => Promise<string | void>;
+}) {
   const u = useUnits();
   const [t, setT] = useState<TipDraft>(start);
   const [, onTodo] = useTodos();
@@ -81,8 +87,8 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
   const box = useRef<HTMLDivElement>(null);
   const go = (s: Step) => { setError(null); setAt(s); box.current?.scrollTo(0, 0); };
 
-  const title = start.isNew || !start.type ? "Add a tip" : "Tip";
-  const editing = !!start.type && !start.isNew;
+  const title = admin ? "Edit tip" : start.isNew || !start.type ? "Add a tip" : "Tip";
+  const editing = !!start.type && !start.isNew && !admin;
   const changed = JSON.stringify([t.type, t.fuel_status, t.note, t.lat, t.lon]) !== JSON.stringify([start.type, start.fuel_status, start.note, start.lat, start.lon]) || photo !== waiting?.photo;
   const leave = async () => { if (!changed || (await askConfirm({ question: "Leave without saving?", note: "What you filled in here is lost.", yes: "Leave", no: "Stay" }))) close(); };
 
@@ -104,7 +110,8 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
     if (t.type === "other" && !t.note.trim() && !photo && !start.has_photo) return setError("Write what other riders should know.");
     setSaving("save");
     const out = t.type === "fuel" && (t.fuel_status === "closed" || t.fuel_status === "nofuel");
-    await save(input(), out ? "Tip saved. Your trips won't stop there for fuel." : "Tip saved. You see it on days that pass this spot.");
+    const failed = await save(input(), out ? "Tip saved. Your trips won't stop there for fuel." : "Tip saved. You see it on days that pass this spot.");
+    if (failed) { setError(failed); setSaving(false); }
   };
   const reopen = async () => {
     setSaving("open");
@@ -123,7 +130,7 @@ export default function TipForm({ start, waiting, close, save }: { start: TipDra
   return (
     <div ref={box} role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[1600] overflow-y-auto overscroll-contain bg-paper">
       <ScreenHead title={title} sub={when} onBack={picking ? (t.lat != null ? () => setPicking(false) : leave) : step === "about" ? leave : () => go(steps[steps.indexOf(step) - 1])}
-        right={!start.isNew && !picking && <button type="button" aria-label="Delete this tip" className="min-h-12 shrink-0 px-3 font-semibold text-alert" disabled={!!saving} onClick={remove}>{saving === "delete" ? <Busy>Deleting</Busy> : "Delete"}</button>} />
+        right={!start.isNew && !admin && !picking && <button type="button" aria-label="Delete this tip" className="min-h-12 shrink-0 px-3 font-semibold text-alert" disabled={!!saving} onClick={remove}>{saving === "delete" ? <Busy>Deleting</Busy> : "Delete"}</button>} />
       <main className="mx-auto max-w-xl space-y-4 px-5 pt-1.5 pb-6">
         {picking ? (
           <section className="space-y-2">

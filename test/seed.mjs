@@ -1,5 +1,5 @@
 // Made-up data for one rider: something in every table, all of it recognisable by `mark` (names, towns, notes).
-export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes", "tip_answers", "beta_days", "beta_feedback"];
+export const TABLES = ["trips", "vehicles", "options", "settings", "packing_items", "clothing_rules", "check_templates", "skipped_stations", "legs", "stays", "weather_days", "trip_items", "trip_checks", "town_work", "trip_undo", "tips", "road_fixes", "tip_answers", "tip_messages", "beta_days", "beta_feedback"];
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 export const JPEG = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
 export const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -54,11 +54,14 @@ export async function seed(sql, rider, b, mark) {
       if (told) await tx`update travel.beta_days set answers = ${tx.json([{ k: "help", q: "What worked well?", a: `${mark}-Ride` }])}, sent_at = now() where rider_id = ${rider} and day = ${day(-1)}`;
       await tx`insert into travel.beta_feedback (rider_id, form, answers) values (${rider}, 'first', ${tx.json([{ k: "wrong", q: "What went wrong, or annoyed you?", a: `${mark}-Feedback` }])})`;
     }
+    const [{ talk }] = await tx`select to_regclass('travel.tip_messages') is not null as talk`; // not there in a database of before 0041
+    if (talk) await tx`delete from travel.tip_messages where rider_id = ${rider}`;
     // Tips: waiting for a check (with a photo), only a spot, not shared, and approved.
     for (const [i, [type, status, fuelStatus]] of [["food", "new", null], [null, "new", null], ["road", "rejected", null], ["fuel", "approved", "closed"]].entries()) {
       await tx`insert into travel.tips (id, client_id, lat, lon, place, type, fuel_status, note, status, rider_id) values (${b + 1 + i}, ${uuid(b + 1 + i)}, -27.2, 28.2, ${status === "approved" ? "Shared place" : `${mark}-Tip place ${status}`}, ${type}, ${fuelStatus}, ${status === "approved" ? "Shared note" : `${mark}-Tip note ${type} ${status}`}, ${status}, ${rider})`;
       await tx`insert into travel.tip_photos (tip_id, data) values (${b + 1 + i}, ${JPEG})`;
     }
+    if (talk) await tx`insert into travel.tip_messages (tip_id, rider_id, about, from_admin, author, body) values (${b + 1}, ${rider}, ${`${mark}-Tip`}, true, 'Ada', ${`${mark}-Question`})`;
   });
 }
 /** Everything a rider has, as one text, to see whether anything changed. */

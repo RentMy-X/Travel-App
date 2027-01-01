@@ -14,7 +14,8 @@ import { useUnits } from "./UnitsProvider";
 
 const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
-export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string }) {
+/** `href`: a screen that this row opens instead of the tip itself. */
+export function TipRow({ tip, sub, tag, href }: { tip: Tip; sub: string; tag?: string; href?: string }) {
   // Another rider's tip opens on a screen of its own, to agree with or dispute.
   const own = tip.mine !== false, path = usePathname();
   const body = (
@@ -23,6 +24,7 @@ export function TipRow({ tip, sub, tag }: { tip: Tip; sub: string; tag?: string 
         // eslint-disable-next-line @next/next/no-img-element
         right={tip.has_photo ? <img src={`/api/tips/${tip.id}/photo`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-line object-cover" /> : undefined} />
   );
+  if (href) return <Link href={href} className="row">{body}</Link>;
   return own ? <button type="button" className="row" onClick={() => openTip({ ...tip, station: tip.radius_m !== 300 })}>{body}</button> : <Link href={`/tips/${tip.id}?back=${encodeURIComponent(path)}`} className="row">{body}</Link>;
 }
 
