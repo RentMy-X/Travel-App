@@ -1,7 +1,7 @@
 import type { ItemChange } from "@/app/actions";
 import { UNCATEGORIZED } from "./packing";
 
-type Was = { cond?: string; cond_value?: string | null; days_per_item?: number | null; accommodations?: string[] };
+type Was = { cond?: string; cond_value?: string | null; days_per_item?: number | null; accommodations?: string[]; /** false: only with a support vehicle */ bike_ok?: boolean };
 const whole = (n: unknown) => Math.max(0, Math.round(Number(n) || 0));
 
 /** What the choices on an item's screens become in the database, or what is wrong with them. The same for something new and something that is there. */
@@ -35,5 +35,8 @@ export function ruleFields(c: ItemChange, was: Was, clothes: boolean): { error?:
     const rest = (was.accommodations ?? []).filter((a) => a !== "Camping");
     Object.assign(v, { border: c.trips.border, bike_ok: !c.trips.support, accommodations: c.trips.camping ? [...rest, "Camping"] : rest });
   }
+  // Only packed with a support vehicle: then it goes in the vehicle (Jesse, Jan 1).
+  const vehicleOnly = !clothes && (c.trips ? c.trips.support : was.bike_ok === false);
+  if (vehicleOnly && (c.trips || c.onBike != null)) v.default_location = "bag";
   return { v };
 }

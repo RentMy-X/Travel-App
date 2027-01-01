@@ -102,5 +102,9 @@ no({ c2: { "At least": "2" } }, /together with One lasts/); no({ i1: { Weather: 
 no({ i1: { Important: "maybe" } }, /not Yes or No/); no({ i1: { Name: "#NAME?" } }, /couldn't work this out/); no({ i1: { List: "Ours" } }, /not a list/); no({ i4: { Activities: "Camping" } }, /column of its own/); no({ d1: { "On the list": "No" } }, /delete the row/);
 no({ i1: { Name: "shirts" } }, /same name as row/); no({ i1: { Name: "Old" } }, /not in the file/, { drop: ["i6"] }); no({}, /same name as row/, { add: [{ Name: "New", Heading: "Tools" }, { Name: "new", Heading: "Tools" }] }); no({}, /Clothing can't be on the Default list/, { add: [{ List: "Default list", Name: "Vest", Heading: "Clothing" }] }); no({}, /not both/, { add: [{ Name: "Vest", Heading: "Clothing", "One lasts": "1", "How many": "2" }] });
 no({ d1: { Name: "Hat(s)" } }, /same name/); assert.equal(no({ i2: { Important: "?" } }, /Important/).problems[0].row, 3);
+// Only with a support vehicle: in the vehicle.
+no({ i3: { "Stays on the bike": "Yes" } }, /goes in the vehicle/); no({ i1: { "Only with support vehicle": "Yes", "Stays on the bike": "Yes" } }, /goes in the vehicle/);
+assert.deepEqual(one({ i2: { "Only with support vehicle": "Yes" } }).set, { bike_ok: false, default_location: "bag" });
+assert.deepEqual(one({ i3: { "Only with support vehicle": "", "Stays on the bike": "Yes" } }).set, { bike_ok: true, default_location: "bike" });
 assert.equal(cellsOf(LIST[7], km).qty, "1");
 console.log("The packing list goes to a spreadsheet and back.");
