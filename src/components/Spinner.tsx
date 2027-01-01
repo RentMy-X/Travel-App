@@ -9,4 +9,4 @@ export function Busy({ children }: { children: React.ReactNode }) {
 }
 
 /** Where a map comes, until it is there. */
-export const MapLoading = ({ className }: { className: string }) => <div role="status" aria-label="Loading the map" className={`flex items-center justify-center bg-line text-muted ${className}`}><Spinner className="!size-7 !border-[3px]" /></div>;
+export const MapLoading = ({ className }: { className: string }) => <div role="status" className={`flex items-center justify-center gap-2.5 bg-line text-[15px] font-semibold text-muted ${className}`}><Spinner className="!size-5 !border-[3px] text-sea" />Loading the map…</div>;

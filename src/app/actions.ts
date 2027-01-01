@@ -28,6 +28,7 @@ import { dayNo, endKey, stopsAhead } from "@/lib/tripSteps";
 import { appNight, destination } from "@/lib/newTowns";
 import { loadTips, tipOpts } from "@/lib/tipsDb";
 import { openedTip } from "@/lib/tipAnswers";
+import { myTalk, tipAbout, unanswered } from "@/lib/tipQuestions";
 import { DISPUTE, type DisputeReason } from "@/lib/tips";
 import { loadFixes } from "@/lib/roadsDb";
 import { stretchOf, surfaceOf } from "@/lib/surface";
@@ -2060,6 +2061,27 @@ export async function answerTip(id: number, agrees: boolean, reason?: DisputeRea
       on conflict (tip_id, rider_id) do update set agrees = excluded.agrees, reason = excluded.reason, note = excluded.note`;
   } catch (e) {
     if ((e as { code?: string }).code === "42501") return { error: "This tip is no longer shared." }; // taken away a moment ago
+    throw e;
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** The rider answers an admin's question about their own tip, and may change what the tip says with it (Jesse, Jan 1 2027). */
+export async function answerQuestion(id: number, answer: string, note: string): Promise<{ error?: string }> {
+  const talk = await myTalk(Number(id)), text = String(answer ?? "").trim().slice(0, 1000), words = String(note ?? "").trim().slice(0, 2000);
+  if (!talk || talk.tip.status !== "new" || !unanswered(talk.messages)) return { error: "This question is no longer open." };
+  if (!text) return { error: "Write your answer first." };
+  const { tip } = talk, rider = await me();
+  if (tip.type === "other" && !words && !tip.has_photo) return { error: "Write what other riders should know." };
+  try {
+    await sql.begin(async (tx) => {
+      await tx`insert into travel.tip_messages (tip_id, about, from_admin, body) values (${tip.id}, ${tipAbout(tip)}, false, ${text})`;
+      // Also when the words stay the same: an admin who has the tip open must see the answer first.
+      await tx`update travel.tips set note = ${words}, updated_at = now() where id = ${tip.id} and rider_id = ${rider} and status = 'new'`;
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "42501") return { error: "This question is no longer open." }; // approved or declined a moment ago
     throw e;
   }
   revalidatePath("/", "layout");
