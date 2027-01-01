@@ -17,12 +17,14 @@ const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
 const sql = postgres(`postgres://postgres@${PG}/${NAME}`, { onnotice() {} });
 // Two riders per phone size, with the same trips, so that two halves can run side by side; and one who is new.
+const RIDDEN = "2027-02-15"; // the day before the clock of this test
 const SIZES = [[2, "small", 360, 640], ...(SHOTS ? [[3, "common", 390, 780]] : [])], more = (id) => id + 2, fresh = (id) => id + 4;
 for (const id of SIZES.flatMap(([id]) => [id, more(id)])) {
-  await sql`insert into travel.riders (id, name, welcome, joined_at) values (${id}, 'Thabo', 'done', now())`;
+  await sql`insert into travel.riders (id, name, welcome, joined_at) values (${id}, 'Thabo', 'done', '2027-01-05')`;
   await sql`insert into travel.agreements (rider_id, version, wording) values (${id}, 999, 'For the test'), (${id}, -1, 'For the test')`;
   await sql`insert into travel.sessions (token, rider_id, seen_on) values (${createHash("sha256").update(token(id)).digest("hex")}, ${id}, '2027-02-16')`;
   await seed(sql, id, id * 1000, "T");
+  await sql`insert into travel.beta_days (rider_id, day, rode, gpx) values (${id}, ${RIDDEN}, true, true)`;
   await sql`delete from travel.options where rider_id = ${id}`;
   await sql`insert into travel.options (type, value, sort, rider_id) select type, value, sort, ${id} from travel.options where rider_id = 1`;
   await sql`delete from travel.beta_feedback where rider_id = ${id}`; await sql`delete from travel.tips where rider_id = ${id} and id <> ${id * 1000 + 4}`;
@@ -83,7 +85,7 @@ async function screen([rider, size, width, height], path, body, near = STATIONS)
         return { under: Math.max(0, ...[...main.querySelectorAll("button")].filter((e) => !e.closest("details:not([open]) > :not(summary)")).map((e) => e.getBoundingClientRect().bottom)) - nav, low: Math.max(...y.map((b) => b.bottom)) - (page ? top([...document.querySelectorAll("nav, main ~ .fixed.inset-x-0")]) : innerHeight), high: (head?.bottom ?? 0) - Math.min(...y.map((b) => b.top)), top: head && Math.round(head.top), bare: !page || !document.querySelector("nav") };
       }, only);
       for (const [n, t] of [[r.low, "below the edge"], [r.under, "of a button under the round one"], [r.high - 1, "behind the heading"]]) if (n > 0) wrong.push(`${what}, ${size}: ${Math.ceil(n)} ${t}`);
-      if (r.top != null) assert.equal(r.top, r.bare ? 0 : 44, `${what}: the heading is in the wrong place`);
+      if (r.top != null) assert.equal(r.top, r.bare && !path.startsWith("/beta-test/") ? 0 : 44, `${what}: the heading is in the wrong place`);
     },
   };
   try { await body(s, rider * 1000); assert.deepEqual(errors, []); } catch (e) { e.message = `${path} (${size}): ${e.message}`; await p.screenshot({ path: `/tmp/onescreen-fail-${wrong.length}.png` }); wrong.push(e.message); }
@@ -97,6 +99,12 @@ const feedback = async (s, o) => {
   await s.p.locator("textarea").fill("Nothing"); await s.fits("questionnaire 4"); await s.tap("Next"); assert.equal(await s.p.locator("textarea").inputValue(), ""); await s.fits("questionnaire 5"); await s.tap("Next");
   await s.tap("Maybe"); await s.fits("questionnaire 6"); await s.tap("Next"); await s.tap("Up to R80"); await s.fits("questionnaire 7"); await s.tap("Send"); await s.p.getByText(/^Thank you, your feedback was sent/).waitFor();
   const [f] = await sql`select answers from travel.beta_feedback where rider_id = ${o / 1000}`; assert.equal(f.answers.map((a) => [a.a].flat().join("+")).join("|"), "Easy|Well|Fuel stops+Packing list|Nothing||Maybe|Up to R80");
+};
+/** The three questions about a riding day, with all options there are, and the warning. */
+const ride = async (s, o) => {
+  await s.p.getByText("How long did the ride take, compared with the app?").waitFor(); await s.fits("ride 1"); await s.tap("I have no feedback"); await s.says("Without feedback, this day won't count"); await s.fits("ride warning"); await s.tap("Give feedback"); await s.tap("Longer"); await s.tap("Next");
+  await s.tap("Making or exporting the GPX file"); await s.fits("ride 2"); await s.tap("Next"); await s.p.locator("textarea").fill("Too short"); await s.tap("Send"); await s.says("Please write at least 40 characters."); await s.fits("ride 3"); await s.p.locator("textarea").fill("The pumps were closed, so I had to ride back to refuel."); await s.tap("Send"); await s.p.getByText(/^Thank you, this day counts/).waitFor();
+  const r = await one(sql`select answers from travel.beta_days where rider_id = ${o / 1000} and answers is not null and gpx`); assert.equal(r.answers.map((a) => [a.a].flat().join("+")).join("|"), "Longer|Making or exporting the GPX file|The pumps were closed, so I had to ride back to refuel.");
 };
 const sleep = async (s, o) => {
   const acts = async () => (await sql`select activities a from travel.trips where id = ${o + 1}`)[0].a, sleeps = async () => (await sql`select accommodation a from travel.stays where trip_id = ${o + 1} order by seq`).map((x) => x.a);
@@ -227,7 +235,7 @@ const start = async (s, o) => {
   await s.tap("Not sure? Work it out"); await s.p.getByLabel("Tank size, litres").fill("17"); await s.p.getByLabel("Km per litre").fill("24"); await s.p.getByText("400 km").waitFor(); await s.fits("first bike 2 not sure"); await s.tap("Close"); await s.p.getByText("320 km").waitFor(); await next(s); await s.fits("first bike 3"); await s.tap("Save my bike"); await s.p.getByText("Your bike is ready").waitFor(); await s.fits("bike ready");
   const v = await one(sql`select name, max_km::int m, refuel_km::int r from travel.vehicles where rider_id = ${who}`); assert.deepEqual({ ...v }, { name: "Honda CB500X", m: 400, r: 320 });
 };
-const join = async (s) => { await s.fits("join"); };
+const join = async (s) => { await s.fits("join 1"); await s.tap("Next"); await s.p.getByLabel("Password, at least 10 characters").waitFor(); await s.fits("join 2"); await s.tap("Back"); await s.says("What others can see"); };
 const rest = async ([id, ...z]) => { const m = more(id), o = m * 1000, t = `/trips/${o + 1}`; let c = 0;
   const side = async (parts) => { let k = 0; for (const [who, path, body] of parts) k += await screen([who, ...z], path, body); return k; };
   for (const k of await Promise.all([
@@ -238,7 +246,7 @@ const rest = async ([id, ...z]) => { const m = more(id), o = m * 1000, t = `/tri
   return c; };
 try {
   const n = (await Promise.all(SIZES.flatMap((z) => [rest(z), (async () => { const o = z[0] * 1000; let c = 0;
-    for (const part of [["/beta-test/last", feedback], [`/trips/${o + 1}/details`, sleep], [`/trips/${o + 1}/add?do=stop`, stop(false)], [`/trips/${o + 3}/add?do=stop`, stop(true)], [`/trips/${o + 1}`, tip], ["/", plainTip, []], [`/tips/${more(z[0]) * 1000 + 4}`, opened]]) c += await screen(z, ...part);
+    for (const part of [[`/beta-test/ride/${RIDDEN}`, ride], ["/beta-test/last", feedback], [`/trips/${o + 1}/details`, sleep], [`/trips/${o + 1}/add?do=stop`, stop(false)], [`/trips/${o + 3}/add?do=stop`, stop(true)], [`/trips/${o + 1}`, tip], ["/", plainTip, []], [`/tips/${more(z[0]) * 1000 + 4}`, opened]]) c += await screen(z, ...part);
     return c; })()]))).reduce((a, b) => a + b);
   assert.deepEqual(wrong, []);
   console.log(`${n} screens fit without scrolling`);

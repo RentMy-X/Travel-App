@@ -87,6 +87,8 @@ await act(TESTER, "sendFeedback", ["first", {}], "/beta-test/first"); await act(
 
 // ---------- The first riding day, not answered ----------
 await at("2027-01-08T09:00:00+02:00");
+await sql`update travel.riders set joined_at = '2027-01-01' where id = ${TESTER}`; r = await get(TESTER, "/"); ok(r.text.includes("New: short feedback on each riding day") && !r.text.includes("already confirmed") && !asks(r), "a rider from before the rule isn't told, or reads about days they haven't confirmed");
+await act(TESTER, "seenRideRule", []); await act(TESTER, "seenRideRule", []); ok(!(await get(TESTER, "/")).text.includes("New: short feedback"), "the notice about the rule comes back");
 r = await get(TESTER, "/trips/2001/today"); ok(asks(r) === "2027-01-08", "today's ride doesn't ask");
 ok(await days() === "2027-01-08 true null", `the opened route isn't noted (${await days()})`);
 if (SHOTS) await shot("0-morning", TESTER, "/trips/2001/today", "2027-01-08T09:00:00+02:00", async (p) => ok(!(await p.getByText("Did you ride today?").count()), "asks in the morning"));
@@ -98,6 +100,38 @@ await sql`delete from travel.beta_days where day = '2027-01-09'`;
 r = await get(TESTER, "/"); ok(asks(r) === "2027-01-09,2027-01-08", `My Trips asks for the wrong days (${asks(r)})`);
 await act(TESTER, "answerRide", ["2027-01-09", false]); await act(TESTER, "answerRide", ["2027-01-09", true]);
 ok(await days() === "2027-01-08 true null, 2027-01-09 false true", `an answer can't be put right (${await days()})`);
+// A Yes alone doesn't count: only the feedback does.
+const GOOD = { time: "Longer", wrong: ["Refueling"], help: "  Trompsburg's pumps were <b>closed</b>, so I had to ride back to refuel. " }, count = async () => (await get(ADMIN, "/admin/beta")).text.match(/(\d) of 2 days ridden/)?.[1];
+r = await get(TESTER, "/"); ok(r.text.includes("Your ride today doesn't count yet") && r.text.includes("You have until Tue 12 Jan") && r.text.includes("1 of 3 done"), "a day without feedback isn't asked about");
+ok(await count() === "0", "a Yes without feedback counts");
+r = await get(TESTER, "/trips/2001/today"); ok(r.text.includes("Your ride today doesn't count yet") && r.text.includes("/beta-test/ride/2027-01-09?trip=2001"), "today's ride doesn't ask for the feedback");
+r = await get(TESTER, "/beta-test/ride/2027-01-09"); ok(r.text.includes("How long did the ride take") && !r.text.includes("GPX") && /Question 1 of 3\. \S+ to /.test(r.text), "the questions about a day are wrong");
+for (const day of ["2027-01-08", "2027-01-07"]) { await act(TESTER, "sendRideFeedback", [day, GOOD]); ok(!(await sql`select 1 from travel.beta_days where answers is not null`).length, `feedback is taken for a day without a Yes (${day})`); }
+for (const [n, x] of [[1, {}], [1, { ...GOOD, time: "Never" }], [2, { ...GOOD, wrong: [] }], [2, { ...GOOD, wrong: ["Nothing", "The route"] }], [2, { ...GOOD, wrong: ["Making or exporting the GPX file"] }], [3, { ...GOOD, help: "All good" }], [3, { ...GOOD, help: `a${" ".repeat(60)}b` }]]) { r = await act(TESTER, "sendRideFeedback", ["2027-01-09", x]); ok(r.text.includes(`"missing":${n}`), `feedback that isn't complete is taken (${JSON.stringify(x)})`); }
+ok(await count() === "0", "feedback that isn't complete counts");
+await sql`update travel.beta_days set gpx = true where day = '2027-01-09'`; ok((await get(TESTER, "/beta-test/ride/2027-01-09")).text.includes("Making or exporting the GPX file"), "a rider who saved the route file isn't asked about it");
+await shot("20-time", TESTER, "/beta-test/ride/2027-01-09", "2027-01-09T16:00:00+02:00", async (p) => { await p.getByRole("button", { name: "Longer" }).click(); });
+await shot("21-wrong", TESTER, "/beta-test/ride/2027-01-09", "2027-01-09T16:00:00+02:00", async (p) => { await p.getByRole("button", { name: "Longer" }).click(); await p.getByRole("button", { name: "Next", exact: true }).click(); await p.getByRole("button", { name: "Nothing" }).click(); await p.getByRole("button", { name: "Refueling" }).click(); ok(await p.locator("button[aria-pressed=true]").count() === 1, "Nothing stays picked beside something else"); });
+await shot("23-warning", TESTER, "/beta-test/ride/2027-01-09", "2027-01-09T16:00:00+02:00", async (p) => { await p.getByRole("button", { name: "Longer" }).click(); await p.getByRole("button", { name: "I have no feedback" }).click(); await p.getByRole("button", { name: "Give feedback" }).click(); ok(await p.locator("button[aria-pressed=true]").count() === 1, "the warning loses what was filled in"); await p.getByRole("button", { name: "I have no feedback" }).click(); });
+await shot("24-reminder", TESTER, "/", "2027-01-09T16:00:00+02:00", async (p) => { await p.getByRole("link", { name: "Give feedback" }).click(); await p.waitForURL(/ride/); await p.getByRole("button", { name: "I have no feedback" }).click(); await p.getByRole("button", { name: "Leave it for now" }).click(); await p.waitForURL((u) => u.pathname === "/"); ok(!(await sql`select 1 from travel.beta_days where answers is not null`).length, "no feedback counts"); });
+if (SHOTS) await shot("22-help", TESTER, "/beta-test/ride/2027-01-09?trip=2001", "2027-01-09T16:00:00+02:00", async (p) => {
+  const next = () => p.getByRole("button", { name: "Next", exact: true }).click(); await p.getByRole("button", { name: "Longer" }).click(); await next(); await p.getByRole("button", { name: "Refueling" }).click(); await next(); await p.locator("textarea").fill("Too short"); await p.getByRole("button", { name: "Send" }).click(); ok(await p.getByText("Please write at least 40 characters.").count() === 1, "a short text isn't pointed out"); await p.locator("textarea").fill("Trompsburg's pumps were closed, so I had to ride back to refuel."); });
+// The way out "I didn't actually ride", and the change back: that asks for the feedback again.
+r = await act(TESTER, "answerRide", ["2027-01-09", false]); ok(r.text.includes('"ask":false') && !(await get(TESTER, "/")).text.includes("count yet"), "a day that wasn't ridden asks for feedback"); r = await act(TESTER, "answerRide", ["2027-01-09", true]); ok(r.text.includes('"ask":true') && await count() === "0", "'I did ride' goes around the questions");
+await act(TESTER, "sendRideFeedback", ["2027-01-09", GOOD]); await act(TESTER, "sendRideFeedback", ["2027-01-09", { ...GOOD, time: "Shorter" }]);
+ok((await sql`select answers from travel.beta_days where day = '2027-01-09'`)[0].answers.map((a) => [a.a].flat().join("+")).join("|") === "Longer|Refueling|Trompsburg's pumps were <b>closed</b>, so I had to ride back to refuel.", "the feedback on a day is saved wrong, or twice");
+r = await get(TESTER, "/beta-test/ride/2027-01-09"); ok(r.text.includes("Thank you, this day counts. That is 1 of 2 riding days."), "no thank-you after the feedback");
+// An admin takes the day off the count; the rider sees why and writes again.
+r = await act(TESTER, "takeDayOff", [TESTER, "2027-01-09", "x"]); ok(r.text.includes("Only an admin") || await count() === "1", "a rider takes a day off the count"); ok(await count() === "1", "a rider changed the count");
+r = await act(ADMIN, "takeDayOff", [TESTER, "2027-01-09", "  "]); ok(r.text.includes("Say why"), "a day is taken off without a reason"); r = await act(ADMIN, "takeDayOff", [TESTER, "2027-01-08", "x"]); ok(r.text.includes("no longer there"), "a day without feedback is taken off");
+await act(ADMIN, "takeDayOff", [TESTER, "2027-01-09", "We couldn't read your feedback."]); ok(await count() === "0", "a day that was taken off still counts"); await act(ADMIN, "takeDayOff", [TESTER, "2027-01-09", null]); ok(await count() === "1", "a day can't be put back");
+await shot("25-admin-day", ADMIN, `/admin/beta/${TESTER}`, "2027-01-09T16:00:00+02:00", async (p) => { await p.getByRole("button", { name: "Don't count this day" }).click(); });
+await act(ADMIN, "takeDayOff", [TESTER, "2027-01-09", "We couldn't read your feedback."]);
+await sql`update travel.beta_days set off_at = '2027-01-09T12:00:00Z' where off_at is not null`; // the database has its own clock
+await act(TESTER, "answerRide", ["2027-01-09", false]); r = await act(TESTER, "answerRide", ["2027-01-09", true]); ok(r.text.includes('"ask":true') && await count() === "0", "changing the answer puts a day back on the count");
+r = await get(TESTER, "/"); ok(r.text.includes("Your ride today was taken off the count") && r.text.includes("Reason: We couldn't read your feedback.") && r.text.includes("Write it again by Sat 16 Jan"), "the rider isn't told that a day was taken off");
+await shot("26-taken-off", TESTER, "/", "2027-01-09T16:00:00+02:00");
+await act(TESTER, "sendRideFeedback", ["2027-01-09", GOOD]); ok(await count() === "1" && !(await get(TESTER, "/")).text.includes("taken off"), "better feedback doesn't count");
 await shot("2-my-trips", TESTER, "/", "2027-01-09T16:00:00+02:00");
 await shot("3-beta-test", TESTER, "/beta-test", "2027-01-09T16:00:00+02:00");
 r = await get(TESTER, "/"); ok(r.text.includes("1 of 3 done") && !r.text.includes("How were your first rides?"), "one day gives a tick, or the questionnaire");
@@ -113,23 +147,35 @@ r = await get(ADMIN, `/admin/rider/${OTHER}`); ok(!r.text.includes("piet@") && r
 await sql`insert into travel.agreements (rider_id, version, wording) values (${OTHER}, -1, 'For the test')`;
 ok(!/Last opened|days ago/.test((await get(TESTER, `/admin/rider/${OTHER}`)).text), "a rider sees when somebody last opened the app");
 await shot("12-rider", ADMIN, `/admin/rider/${OTHER}`, "2027-01-09T16:00:00+02:00"); await shot("13-account", TESTER, "/settings/account", "2027-01-09T16:00:00+02:00"); await shot("14-privacy", TESTER, "/privacy", "2027-01-09T16:00:00+02:00");
-ok(!/THABO|2027-01/.test((await get(ADMIN, `/admin/beta/${TESTER}`)).text), "an admin sees where or when a tester rode");
+r = await get(ADMIN, `/admin/beta/${TESTER}`); ok(!r.text.includes("THABO") && r.text.includes("Sat 9 Jan") && r.text.includes("&lt;b&gt;closed"), "an admin sees where a tester rode, or not their feedback");
 
 // ---------- Both days done ----------
-r = await act(TESTER, "answerRide", ["2027-01-08", true]); ok(/"ridden":2/.test(r.text), "the second day isn't counted");
+await act(TESTER, "answerRide", ["2027-01-08", true]); await act(TESTER, "sendRideFeedback", ["2027-01-08", { time: "About the same", wrong: ["Nothing"], help: "The fuel stops were where the app said, and the road was quiet." }]);
+ok((await get(ADMIN, "/admin/beta/answers/ride")).text.includes("2 riding days with feedback"), "the feedback on riding days isn't shown together");
 r = await get(TESTER, "/"); ok(r.text.includes("2 of 3 done") && !asks(r) && r.text.includes("How were your first rides?"), "after two days: no tick, still asks, or no questionnaire");
 await shot("4-first", TESTER, "/beta-test/first", "2027-01-09T16:00:00+02:00", async (p) => {
-  await p.getByRole("button", { name: "About right" }).click(); for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Next", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(500);
+  await p.setViewportSize({ width: 360, height: 640 }); ok((await p.getByRole("button", { name: "Later" }).boundingBox()).y < 600, "the first questionnaire doesn't fit on a small phone"); await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByRole("button", { name: "Just arrived" }).click(); for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Next", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(500);
   ok(await p.getByText("Question 2 has no answer yet.").count() === 1, "a missing answer isn't pointed out"); });
-r = await act(TESTER, "sendFeedback", ["first", { days: "About right", fuel: "Something else" }], "/beta-test/first"); ok(/"missing":2/.test(r.text), "an answer that isn't there is taken");
+r = await act(TESTER, "sendFeedback", ["first", { booked: ["Just arrived"], packed: "Something else" }], "/beta-test/first"); ok(/"missing":2/.test(r.text), "an answer that isn't there is taken");
 r = await act(TESTER, "sendFeedback", ["last", {}], "/beta-test/first"); ok(/closed/.test(r.text), "the last questionnaire is open in January");
-await act(TESTER, "sendFeedback", ["first", { days: "About right", fuel: "Not everywhere", wrong: "  The station in Trompsburg <b>was closed</b> on Sunday. " }], "/beta-test/first");
-await act(TESTER, "sendFeedback", ["first", { days: "Too long", fuel: "Not everywhere" }], "/beta-test/first");
-ok((await sql`select answers from travel.beta_feedback`).map((x) => x.answers.map((a) => a.a).join("|")).join() === "About right|Not everywhere|The station in Trompsburg <b>was closed</b> on Sunday.", "the feedback is saved wrong, or twice");
+await act(TESTER, "sendFeedback", ["first", { booked: ["Just arrived", "Made up"], packed: "Partly", other: "  Booking.com <b>for hotels</b>. " }], "/beta-test/first");
+await act(TESTER, "sendFeedback", ["first", { booked: ["Just arrived"], packed: "No" }], "/beta-test/first");
+ok((await sql`select answers from travel.beta_feedback`).map((x) => x.answers.map((a) => a.a).join("|")).join() === "Just arrived|Partly|Booking.com <b>for hotels</b>.", "the feedback is saved wrong, or twice");
 r = await get(TESTER, "/"); ok(r.text.includes("2 of 3 done") && !r.text.includes("How were your first rides?"), "the short questionnaire gives the third tick, or stays");
 await shot("5-admin-tester", ADMIN, `/admin/beta/${TESTER}`, "2027-01-09T16:00:00+02:00");
-r = await get(ADMIN, `/admin/beta/${TESTER}`); ok(r.text.includes("&lt;b&gt;") && !/THABO|2027-01/.test(r.text) && !r.text.includes("Remind with"), "an admin sees too much, or a reminder with nothing to do");
+r = await get(ADMIN, `/admin/beta/${TESTER}`); ok(r.text.includes("&lt;b&gt;for hotels") && !r.text.includes("THABO") && !r.text.includes("Remind with"), "an admin sees too much, or a reminder with nothing to do");
 ok((await get(ADMIN, `/admin/beta/${OTHER}`)).text.includes("wa.me/?text="), "no reminder for a rider without a trip");
+
+// ---------- Too late for a day, and a rider from before the rule ----------
+await sql`delete from travel.beta_days where day = '2027-01-08'`; await sql`update travel.beta_days set answers = null where day = '2027-01-09'`; await sql`delete from travel.settings where key = 'ride_rule_seen'`;
+await at("2027-01-10T10:00:00+02:00"); r = await get(TESTER, "/"); ok(r.text.includes("For days you've already confirmed, you can do that until Tue 12 Jan"), "the notice doesn't name the last day"); await shot("27-rule", TESTER, "/", "2027-01-10T10:00:00+02:00", async (p) => { ok(await p.getByRole("button", { name: "Later" }).count() === 1, "the notice has no Later"); });
+await act(TESTER, "seenRideRule", []); ok(asks(await get(TESTER, "/")) === "2027-01-08", "a day from before the rule can't be confirmed until 10 January");
+await at("2027-01-12T20:00:00+02:00"); r = await get(TESTER, "/"); ok(r.text.includes("Your ride on Sat 9 Jan doesn't count yet") && asks(r) === "2027-01-11", `the last day for feedback is wrong (${asks(r)})`); await act(TESTER, "answerRide", ["2027-01-11", false]);
+await shot("28-beta-days", TESTER, "/beta-test", "2027-01-12T20:00:00+02:00");
+await at("2027-01-13T06:00:00+02:00"); r = await get(TESTER, "/"); ok(!r.text.includes("count yet"), "a day still asks after the last day"); r = await act(TESTER, "sendRideFeedback", ["2027-01-09", GOOD]); ok(r.text.includes("too late") && await count() === "0", "late feedback counts");
+ok((await get(TESTER, "/beta-test")).text.includes("no feedback, so it doesn't count") && (await get(ADMIN, `/admin/beta/${TESTER}`)).text.includes("No feedback, so this day doesn't count"), "a late day isn't explained");
+await sql`insert into travel.beta_days (rider_id, day, rode) values (${TESTER}, '2027-01-08', true)`; await sql`update travel.beta_days set answers = '[{"k":"help","q":"x","a":"y"}]' where day < '2027-01-10'`;
 
 // ---------- The trip is deleted: what was done stays ----------
 await sql`delete from travel.trips where id = 2001`;
@@ -157,7 +203,7 @@ ok(!(await get(TESTER, "/")).text.includes("Beta test:") && (await get(ADMIN, "/
 ok((await get(ADMIN, `/admin/rider/${OTHER}`)).text.includes("Last opened"), "after the test the admin no longer sees when riders last opened the app");
 
 // ---------- The new version before the change of the database ----------
-await sql`drop function travel.beta_test(date)`; await sql`drop table travel.beta_days, travel.beta_feedback`;
+await sql`drop function travel.beta_test(date), travel.beta_progress(date), travel.beta_day_off(bigint, date, text)`; await sql`drop table travel.beta_days, travel.beta_feedback`;
 await at("2027-01-09T16:00:00+02:00");
 ok((await get(TESTER, "/")).text.includes("My Trips") && (await get(ADMIN, "/admin")).text.includes("Activity in the app") && (await get(ADMIN, "/admin/beta")).text.includes("NEXT_HTTP_ERROR_FALLBACK;404"), "the app needs the new tables");
 await browser?.close(); await at(null, false); server = undefined;

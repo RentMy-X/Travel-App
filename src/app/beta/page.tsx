@@ -58,9 +58,10 @@ function Offer({ full }: { full: Full }) {
         <p className={css.lead}>{one ? `It's still open for the first 75 riders who join from ${open}.` : "This is for the first 75 riders who join from South Africa and the first 75 from other countries."} Your free membership starts when the app officially opens. To get it, do these three things by 28 February 2027:</p>
         <ol>
           <li>Plan at least one real trip in the app</li>
-          <li>Ride at least two days, using the app</li>
-          <li>Give feedback in one or more short questionnaires</li>
+          <li>Ride at least two days using the app and give short feedback on each of those days</li>
+          <li>Answer one or more short questionnaires</li>
         </ol>
+        <p className={css.last}>The feedback on a riding day takes about a minute. You give it in the app, within 3 days after the ride.</p>
       </div>
     </section>
   );

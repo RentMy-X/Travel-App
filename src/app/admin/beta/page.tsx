@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import OpenList from "@/components/OpenList";
 import { RowLink, Screen, ScreenHead } from "@/components/Screen";
 import Tick from "@/components/Tick";
-import { BETA, finished, progress, stages, testers, ticks, type Tester } from "@/lib/beta";
-import { FORMS, type FormId } from "@/lib/betaForms";
+import { BETA, counts, finished, progress, stages, testers, ticks, type Tester } from "@/lib/beta";
+import { FORMS, RIDE_FORM, type FormId } from "@/lib/betaForms";
 import { PLACES } from "@/lib/offer";
 import { listPeople, offerFull } from "@/lib/signups";
 
@@ -23,11 +23,12 @@ const List = ({ id, title, list }: { id: string; title: string; list: Tester[] }
 /** Group 1 can earn the 6 free months, Group 2 joined after they were full (Jesse, Dec 31): names for admins only. How far the beta test is, and who has finished it. The three ticks per tester, and nothing about their trips (Jesse, Dec 28). */
 export default async function BetaTesters() {
   const all = await testers();
-  if (!all) notFound(); // not an admin, or not in the database yet: db/0033_beta_test.sql
+  if (!all) notFound(); // not an admin, or not in the database yet: db/0042_ride_feedback.sql
   const one = all.filter((t) => t.offer), two = all.filter((t) => !t.offer), full = await offerFull();
   const where = new Map((await listPeople())?.map((p) => [p.who, p.country]));
   const lives = (list: Tester[], part: "za" | "other" | null) => list.filter((t) => { const c = where.get(`r${t.id}`); return (c ? (c === "ZA" ? "za" : "other") : null) === part; }).length;
   const forms = (Object.keys(FORMS) as FormId[]).map((f) => [f, all.filter((t) => t.feedback[f]).length] as const);
+  const rides = all.reduce((n, t) => n + t.said.filter(counts).length, 0);
   return (
     <>
       <ScreenHead back="/admin" title="Beta test" sub="Trip planned, two days ridden, feedback given" />
@@ -66,6 +67,7 @@ export default async function BetaTesters() {
         )}
         <section>
           <h2 className="h2 mb-2">All answers together</h2>
+          <RowLink href="/admin/beta/answers/ride" title={RIDE_FORM.name} sub={rides ? `${rides} riding ${rides === 1 ? "day" : "days"} with feedback` : "No answers yet"} />
           {forms.map(([f, n]) => <RowLink key={f} href={`/admin/beta/answers/${f}`} title={FORMS[f].name} sub={n ? `${n} ${n === 1 ? "rider" : "riders"} answered` : "No answers yet"} />)}
         </section>
       </Screen>

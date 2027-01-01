@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Door, { Sand } from "@/components/Door";
 import DoorForm from "@/components/DoorForm";
-import { OFFER_FULL } from "@/lib/offer";
+import JoinSteps from "@/components/JoinSteps";
+import { OFFER_FULL, OFFER_RULE } from "@/lib/offer";
 import { readLink } from "@/lib/riders";
 
 export const dynamic = "force-dynamic";
@@ -31,11 +32,10 @@ export default async function Join({ params }: { params: Promise<{ token: string
   }
   return (
     <Door title={`Welcome, ${link.name}`} sub={`${link.by ?? "The admin"} invited you to join the beta testing group for this motorcycle trip planning app.`}>
-      {!link.offer && <p className="leading-snug">{OFFER_FULL}</p>}
-      <p className="leading-snug">You only create your account once.</p>
-      <DoorForm way={{ on: "join", token }} button="Create my account">
+      <JoinSteps token={token}>
+        <p className="leading-snug">{link.offer ? OFFER_RULE : OFFER_FULL}</p>
         <Sand title="What others can see"><p>Your trips, bikes and packing list are only for you. The app counts totals for all riders. An admin also sees your email address and when you last opened the app. Tips are shared without your name, after a check.</p></Sand>
-      </DoorForm>
+      </JoinSteps>
     </Door>
   );
 }

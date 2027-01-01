@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import { answerRide } from "@/app/accountActions";
 import type { OpenDay } from "@/lib/beta";
+import { useRouter } from "@/lib/useGo";
 import { useWork } from "@/lib/useWork";
 import { Problem } from "./Fields";
 import { Busy } from "./Spinner";
 
-/** "Did you ride today?", one day at a time. Today's question comes in the afternoon, also when the app was open all day. */
-export default function RideQuestion({ days, need }: { days: OpenDay[]; need: number }) {
+/** "Did you ride today?", one day at a time. A Yes goes on to the questions about that day, and only counts once those are sent. `trip`: on today's ride. Today's question comes in the afternoon, also when the app was open all day. */
+export default function RideQuestion({ days, trip }: { days: OpenDay[]; trip?: string }) {
   const [now, setNow] = useState(0);
-  const [said, setSaid] = useState<string | null>(null);
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean | null>(null);
   const [pending, work] = useWork();
@@ -26,11 +27,10 @@ export default function RideQuestion({ days, need }: { days: OpenDay[]; need: nu
     setError(null);
     const r = await answerRide(d!.day, rode);
     if ("error" in r) setError(r.error);
-    else setSaid(!rode ? null : r.ridden >= need ? `Thank you. Your ${need} riding days are done.` : `Thank you. That is ${r.ridden} of ${need} riding days.`);
+    else if (r.ask) router.push(`/beta-test/ride/${d!.day}${trip ? `?trip=${trip}` : ""}`);
   }); };
   return (
     <>
-      <div role="status" className="empty:hidden">{said && <p className="rounded-xl bg-[#dcfce7] px-3.5 py-3 text-[17px] font-semibold text-[#14532d]">{said}</p>}</div>
       <Problem>{error}</Problem>
       {d && (
         <section className="rounded-[18px] bg-sand p-[18px]">

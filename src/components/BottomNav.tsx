@@ -9,7 +9,8 @@ import Icon from "./Icon";
 export default function BottomNav() {
   const path = usePathname();
   // Inside a trip its own bar (TripBar) takes this place; planning a new one has its own button at the bottom.
-  if (isDoor(path) || path.startsWith("/preview") || path.startsWith("/trips/")) return null;
+  // The questions of the beta test need the room, so that they fit on a small phone.
+  if (isDoor(path) || path.startsWith("/preview") || path.startsWith("/trips/") || path.startsWith("/beta-test/")) return null;
   const tripsOn = path === "/";
   const settingsOn = path.startsWith("/settings") || path.startsWith("/admin");
   const side = (on: boolean) => `flex w-20 flex-col items-center gap-0.5 py-2 text-[13px] font-semibold ${on ? "text-sea-dark" : "text-muted"}`;
