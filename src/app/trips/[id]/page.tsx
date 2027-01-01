@@ -18,6 +18,7 @@ import TripTotals, { TripSub } from "@/components/TripTotals";
 import { sql } from "@/lib/db";
 import { daysBetween, fmtDay, fmtRange, isUndated, iso, today } from "@/lib/dates";
 import { tripTitles } from "@/lib/title";
+import { sleepWord } from "@/lib/sleeping";
 import { dayFacts, dayNo, dayPlaces, dayProblem, days, keptShort, nextStep, problemTag, restRuns, restTitle, short } from "@/lib/tripSteps";
 import { dayLimits, morningItems } from "@/lib/trips";
 import { tripWithWeather } from "@/lib/tripview";
@@ -139,7 +140,7 @@ export default async function Route({ params, searchParams }: { params: Promise<
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[17px] leading-snug font-semibold text-muted">{restTitle(l.to_place.name)}</span>
-                      <span className="block text-[15px] text-muted">{days(rest.days.length)}{stay?.fixed ? ", fixed" : ""}{stay?.accommodation ? `, ${stay.accommodation}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
+                      <span className="block text-[15px] text-muted">{days(rest.days.length)}{stay?.fixed ? ", fixed" : ""}{sleepWord(stay) ? `, ${sleepWord(stay)}` : ""}{temps(rest.days) && `, ${temps(rest.days)}`}</span>
                     </span>
                     <Icon name="next" size={18} className="text-[#8a8d90]" />
                   </Link>
