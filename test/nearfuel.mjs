@@ -72,7 +72,7 @@ assert.deepEqual([{ dest_fuel: false }, { dest_fuel: false, dest_near: null }, {
 console.log("✓ the planning");
 
 // ---------- The screens ----------
-const NAME = "nearfuel", PORT = 3231, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
+const NAME = "nearfuel", PORT = 3259, PG = "127.0.0.1:5544", URL0 = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS;
 const TOKEN = createHash("sha256").update(NAME).digest("base64url");
 const run = (...a) => execFileSync("test/db.sh", a, { stdio: "inherit" });
 run("start"); run("fresh", NAME);
