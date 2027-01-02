@@ -6,6 +6,7 @@ import type { Crossing } from "@/lib/borders";
 import { OTHER_APPS } from "@/lib/nav";
 import { viaKm, VISIT_TEXT } from "@/lib/visits";
 import { days, short, stopName } from "@/lib/tripSteps";
+import { fuelPlace, noFuelText } from "@/lib/nearFuel";
 import { daysBetween } from "@/lib/dates";
 import { inSpot, type Spot } from "@/lib/tips";
 import { stayDays } from "@/lib/fixedDays";
@@ -107,7 +108,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
     <BendList show={show}>
       {leg.from_place.visit && <StopRow icon="map" title={`Visiting: ${from}`}>Before you leave, {VISIT_TEXT[leg.from_place.visit]}</StopRow>}
       <StopRow icon="flag" title={OTHER_APPS ? <a href={mapsLink(leg.from_place)} target="_blank" rel="noreferrer">Start in {from}</a> : `Start in ${from}`}>
-        {f.start_used ? `No fuel in ${from}: you leave with about ${u.d(f.start_used)} already on this tank` : f.start_long_km ? null : "Full tank"}
+        {f.start_used && f.start_near ? u.say(`No fuel in ${from}. Fill up ${fuelPlace(f.start_near)} first, ${f.start_used} km away, if you haven't yet`) : f.start_used ? `No fuel in ${from}: you leave with about ${u.d(f.start_used)} already on this tank` : f.start_long_km ? null : "Full tank"}
         {f.start_long_km && <LongStretch km={f.start_long_km} start u={u} />}
       </StopRow>
       <BendSummary f={f} u={u} />
@@ -128,7 +129,7 @@ export default function DayStops({ leg, stay, base, start, blocked = [], borders
       {between(f.stops.length).map((o) => o.row)}
       <StopRow last icon={stay ? "bed" : "flag"} title={to} right={<NavigateIcon place={leg.to_place} label={to} />}>
         <p>{f.stops.length ? further(f.stops.length, f.final_gap_km) : `${u.d(f.route_km)}, no fuel stop needed`}{stay ? `, ${days(daysBetween(stay.check_in, stay.check_out), "night")}${sleepWord(stay) ? `, ${sleepWord(stay)}` : ""}` : ""}</p>
-        {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">No fuel found there</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
+        {f.dest_fuel === false ? <p className="font-semibold text-[#854d0e]">{noFuelText(f, "there", u)}</p> : f.dest_fuel === null ? null : <p>Fill up when you arrive</p>}
       </StopRow>
     </BendList>
     <SurfaceNote f={f} />

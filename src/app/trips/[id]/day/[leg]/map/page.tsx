@@ -22,7 +22,7 @@ export default async function BigDayMap({ params }: { params: Promise<{ id: stri
     <div className="fixed inset-x-0 top-[var(--beta-h)] bottom-[calc(var(--trip-bar-h)+env(safe-area-inset-bottom))] flex flex-col bg-paper">
       <ScreenHead back={back} title={[dayNo(start, leg.day), fmtDay(leg.day, { weekday: "short", day: "numeric", month: "long" }).replace(",", "")].filter(Boolean).join(", ")}
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}, ${u.d(f.route_km)}`} />
-      <DayMap legId={leg.id} line={f.line} stops={f.stops} choice={roadChoice(dayProblem(t, leg, await dayLimits()), f)}
+      <DayMap legId={leg.id} line={f.line} stops={f.stops} close={f.dest_near} choice={roadChoice(dayProblem(t, leg, await dayLimits()), f)}
         tips={tips.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} />
     </div>
   );

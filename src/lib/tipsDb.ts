@@ -1,3 +1,4 @@
+import { NEAR_FUEL_KM } from "./nearFuel";
 import { sql } from "./db";
 import { today } from "./dates";
 import { haversineKm } from "./geo";
@@ -41,7 +42,7 @@ export async function markDays(before: Tip[], after: Tip[], spots: { lat: number
     if (key(was) === key(now)) return false;
     const line = fuel.line ?? [];
     // The day's end: whether there is fuel decides the tank for the next day.
-    if (fuel.stops.some((s) => inSpot(s, now)) || near(TIP_KM, line.slice(-1))) return true;
+    if (fuel.stops.some((s) => inSpot(s, now)) || near(fuel.dest_fuel === false ? NEAR_FUEL_KM : TIP_KM, line.slice(-1))) return true;
     // A station that is back in use may be the better stop.
     return was.some((b) => !now.some((n) => n.lat === b.lat && n.lon === b.lon)) && near(2, line);
   }).map((l) => l.id);

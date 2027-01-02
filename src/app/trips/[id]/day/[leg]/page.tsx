@@ -64,7 +64,7 @@ export default async function Day({ params }: { params: Promise<{ id: string; le
         sub={`${short(leg.from_place.name)} to ${short(leg.to_place.name)}${f ? `, ${u.d(f.route_km)}${lim.hours ? `, about ${hoursText(lim.hours.total)} of riding` : ""}` : ""}${leg.via.filter((v) => v.side !== "past").map((v) => `, ${v.visit ? "visiting" : "through"} ${short(v.name)}`).join("")}`} />
       {/* What there is to decide comes before the map, so that all its answers are in view (Jesse, Dec 29). */}
       {problem && <div className="mx-auto max-w-xl px-5 pt-0.5 pb-3"><DayProblem key={problem} problem={problem} leg={leg} limit={lim} base={base} balance={balanceFor(t, leg.id, limitOf)} canMove={!!appNight(t, leg)} /></div>}
-      {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
+      {f && <div className="mx-auto max-w-xl"><DayMap full={`${base}/map`} legId={leg.id} line={f.line} stops={f.stops} close={f.dest_near} choice={choice} tips={here.map((x) => ({ lat: x.lat, lon: x.lon, label: tipTitle(x), scenic: x.type === "scenic" }))} /></div>}
       <Screen className={`space-y-4 ${about ? "!pt-2" : "!pt-4"} !pb-32`}>
         {about && <NotesLink text={about} />}
         {main && file}

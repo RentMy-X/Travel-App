@@ -93,7 +93,10 @@ export function needsPlan(l: Pick<Leg, "fuel" | "fuel_at" | "day" | "mode"> & Pa
   if (l.fuel.ferry && !l.fuel.ferry.decided && shortFerry(l.fuel.ferry) && l.day > today()) return true;
   // A long side road the app didn't look for yet.
   if (l.day > today() && l.mode !== "car" && maybeSide(l)) return true;
+  // Planned before the app looked further for fuel than the day's end.
+  if (l.fuel.dest_fuel === false && l.fuel.dest_near === undefined && l.day > today()) return true;
   const out = blockedOn(tips, l.day);
+  if (l.fuel.dest_near && inSpot(l.fuel.dest_near, out)) return true;
   return l.fuel.stops.some((s) => inSpot(s, out));
 }
 /** Changes with every fuel tip, so that a day is planned again for each one (see AutoPlan). */
