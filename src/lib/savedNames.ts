@@ -35,7 +35,7 @@ const differ = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(
 const place = <T extends Place>(p: T): T => ({ ...p, name: familiar(p.name, p) });
 
 function day(l: Named): Named {
-  const stops = (l.fuel?.stops ?? []) as Place[], at = [l.from_place, ...l.via, l.to_place, ...stops];
+  const stops = [...((l.fuel?.stops ?? []) as Place[]), ...(l.fuel?.dest_near ? [l.fuel.dest_near as Place] : [])], at = [l.from_place, ...l.via, l.to_place, ...stops];
   // Anything with a name and a place of its own is a town or a stop; the other texts of a plan are the app's own words.
   const walk = (v: unknown, key = ""): unknown => {
     if (typeof v === "string") return key === "vehicle" ? v : renameText(v, at);

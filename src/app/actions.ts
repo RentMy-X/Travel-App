@@ -13,6 +13,7 @@ import { edits, forgetEdits, GONE, owns } from "@/lib/own";
 import { me } from "@/lib/riders";
 import { crowKm, haversineKm, kmToLine } from "@/lib/geo";
 import { findPlaces } from "@/lib/search";
+import { filledAt, tankAfter } from "@/lib/nearFuel";
 import { nameStops, planFuel, roadOf, routeLine, townsNear, type FuelOpts, type TownOption } from "@/lib/fuel";
 import { ACCEPT_OVER_KM, FAR_KM, HOURS_SLACK, ownWrong, type Pace, RIDE_HOURS } from "@/lib/limits";
 import { rideClock } from "@/lib/hours";
@@ -913,29 +914,29 @@ export async function addCheck(tripId: number, text: string, remember: boolean) 
  * Km already on the tank when this day starts: the previous riding day's last stretch if it ended where no fuel was
  * found (Jesse, Dec 23), else 0 (full tank).
  */
-async function tankAtStart(legId: number): Promise<number> {
+async function tankAtStart(legId: number): Promise<{ startUsed: number; startNear: string | null }> {
   const [p] = await sql<{ fuel: FuelPlan | null }[]>`
     select p.fuel from travel.legs l join travel.legs p on p.trip_id = l.trip_id and p.seq < l.seq and p.mode <> 'air'
     where l.id = ${legId} order by p.seq desc limit 1`;
-  return p?.fuel?.dest_fuel === false ? p.fuel.final_gap_km : 0;
+  return { startUsed: tankAfter(p?.fuel), startNear: filledAt(p?.fuel) };
 }
 
 /** After a day is planned: if the next day was planned for a different tank at its start, plan it again. */
 export async function nextDayTank(legId: number, plan: FuelPlan) {
   if (!(await owns("legs", legId))) return;
-  const used = plan.dest_fuel === false ? plan.final_gap_km : 0;
+  const used = tankAfter(plan);
   await sql`
     update travel.legs n set fuel = null
     from travel.legs l
     where l.id = ${legId} and n.id = (select x.id from travel.legs x where x.trip_id = l.trip_id and x.seq > l.seq and x.mode <> 'air' order by x.seq limit 1)
-      and n.fuel is not null and coalesce((n.fuel->>'start_used')::int, 0) <> ${Math.max(0, Math.min(used, plan.max_km - 20))}`;
+      and n.fuel is not null and (coalesce((n.fuel->>'start_used')::int, 0) <> ${Math.max(0, Math.min(used, plan.max_km - 20))} or n.fuel->>'start_near' is distinct from ${filledAt(plan)})`;
 }
 
 export async function planLegFuel(legId: number): Promise<{ error?: string }> {
   if (!(await owns("legs", legId))) return GONE;
   const c = await fuelContext(legId);
   if ("error" in c) return { error: c.error };
-  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, ferry: c.ferry, ...c.tips });
+  const r = await planOne(legId, c.points, c.vehicle, { skipped: c.skipped, pins: c.pins, route: c.route, startUsed: c.startUsed, startNear: c.startNear, ferry: c.ferry, ...c.tips });
   revalidatePath(`/trips/${c.tripId}`, "layout");
   return r;
 }
@@ -978,9 +979,9 @@ export async function fuelContext(legId: number) {
   if (!leg.vehicle_id) return { error: "Pick a vehicle for this leg first." } as const;
   const [vehicle] = await sql<Vehicle[]>`select * from travel.vehicles where id = ${leg.vehicle_id}`;
   const skipped = await sql<{ lat: number; lon: number }[]>`select lat, lon from travel.skipped_stations where rider_id = ${await me()}`;
-  const startUsed = await tankAtStart(legId);
+  const tank = await tankAtStart(legId);
   const tips = { ...tipOpts(await loadTips(), leg.day), fixes: await loadFixes(), pref: wanted(leg.road), calm: leg.calm };
-  return { startUsed, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
+  return { ...tank, tips, tripId: leg.trip_id, points: [leg.from_place, ...leg.via, leg.to_place], vehicle, skipped: [...skipped], pins: leg.fuel_pins ?? [], fuel: leg.fuel, route: leg.same_route ? leg.route_choice ?? null : null, ferry: leg.same_ferry ? leg.ferry_choice ?? null : null };
 }
 
 export async function allowStation(id: number) {
