@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { dayPoints, googleParts, onOwnRoad, OTHER_APPS } from "@/lib/nav";
+import { fuelPlace, noFuelText } from "@/lib/nearFuel";
 import { hasRouteFile, short, stopName } from "@/lib/tripSteps";
 import type { Leg, Stay } from "@/lib/types";
 import { inSpot, type Spot } from "@/lib/tips";
@@ -33,7 +34,7 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
   const to = short(leg.to_place.name);
   const town = next ? stopName(next.name, u) : to;
   const points = dayPoints(leg);
-  const arrive = f.dest_fuel === false ? `No fuel found in ${to}.` : f.dest_fuel === null ? "" : "Fill up when you arrive.";
+  const arrive = f.dest_fuel === false ? noFuelText(f, `in ${to}`, u) : f.dest_fuel === null ? "" : "Fill up when you arrive.";
   return (
     <>
       <section className="space-y-4 rounded-[20px] bg-ink p-5 text-white">
@@ -42,7 +43,7 @@ export default function TodayRide({ leg, stay, trip, blocked = [], borders = [],
           <h2 className="my-0.5 text-[34px] leading-[1.1] font-bold tracking-tight break-words">{town}</h2>
           {next && inSpot(next, blocked) && <p className="text-lg font-bold text-[#facc15]">Reported closed or without fuel</p>}
           <p className="text-lg leading-snug">
-            {next ? `${u.d(next.gap_km)} ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${u.d(f.start_used)} from yesterday` : ""}. Never ride more than ${u.d(f.max_km)} on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : next.long_km ? ` Fill up: your next fuel is ${u.d(next.long_km)} further.` : ""}`
+            {next ? `${u.d(next.gap_km)} ${done ? "from your last stop" : "from the start"}${!done && f.start_used ? `, counting ${u.d(f.start_used)} ${f.start_near ? `since you filled up ${u.say(fuelPlace(f.start_near))}` : "from yesterday"}` : ""}. Never ride more than ${u.d(f.max_km)} on a tank.${next.for_next_day ? ` Fill up: there is no fuel in ${to}.` : next.long_km ? ` Fill up: your next fuel is ${u.d(next.long_km)} further.` : ""}`
               : `${f.stops.length ? `${u.d(f.route_km - f.stops[f.stops.length - 1].km)} to go` : `${u.d(f.route_km)}, no fuel stop needed`}. ${arrive}`}
           </p>
         </div>

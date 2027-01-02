@@ -6,7 +6,7 @@ import Icon from "./Icon";
 import { Busy, MapLoading } from "./Spinner";
 import { useEffect, useState } from "react";
 import { repairNames } from "@/lib/planClient";
-import type { FuelStop } from "@/lib/types";
+import type { FuelPlan, FuelStop } from "@/lib/types";
 import type { TipPin } from "./RouteMap";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <MapLoading className="h-56" /> });
@@ -18,7 +18,7 @@ type Line = [number, number][];
 export type RoadChoice = { other?: Line; planFirst: boolean };
 
 /** `full`: the address of the screen with the same map, large. Left out on that screen itself. */
-export default function DayMap({ legId, line, stops, tips, choice, full }: { full?: string; tips?: TipPin[]; legId: number; line: Line; stops: FuelStop[]; choice?: RoadChoice }) {
+export default function DayMap({ legId, line, stops, tips, choice, full, close }: { close?: FuelPlan["dest_near"]; full?: string; tips?: TipPin[]; legId: number; line: Line; stops: FuelStop[]; choice?: RoadChoice }) {
   // Older plans may have stops without a town name: look them up quietly in the background.
   const unnamed = stops.some((s) => /^(Fuel station|Refueling Point) \(/.test(s.name));
   useEffect(() => { if (unnamed) repairNames(legId); }, [unnamed, legId]);
@@ -34,7 +34,7 @@ export default function DayMap({ legId, line, stops, tips, choice, full }: { ful
     return () => { on = false; };
   }, [missing, legId]);
   const other = choice ? choice.other ?? found ?? undefined : undefined;
-  const map = { line, stops, tips, other, planFirst: choice?.planFirst };
+  const map = { line, stops, tips, other, close, planFirst: choice?.planFirst };
   return <>
     {full ? (
       <div className="relative">

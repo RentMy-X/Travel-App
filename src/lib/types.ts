@@ -108,10 +108,17 @@ export type FuelPlan = {
   route_km: number; vehicle: string; refuel_km: number; max_km: number;
   /** Fuel found within ~5 km of the day's end (null = the lookup failed; missing = old plan); the note when there is none. */
   dest_fuel?: boolean | null; dest_note?: string;
+  /**
+   * No fuel at the day's end: the closest Refueling Point within 15 km by road (lib/nearFuel.ts), null when there is none or the lookup failed, missing on
+   * plans made before Jan 2 2027. `fill`: the rider is to fill up there, so the next day starts from it.
+   */
+  dest_near?: { name: string; lat: number; lon: number; km: number; fill?: boolean } | null;
   /** Refuel distance in countries where stops are planned closer together (lib/limits.ts closerKm), 0 when the day goes through none, missing on older plans; `start_long_km` is long_km for the start. */
   closer_km?: number; start_long_km?: number;
   /** Km already on the tank when the day started, because the night's stop had no fuel. */
   start_used?: number;
+  /** Where the rider filled up instead, close to the night's stop (dest_near of the day before). */
+  start_near?: string;
   /** The long side roads of the day, empty when there are none; missing on plans made before Dec 29. */
   side?: SideRoad[];
   stops: FuelStop[]; final_gap_km: number; warnings: string[]; line: [number, number][];
